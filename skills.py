@@ -3,17 +3,6 @@
 from formatting import get_skill_progress
 
 
-def get_skills_resource(client):
-    #skills api
-    skills_url = "https://api.hypixel.net/v2/resources/skyblock/skills"
-    skills_response = client.get(skills_url)
-
-    if skills_response.status_code != 200:
-        raise RuntimeError(f"Skills API Error: {skills_response.status_code}")
-
-    return skills_response.json().get("skills") or {}
-
-
 def get_player_skills(player, skills_resource):
     #skills info
     skill_names = [

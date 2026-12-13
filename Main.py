@@ -1,71 +1,12 @@
 import json
 import httpx
 
-from formatting import (
-    format_money,
-    format_level,
-    remove_minecraft_color_codes,
-    get_item_rarity,
-)
-from config import API_KEY
-from inventory import get_inventory_items
+from formatting import format_money, format_level
+from api import InvalidUsernameError, load_skyblock_data
+from gear import get_armor_and_equipment
 from dungeons import format_dungeons, get_dungeons_data
-from skills import get_skills_resource, get_player_skills
-
-
-class InvalidUsernameError(Exception):
-    pass
-
-
-def get_minecraft_uuid(client, username):
-    #mojang api
-    username = username.strip()
-    if not username:
-        raise InvalidUsernameError("Please enter a Minecraft username.")
-
-    mojang_url = f"https://api.minecraftservices.com/minecraft/profile/lookup/name/{username}"
-    mojang_response = client.get(mojang_url)
-
-    if mojang_response.status_code == 200:
-        mojang_data = mojang_response.json()
-        return mojang_data["id"]
-
-    elif mojang_response.status_code in (400, 404):
-        raise InvalidUsernameError("Invalid username or player not found.")
-
-    raise RuntimeError(f"Mojang API Error: {mojang_response.status_code}")
-
-
-def get_hypixel_data(client, uuid):
-    # hypixel API
-    hypixel_url = f"https://api.hypixel.net/v2/skyblock/profiles?uuid={uuid}"
-    headers = {
-        "API-Key": API_KEY
-    }
-    hypixel_response = client.get(hypixel_url, headers=headers)
-
-    if hypixel_response.status_code != 200:
-        raise RuntimeError(f"Hypixel API Error: {hypixel_response.status_code}")
-
-    return hypixel_response.json()
-
-
-def load_skyblock_data(username):
-    #load profile data
-    with httpx.Client(
-        http2=False,
-        timeout=30
-    ) as client:
-        uuid = get_minecraft_uuid(client, username)
-        hypixel_data = get_hypixel_data(client, uuid)
-        skills_data = get_skills_resource(client)
-
-    return {
-        "uuid": uuid,
-        "hypixel_data": hypixel_data,
-        "skills_resource": skills_data,
-        "profiles": hypixel_data.get("profiles") or [],
-    }
+from skills import get_player_skills
+from slayer import get_slayer_data
 
 
 def get_selected_profile(profiles):
@@ -94,69 +35,6 @@ def get_profile_overview(selected_profile, player):
     }
 
 
-def get_armor_and_equipment(player):
-    #armour and equipment
-    inventory = player.get("inventory") or {}
-
-    armor_items = get_inventory_items(
-        (inventory.get("inv_armor") or {}).get("data")
-    )
-
-    armor_slots = [
-        "Helmet",
-        "Chestplate",
-        "Leggings",
-        "Boots"
-    ]
-
-    armor_display_data = []
-    armor_items = list(reversed(armor_items))
-    for index, slot in enumerate(armor_slots):
-        item = armor_items[index] if index < len(armor_items) else None
-        armor_display_data.append(get_item_display_data(item, slot))
-
-    #equipments
-    equipment_items = get_inventory_items(
-        (inventory.get("equipment_contents") or {}).get("data")
-    )
-
-    equipment_slots = [
-        "Necklace",
-        "Cloak",
-        "Belt",
-        "Gloves"
-    ]
-
-    equipment_display_data = []
-    for index, slot in enumerate(equipment_slots):
-        item = equipment_items[index] if index < len(equipment_items) else None
-        equipment_display_data.append(get_item_display_data(item, slot))
-
-    return {
-        "armor": armor_display_data,
-        "equipment": equipment_display_data,
-    }
-
-
-def get_item_display_data(item, slot):
-    #item display info
-    if not item:
-        return {"slot": slot, "name": "Empty", "rarity": None}
-
-    item_tag = item.get("tag") or {}
-    display_data = item_tag.get("display") or {}
-    raw_item_name = display_data.get("Name")
-
-    if not raw_item_name:
-        return {"slot": slot, "name": "Empty", "rarity": None}
-
-    return {
-        "slot": slot,
-        "name": remove_minecraft_color_codes(raw_item_name),
-        "rarity": get_item_rarity(raw_item_name),
-    }
-
-
 def get_active_pet(player):
     #active pet
     pets_data = player.get("pets_data") or {}
@@ -179,6 +57,7 @@ def get_profile_data(profile, uuid, skills_resource):
         "overview": get_profile_overview(profile, player),
         "skills": get_player_skills(player, skills_resource),
         "dungeons": get_dungeons_data(player.get("dungeons")),
+        "slayer": get_slayer_data(player.get("slayer") or {}),
         "armor_and_equipment": get_armor_and_equipment(player),
         "active_pet": get_active_pet(player),
     }
@@ -224,24 +103,58 @@ def print_dungeons_info(dungeons):
     print(format_dungeons(dungeons))
 
 
+def print_slayer(slayer_bosses):
+    #slayer output
+    print()
+    total_xp = sum(boss["xp"] for boss in slayer_bosses)
+    print(f"Slayer (Total XP: {total_xp:,}):")
+
+    for boss in slayer_bosses:
+        if boss["xp"] == 0:
+            continue  # never fought this boss, SkyCrypt hides these too
+
+        level_name = f"{boss['name'].title()} Level {boss['level']}"
+        if boss["next_level_total_xp"] is None:
+            xp_text = f"{format_money(boss['xp'])} XP (MAX)"
+        else:
+            xp_text = (
+                f"{format_money(boss['xp'])} / "
+                f"{format_money(boss['next_level_total_xp'])} XP"
+            )
+        print(f"{boss['display_name']} - {level_name} | {xp_text}")
+
+        tiers = [
+            f"Tier {tier}: {kills:,}"
+            for tier, kills in enumerate(boss["tier_kills"], start=1)
+        ]
+        print("    " + " | ".join(tiers) + f" | Total: {boss['total_kills']:,}")
+
+
+def get_item_line(item):
+    # "Helmet: Ancient Reaper Mask [5 stars +5 master] (Mythic)"
+    line = f"{item['slot']}: {item['name']}"
+    if item["stars"]:
+        line += f" [{item['stars']} stars"
+        if item["master_stars"]:
+            line += f" +{item['master_stars']} master"
+        line += "]"
+    if item["rarity"]:
+        line += f" ({item['rarity']})"
+    return line
+
+
 def print_armor_and_equipment(armor_and_equipment):
     #armour and equipment
     print()
     print("Armour:")
     for item in armor_and_equipment["armor"]:
-        if item["rarity"]:
-            print(f"{item['slot']}: {item['name']} ({item['rarity']})")
-        else:
-            print(f"{item['slot']}: {item['name']}")
+        print(get_item_line(item))
 
     #equipments
     print()
     print("Equipment:")
     for item in armor_and_equipment["equipment"]:
-        if item["rarity"]:
-            print(f"{item['slot']}: {item['name']} ({item['rarity']})")
-        else:
-            print(f"{item['slot']}: {item['name']}")
+        print(get_item_line(item))
 
 
 def print_active_pet(active_pet):
@@ -258,6 +171,7 @@ def print_profile_data(profile_data):
     print_profile_overview(profile_data["overview"])
     print_skills(profile_data["skills"])
     print_dungeons_info(profile_data["dungeons"])
+    print_slayer(profile_data["slayer"])
     print_armor_and_equipment(profile_data["armor_and_equipment"])
     print_active_pet(profile_data["active_pet"])
 
