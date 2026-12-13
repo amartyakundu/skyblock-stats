@@ -3,6 +3,7 @@
 import httpx
 
 from config import API_KEY
+from networth import get_prices
 
 
 class InvalidUsernameError(Exception):
@@ -63,9 +64,16 @@ def load_skyblock_data(username):
         hypixel_data = get_hypixel_data(client, uuid)
         skills_data = get_skills_resource(client)
 
+        # prices are a bonus: if GitHub is down, everything else still works
+        try:
+            prices = get_prices(client)
+        except (RuntimeError, httpx.RequestError, ValueError):
+            prices = None
+
     return {
         "uuid": uuid,
         "hypixel_data": hypixel_data,
         "skills_resource": skills_data,
+        "prices": prices,
         "profiles": hypixel_data.get("profiles") or [],
     }

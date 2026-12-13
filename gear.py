@@ -1,5 +1,8 @@
 """Get armour and equipment for a SkyBlock profile member."""
 
+import base64
+import json
+
 from formatting import remove_minecraft_color_codes, get_item_rarity
 from inventory import get_inventory_items
 
@@ -66,9 +69,38 @@ def split_stars(item_name):
     return item_name.strip(), stars, master_stars
 
 
+def get_skin_url(item_tag):
+    # Player-head items store their skin as Base64 text inside SkullOwner.
+    # Decoded, it's JSON with a link like http://textures.minecraft.net/texture/...
+    try:
+        skull_owner = item_tag.get("SkullOwner") or {}
+        encoded = skull_owner["Properties"]["textures"][0]["Value"]
+        skin_data = json.loads(base64.b64decode(str(encoded)))
+        return skin_data["textures"]["SKIN"]["url"]
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None  # not a head, or no skin stored
+
+
+def get_item_model(item):
+    # Newer items say which model to draw them with,
+    # e.g. "hypixel_skyblock:item/island_relevant/dungeons/bone_necklace"
+    components = item.get("components") or {}
+    model = components.get("minecraft:item_model")
+    return str(model) if model is not None else None
+
+
+def get_leather_color(display_data):
+    color = display_data.get("color")
+    return int(color) if color is not None else None
+
+
 def get_item_display_data(item, slot):
     #item display info
-    empty_slot = {"slot": slot, "name": "Empty", "rarity": None, "stars": 0, "master_stars": 0}
+    empty_slot = {
+        "slot": slot, "name": "Empty", "rarity": None, "stars": 0, "master_stars": 0,
+        "item_id": None, "damage": 0, "skin_url": None, "leather_color": None, "lore": [],
+        "item_model": None,
+    }
     if not item:
         return empty_slot
 
@@ -89,4 +121,12 @@ def get_item_display_data(item, slot):
         "rarity": get_item_rarity(raw_item_name),
         "stars": stars,
         "master_stars": master_stars,
+        # what the item looks like (the GUI uses these to find its picture)
+        "item_id": int(item.get("id", 0)),          # old Minecraft item number, e.g. 276
+        "damage": int(item.get("Damage", 0)),       # variant, e.g. which colour of wool
+        "skin_url": get_skin_url(item_tag),         # only for player heads
+        "leather_color": get_leather_color(display_data),  # only for dyed leather armour
+        "item_model": get_item_model(item),                 # Hypixel's model name for newer items
+        # the item's description lines, still with their § colour codes
+        "lore": [str(line) for line in display_data.get("Lore") or []],
     }

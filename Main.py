@@ -7,6 +7,7 @@ from gear import get_armor_and_equipment
 from dungeons import format_dungeons, get_dungeons_data
 from skills import get_player_skills
 from slayer import get_slayer_data
+from networth import get_networth
 
 
 def get_selected_profile(profiles):
@@ -48,7 +49,7 @@ def get_active_pet(player):
     return None
 
 
-def get_profile_data(profile, uuid, skills_resource):
+def get_profile_data(profile, uuid, skills_resource, prices=None):
     #profile data
     members = profile.get("members") or {}
     player = members.get(uuid) or {}
@@ -60,6 +61,7 @@ def get_profile_data(profile, uuid, skills_resource):
         "slayer": get_slayer_data(player.get("slayer") or {}),
         "armor_and_equipment": get_armor_and_equipment(player),
         "active_pet": get_active_pet(player),
+        "networth": get_networth(player, profile, prices),
     }
 
 
@@ -166,6 +168,20 @@ def print_active_pet(active_pet):
         print("Active Pet: None")
 
 
+def print_networth(networth):
+    #networth output
+    print()
+    if networth is None:
+        print("Networth: Unavailable (prices didn't load)")
+        return
+
+    print(f"Networth: {format_money(networth['total'])}")
+    print(f"    Purse: {format_money(networth['purse'])} | Bank: {format_money(networth['bank'])}")
+    for name, value in sorted(networth["containers"].items(), key=lambda pair: pair[1], reverse=True):
+        if value:
+            print(f"    {name.replace('_', ' ').title()}: {format_money(value)}")
+
+
 def print_profile_data(profile_data):
     #CLI output
     print_profile_overview(profile_data["overview"])
@@ -174,6 +190,7 @@ def print_profile_data(profile_data):
     print_slayer(profile_data["slayer"])
     print_armor_and_equipment(profile_data["armor_and_equipment"])
     print_active_pet(profile_data["active_pet"])
+    print_networth(profile_data["networth"])
 
 
 def main():
@@ -208,6 +225,7 @@ def main():
         selected_profile,
         skyblock_data["uuid"],
         skyblock_data["skills_resource"],
+        skyblock_data["prices"],
     )
     print_profile_data(profile_data)
 
