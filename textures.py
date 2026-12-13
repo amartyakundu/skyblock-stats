@@ -11,10 +11,13 @@ Where the pictures come from, best first:
 If anything is missing we return None and the GUI just shows the name.
 """
 
+import base64
 import io
 import json
 import os
+import re
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from PIL import Image
@@ -29,6 +32,12 @@ MINECRAFT_JAR = os.path.join(
 )
 
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
+
+# Pet heads: NEU's item files hold each pet's head skin (MIT licence)
+NEU_ITEMS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/items/"
+PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
+                    "DIVINE": 6, "SPECIAL": 7, "VERY_SPECIAL": 8, "ULTIMATE": 9}
+PET_ICON_SIZE = 48
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
@@ -58,6 +67,7 @@ class TextureLoader:
         self.hypixel_pack = None
         self.tried_hypixel_pack = False
         self.icons = {}   # already-made icons, so each item is only built once
+        self.pet_heads = None   # NEU file name -> skin url, saved in texture_cache
 
     # ---------- setup ----------
 
@@ -117,6 +127,94 @@ class TextureLoader:
             except Exception:
                 self.icons[key] = None   # a broken picture should never crash the app
         return self.icons[key]
+
+    # ---------- pet icons ----------
+
+    def get_pet_head_files(self, pet_type, tier, skin):
+        # NEU file names to try, best first: the skin, this rarity, then other rarities
+        files = [f"PET_SKIN_{skin}"] if skin else []
+        wanted = PET_TIER_NUMBERS.get(tier, 5)
+        order = [wanted] + list(range(wanted - 1, -1, -1)) + list(range(wanted + 1, 10))
+        files += [f"{pet_type};{number}" for number in order]
+        return files
+
+    def load_pet_heads(self):
+        if self.pet_heads is None:
+            cache_file = os.path.join(CACHE_FOLDER, "pet_heads.json")
+            try:
+                with open(cache_file, encoding="utf-8") as file:
+                    self.pet_heads = json.load(file)
+            except (OSError, ValueError):
+                self.pet_heads = {}
+        return self.pet_heads
+
+    def save_pet_heads(self):
+        os.makedirs(CACHE_FOLDER, exist_ok=True)
+        with open(os.path.join(CACHE_FOLDER, "pet_heads.json"), "w", encoding="utf-8") as file:
+            json.dump(self.pet_heads, file, indent=1)
+
+    def fetch_pet_head(self, file_name):
+        # one NEU item file -> the head's skin url (None if the file doesn't exist)
+        try:
+            response = httpx.get(NEU_ITEMS_URL + file_name.replace(";", "%3B") + ".json", timeout=10)
+        except httpx.RequestError:
+            return file_name, False         # False = try again next time
+        if response.status_code != 200:
+            return file_name, None
+        match = re.search(r'Value:"([A-Za-z0-9+/=]+)"', response.json().get("nbttag", ""))
+        if not match:
+            return file_name, None
+        try:
+            textures = json.loads(base64.b64decode(match.group(1)))
+            return file_name, textures["textures"]["SKIN"]["url"]
+        except (ValueError, KeyError):
+            return file_name, None
+
+    def prepare_pet_heads(self, pets):
+        """Look up head skins for pets [(type, tier, skin)]. Slow the first time,
+        so call it from a background thread."""
+        heads = self.load_pet_heads()
+        wanted = []
+        for pet_type, tier, skin in pets:
+            for file_name in self.get_pet_head_files(pet_type, tier, skin):
+                if heads.get(file_name):
+                    break                       # already know a working one
+                if file_name not in heads:
+                    wanted.append(file_name)
+                    break                       # try the best one first
+        if not wanted:
+            return
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(self.fetch_pet_head, set(wanted)))
+        for file_name, url in results:
+            if url is not False:
+                heads[file_name] = url
+        self.save_pet_heads()
+
+        # anything that wasn't found tries its next choice
+        if any(url is None for _, url in results):
+            self.prepare_pet_heads(pets)
+
+    def get_pet_icon(self, pet_type, tier, skin=None):
+        """Return a 48x48 head picture for a pet, or None."""
+        key = ("pet", pet_type, tier, skin)
+        if key in self.icons:
+            return self.icons[key]
+
+        heads = self.load_pet_heads()
+        icon = None
+        for file_name in self.get_pet_head_files(pet_type, tier, skin):
+            if heads.get(file_name):
+                try:
+                    icon = self.make_head_icon(heads[file_name]).resize(
+                        (PET_ICON_SIZE, PET_ICON_SIZE), Image.NEAREST)
+                except Exception:
+                    icon = None          # a broken picture should never crash the app
+                break
+
+        self.icons[key] = icon
+        return icon
 
     def make_icon(self, item):
         image = None
@@ -240,6 +338,30 @@ class TextureLoader:
         image = Image.open(io.BytesIO(data)).convert("RGBA")
         width = image.width
         return image.crop((0, 0, width, width))   # animated textures are tall strips: keep frame 1
+
+    def prefetch_skins(self, items):  # <<< NEW
+        """Download every head skin these items need, many at once (first time only).
+        One at a time, 180 accessory heads took ~80 s; in parallel it's a few seconds."""
+        os.makedirs(CACHE_FOLDER, exist_ok=True)
+        missing = {item["skin_url"] for item in items if item.get("skin_url")
+                   and not os.path.exists(os.path.join(CACHE_FOLDER, item["skin_url"].rsplit("/", 1)[-1] + ".png"))}
+        if not missing:
+            return
+
+        def download(client, skin_url):
+            try:
+                response = client.get(skin_url.replace("http://", "https://"))
+                response.raise_for_status()
+                with open(os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png"), "wb") as file:
+                    file.write(response.content)
+            except (httpx.HTTPError, OSError):
+                pass                       # load_skin tries again later; worst case no picture
+
+        # waiting on the internet doesn't block Python, so threads help here;
+        # more threads on bigger CPUs, capped so we're polite to Mojang's server
+        workers = min(16, (os.cpu_count() or 4) * 2, len(missing))
+        with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(lambda url: download(client, url), missing))
 
     def load_skin(self, skin_url):
         os.makedirs(CACHE_FOLDER, exist_ok=True)

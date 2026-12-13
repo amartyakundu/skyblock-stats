@@ -8,6 +8,9 @@ from dungeons import format_dungeons, get_dungeons_data
 from skills import get_player_skills
 from slayer import get_slayer_data
 from networth import get_networth
+from pets import get_pets_data
+from inventory import get_inventory_data  # <<< NEW
+from accessories import get_accessories_data  # <<< NEW
 
 
 def get_selected_profile(profiles):
@@ -17,6 +20,33 @@ def get_selected_profile(profiles):
             return profile
 
     return None
+
+
+GAME_MODES = {None: "Normal", "island": "Stranded", "ironman": "Ironman", "bingo": "Bingo"}  # <<< NEW
+
+
+def get_player_profiles(profiles, uuid):  # <<< NEW
+    # every profile the player is still a member of, for the profile switcher
+    player_profiles = []
+    for profile in profiles or []:
+        member = (profile.get("members") or {}).get(uuid) or {}
+        if not member or (member.get("profile") or {}).get("deletion_notice"):
+            continue                      # not in it, or left / got kicked
+        player_profiles.append({
+            "profile_id": profile.get("profile_id"),
+            "name": profile.get("cute_name") or "Unknown",
+            "type": GAME_MODES.get(profile.get("game_mode"), (profile.get("game_mode") or "normal").title()),
+            "selected": bool(profile.get("selected")),
+        })
+    return player_profiles
+
+
+def find_profile(profiles, profile_id):  # <<< NEW
+    # the profile with this id, or the selected one if it's gone
+    for profile in profiles or []:
+        if profile.get("profile_id") == profile_id:
+            return profile
+    return get_selected_profile(profiles)
 
 
 def get_profile_overview(selected_profile, player):
@@ -49,19 +79,30 @@ def get_active_pet(player):
     return None
 
 
-def get_profile_data(profile, uuid, skills_resource, prices=None):
+def get_museum_member(museum, profile, uuid):
+    #museum data only counts if it's for this profile
+    if not museum or museum.get("profile_id") != profile.get("profile_id"):
+        return None
+    return (museum.get("members") or {}).get(uuid) or {}
+
+
+def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=None, museum=None,
+                     pet_numbers=None, accessory_constants=None):  # <<< CHANGED
     #profile data
     members = profile.get("members") or {}
     player = members.get(uuid) or {}
 
     return {
+        "accessories": get_accessories_data(player, items_info, accessory_constants, prices),  # <<< NEW
         "overview": get_profile_overview(profile, player),
         "skills": get_player_skills(player, skills_resource),
         "dungeons": get_dungeons_data(player.get("dungeons")),
         "slayer": get_slayer_data(player.get("slayer") or {}),
         "armor_and_equipment": get_armor_and_equipment(player),
         "active_pet": get_active_pet(player),
-        "networth": get_networth(player, profile, prices),
+        "pets": get_pets_data(player, pet_numbers, items_info),
+        "inventory": get_inventory_data(player),  # <<< NEW
+        "networth": get_networth(player, profile, prices, items_info, get_museum_member(museum, profile, uuid)),
     }
 
 
@@ -176,10 +217,44 @@ def print_networth(networth):
         return
 
     print(f"Networth: {format_money(networth['total'])}")
+    print(f"    Non-Cosmetic: {format_money(networth['non_cosmetic_total'])} | "
+          f"Unsoulbound: {format_money(networth['unsoulbound_total'])}")
     print(f"    Purse: {format_money(networth['purse'])} | Bank: {format_money(networth['bank'])}")
     for name, value in sorted(networth["containers"].items(), key=lambda pair: pair[1], reverse=True):
         if value:
             print(f"    {name.replace('_', ' ').title()}: {format_money(value)}")
+
+
+def print_pets(pets):
+    #pets output
+    print()
+    total = pets["total_unique_pets"] or "?"
+    print(f"Pets: {pets['unique_pets']} / {total} unique | Pet Score: {pets['pet_score']} "
+          f"(+{pets['pet_score_magic_find']} MF) | Candies: {pets['total_candies']} | "
+          f"Total XP: {format_money(pets['total_exp'])}")
+    for pet in pets["pets"]:
+        print(f"    [Lvl {pet['level']}] {pet['rarity_name']} {pet['name']}")
+    if pets["missing_pets"]:
+        print("    Missing: " + ", ".join(pet["name"] for pet in pets["missing_pets"]))
+
+
+def print_accessories(accessories):  # <<< NEW
+    #accessories output
+    print()
+    if accessories is None:
+        print("Accessories: Unavailable")
+        return
+    print(f"Accessories: {accessories['unique']} / {accessories['total_unique']} unique | "
+          f"Magical Power: {accessories['magical_power']} | Power: {accessories['selected_power']} | "
+          f"Recombobulated: {accessories['recombobulated']} / {accessories['recomb_total']}")
+    print("    Cheapest magical power:")
+    for entry in accessories["cheapest"][:10]:
+        if entry["kind"] == "storage":  # <<< NEW
+            print(f"    {entry['name']} - Free: move it from your {entry['stored_in']} to your bag")
+            continue
+        sold = f" after selling {entry['sold']}" if entry["kind"] == "upgrade" else ""
+        print(f"    {entry['name']} - {format_money(entry['per_power'])} per MP{sold} "
+              f"({format_money(entry['cost'])})")
 
 
 def print_profile_data(profile_data):
@@ -191,6 +266,8 @@ def print_profile_data(profile_data):
     print_armor_and_equipment(profile_data["armor_and_equipment"])
     print_active_pet(profile_data["active_pet"])
     print_networth(profile_data["networth"])
+    print_pets(profile_data["pets"])
+    print_accessories(profile_data["accessories"])  # <<< NEW
 
 
 def main():
@@ -226,6 +303,10 @@ def main():
         skyblock_data["uuid"],
         skyblock_data["skills_resource"],
         skyblock_data["prices"],
+        skyblock_data["items_info"],
+        skyblock_data["museum"],
+        skyblock_data["pet_numbers"],
+        skyblock_data.get("accessory_constants"),  # <<< NEW (.get: old saves lack it)
     )
     print_profile_data(profile_data)
 

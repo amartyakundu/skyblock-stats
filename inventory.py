@@ -24,3 +24,36 @@ def get_inventory_items(encoded_data):
     # Some nbtlib versions keep the outer "" key, others don't
     root = nbt_data.get("", nbt_data)
     return root.get("i") or []
+
+
+# ---------- inventory page ----------
+
+def get_inventory_grid(inventory_data):
+    """36 slots -> {"main": 27 items (3 rows), "hotbar": 9 items}, or None if the API is off."""
+    if not inventory_data or not inventory_data.get("data"):
+        return None
+
+    # imported here: gear.py imports this file too (stops a circular import)
+    from gear import get_item_display_data
+
+    raw_items = list(get_inventory_items(inventory_data["data"]))
+    raw_items += [None] * (36 - len(raw_items))      # pad short lists
+
+    slots = []
+    for item in raw_items[:36]:
+        display = get_item_display_data(item, "")
+        display["count"] = int(item.get("Count", 1)) if item else 0   # stack size
+        slots.append(display)
+
+    # slots 0-8 = hotbar, 9-35 = the 3 rows above it
+    return {"main": slots[9:], "hotbar": slots[:9]}
+
+
+def get_inventory_data(player):
+    inventory = player.get("inventory") or {}
+    rift_inventory = (player.get("rift") or {}).get("inventory") or {}
+
+    return {
+        "normal": get_inventory_grid(inventory.get("inv_contents")),
+        "rift": get_inventory_grid(rift_inventory.get("inv_contents")),
+    }
