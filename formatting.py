@@ -1,22 +1,38 @@
-def truncate_two_decimals(amount, unit):
-    # Cut off after 2 decimal places without rounding up (999.999 -> 999.99)
+def round_to_hundredths(amount, unit):
+    # How many hundredths of a unit, rounded (128,906 in K -> 12891, i.e. 128.91)
     # Uses whole numbers so no tiny decimal errors sneak in
-    hundredths = int(amount) // (unit // 100)
-    return hundredths / 100
+    return (amount * 100 + unit // 2) // unit
 
 
 def format_money(amount):
+    amount = int(amount)
 
     if amount >= 1_000_000_000:
-        return f"{truncate_two_decimals(amount, 1_000_000_000):.2f}B"
-
+        unit, suffix = 1_000_000_000, "B"
     elif amount >= 1_000_000:
-        return f"{truncate_two_decimals(amount, 1_000_000):.2f}M"
-
+        unit, suffix = 1_000_000, "M"
     elif amount >= 1_000:
-        return f"{truncate_two_decimals(amount, 1_000):.2f}K"
+        unit, suffix = 1_000, "K"
+    else:
+        return str(amount)
 
-    return f"{int(amount)}"
+    hundredths = round_to_hundredths(amount, unit)
+
+    # Rounding can push 999,999 up to "1000K", so move up a unit ("1M")
+    if hundredths >= 100_000 and suffix == "K":
+        unit, suffix = 1_000_000, "M"
+        hundredths = round_to_hundredths(amount, unit)
+    elif hundredths >= 100_000 and suffix == "M":
+        unit, suffix = 1_000_000_000, "B"
+        hundredths = round_to_hundredths(amount, unit)
+
+    whole = hundredths // 100
+    decimals = hundredths % 100
+
+    # Like SkyCrypt: 400K not 400.00K, but 1.10K keeps its 0
+    if decimals == 0:
+        return f"{whole}{suffix}"
+    return f"{whole}.{decimals:02d}{suffix}"
 def format_level(experience):
 
     level = experience // 100
