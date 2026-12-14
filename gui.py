@@ -59,13 +59,13 @@ RARITY_CODES = {
 
 ROMAN_TIERS = ["I", "II", "III", "IV", "V"]
 
-# slayer boss heads: Minecraft skin hashes (same heads SkyCrypt uses)  # <<< NEW
+# slayer boss heads: skins from NEU's repo (MIT), the *_1_BOSS items  # <<< CHANGED
 SLAYER_HEADS = {
     "zombie": "1fc0184473fe882d2895ce7cbc8197bd40ff70bf10d3745de97b6c2a9c5fc78f",
-    "spider": "9d7e3b19ac4f3dee9c5677c135333b9d35a7f568b63d1ef4ada4b068b5a25",
-    "wolf": "f83a2aa9d3734b919ac24c9659e5e0f86ecafbf64d4788cfa433bbec189e8",
-    "enderman": "1b09a3752510e914b0bdc9096b392bb359f7a8e8a9566a02e7f66faff8d6f89e",
-    "blaze": "b20657e24b56e1b2f8fc219da1de788c0c24f36388b1a409d0cd2d8dba44aa3b",
+    "spider": "cd541541daaff50896cd258bdbdd4cf80c3ba816735726078bfe393927e57f1",
+    "wolf": "69d1d3113ec43ac2961dd59f28175fb4718873c6c448dfca8722317d67",
+    "enderman": "7a59bb0a7a32965b3d90d8eafa899d1835f424509eadd4e6b709ada50b9cf",
+    "blaze": "b78ef2e4cf2c41a2d14bfde9caff10219f5b1bf5b35a49eb51c6467882cb5f0",
     "vampire": "5aa29ea961757dc3c90bfabf302c5abe9d308fb4a7d3864e5788ad2cc9160aa2",
 }
 
