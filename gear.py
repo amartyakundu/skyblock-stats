@@ -3,7 +3,7 @@
 import base64
 import json
 
-from formatting import remove_minecraft_color_codes, get_item_rarity
+from formatting import remove_minecraft_color_codes, get_item_rarity, get_lore_rarity  # <<< CHANGED
 from inventory import get_inventory_items
 
 
@@ -118,7 +118,8 @@ def get_item_display_data(item, slot):
     return {
         "slot": slot,
         "name": item_name,
-        "rarity": get_item_rarity(raw_item_name),
+        # lore first (always right), name colour if the lore has no rarity line  # <<< CHANGED
+        "rarity": get_lore_rarity(display_data.get("Lore")) or get_item_rarity(raw_item_name),
         "stars": stars,
         "master_stars": master_stars,
         # what the item looks like (the GUI uses these to find its picture)

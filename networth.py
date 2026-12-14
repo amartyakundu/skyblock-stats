@@ -217,6 +217,18 @@ def get_prices(client):
     return cached_prices
 
 
+# the only parts of Hypixel's item list the app reads (the rest is ~60% of it)  # <<< NEW
+ITEM_FIELDS = ("id", "name", "tier", "category", "material", "durability", "item_model",
+               "origin", "rift_transferrable", "upgrade_costs", "gemstone_slots")
+
+
+def slim_item(item):  # <<< NEW
+    slim = {field: item[field] for field in ITEM_FIELDS if field in item}
+    if item.get("category") == "ACCESSORY" and "skin" in item:
+        slim["skin"] = item["skin"]      # head picture: only needed for missing accessories
+    return slim
+
+
 def get_items_info(client):
     #hypixel item list: star costs, gem slots, categories (no key needed)
     global cached_items, cached_items_time
@@ -229,7 +241,7 @@ def get_items_info(client):
     if items_response.status_code != 200:
         raise RuntimeError(f"Items API Error: {items_response.status_code}")
 
-    cached_items = {item["id"]: item for item in items_response.json().get("items") or []}
+    cached_items = {item["id"]: slim_item(item) for item in items_response.json().get("items") or []}  # <<< CHANGED
     cached_items_time = time.time()
     return cached_items
 

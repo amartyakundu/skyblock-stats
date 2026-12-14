@@ -9,7 +9,7 @@ from skills import get_player_skills
 from slayer import get_slayer_data
 from networth import get_networth
 from pets import get_pets_data
-from inventory import get_inventory_data  # <<< NEW
+from inventory import get_inventory_data, get_storage_data  # <<< CHANGED
 from accessories import get_accessories_data  # <<< NEW
 
 
@@ -102,6 +102,7 @@ def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=Non
         "active_pet": get_active_pet(player),
         "pets": get_pets_data(player, pet_numbers, items_info),
         "inventory": get_inventory_data(player),  # <<< NEW
+        "storage": get_storage_data(player),  # <<< NEW
         "networth": get_networth(player, profile, prices, items_info, get_museum_member(museum, profile, uuid)),
     }
 

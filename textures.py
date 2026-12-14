@@ -60,10 +60,27 @@ with open(os.path.join(HERE, "legacy_items.json"), encoding="utf-8") as file:
     LEGACY_ITEMS = json.load(file)["items"]   # "276:0" -> "diamond_sword"
 
 
+ICON_FOLDERS = ("models/", "items/", "textures/item/", "textures/block/", "textures/entity/",
+                "textures/trims/")   # the only parts of a jar/pack icons ever read  # <<< NEW
+
+
+def open_slim_zip(path):  # <<< NEW
+    """Open a zip but only remember the files icons need.
+    The Minecraft jar has ~31,700 files (game code etc.) and Python keeps an
+    entry for each one in memory; this keeps ~7,000 of them (about 15 MB less)."""
+    archive = zipfile.ZipFile(path)
+    kept = [info for info in archive.filelist
+            if info.filename.startswith("assets/")
+            and info.filename.split("/", 2)[-1].startswith(ICON_FOLDERS)]
+    archive.filelist = kept
+    archive.NameToInfo = {info.filename: info for info in kept}
+    return archive
+
+
 class TextureLoader:
 
     def __init__(self, jar_path=MINECRAFT_JAR):
-        self.minecraft = zipfile.ZipFile(jar_path) if os.path.exists(jar_path) else None
+        self.minecraft = open_slim_zip(jar_path) if os.path.exists(jar_path) else None  # <<< CHANGED
         self.hypixel_pack = None
         self.tried_hypixel_pack = False
         self.icons = {}   # already-made icons, so each item is only built once
@@ -80,7 +97,7 @@ class TextureLoader:
         try:
             pack_file = self.get_hypixel_pack_file(on_status)
             if pack_file:
-                self.hypixel_pack = zipfile.ZipFile(pack_file)
+                self.hypixel_pack = open_slim_zip(pack_file)  # <<< CHANGED
         except Exception:
             self.hypixel_pack = None    # no pack: we still have vanilla + heads
 

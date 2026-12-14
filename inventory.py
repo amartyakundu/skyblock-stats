@@ -57,3 +57,73 @@ def get_inventory_data(player):
         "normal": get_inventory_grid(inventory.get("inv_contents")),
         "rift": get_inventory_grid(rift_inventory.get("inv_contents")),
     }
+
+
+# ---------- storage page ----------  # <<< NEW
+
+def get_slots(encoded_data, size=None):
+    """encoded NBT -> list of display dicts (empty slots too), padded to size."""
+    from gear import get_item_display_data
+
+    raw_items = list(get_inventory_items(encoded_data))
+    if size:
+        raw_items += [None] * (size - len(raw_items))
+    slots = []
+    for item in raw_items:
+        display = get_item_display_data(item, "")
+        display["count"] = int(item.get("Count", 1)) if item else 0
+        slots.append(display)
+    return slots
+
+
+def get_contents(container):
+    # {"type":..., "data": "..."} -> the data, or None if the API has it off
+    return (container or {}).get("data")
+
+
+def get_storage_data(player):
+    inventory = player.get("inventory") or {}
+
+    # ender chest: one long list, 45 slots (5 rows) per page
+    ender_chest = []
+    data = get_contents(inventory.get("ender_chest_contents"))
+    if data:
+        slots = get_slots(data)
+        ender_chest = [slots[start:start + 45] for start in range(0, len(slots), 45)]
+
+    # backpacks: contents + the backpack item itself (for its picture and name)
+    backpacks = []
+    icons = inventory.get("backpack_icons") or {}
+    contents = inventory.get("backpack_contents") or {}
+    for number in sorted(contents, key=int):
+        slots = get_slots(get_contents(contents[number]))
+        icon = get_slots(get_contents(icons.get(number)), 1)[0]
+        backpacks.append({
+            "number": int(number) + 1,     # the game counts from 1
+            "name": icon["name"] if icon["name"] != "Empty" else "Backpack",
+            "rarity": icon["rarity"],
+            "icon": icon,
+            "slots": slots,
+            "used": sum(slot["name"] != "Empty" for slot in slots),
+        })
+
+    # bags: (name, API key); only the ones the API sent
+    bag_contents = inventory.get("bag_contents") or {}
+    bags = []
+    for name, key in (("Accessory Bag", "talisman_bag"), ("Potion Bag", "potion_bag"),
+                      ("Quiver", "quiver"), ("Fishing Bag", "fishing_bag"), ("Sacks Bag", "sacks_bag")):
+        data = get_contents(bag_contents.get(key))
+        if data:
+            slots = get_slots(data)
+            bags.append({"name": name, "slots": slots,
+                         "used": sum(slot["name"] != "Empty" for slot in slots)})
+
+    vault = get_contents(inventory.get("personal_vault_contents"))
+    wardrobe = get_contents(inventory.get("wardrobe_contents"))
+    return {
+        "ender_chest": ender_chest,
+        "backpacks": backpacks,
+        "personal_vault": get_slots(vault) if vault else None,
+        "wardrobe": get_slots(wardrobe) if wardrobe else None,
+        "bags": bags,
+    }
