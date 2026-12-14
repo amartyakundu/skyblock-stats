@@ -70,17 +70,9 @@ cd skyblock-stats
 pip install -r requirements.txt
 ```
 
-### 3. Add your Hypixel API key
+### 3. No API key needed
 
-Create a file named `config.py` in the project folder:
-
-```python
-API_KEY = "YOUR_HYPIXEL_API_KEY"
-```
-
-You can get a key from the [Hypixel Developer Dashboard](https://developer.hypixel.net/). Development keys expire every few days, so you may need to renew it.
-
-**Important:** keep your API key private. `config.py` is already in `.gitignore`, so it won't be committed.
+The app doesn't need your own Hypixel API key. Player lookups go through a small backend I run on Cloudflare Workers (the `server/` folder), which holds the key, caches results for a few minutes and limits how many lookups each user can make. Everything else (item data, prices, pictures) is downloaded directly.
 
 ### 4. Item pictures (optional)
 
@@ -111,7 +103,7 @@ skyblock-stats/
 ├── textures.py        # item pictures, pet heads and player heads
 ├── storage.py         # saves the last search and chosen profiles
 ├── Main.py            # gathers all profile data; command-line version
-├── api.py             # every internet request (Mojang, Hypixel, prices, NEU)
+├── api.py             # every internet request (Mojang, my server, prices, NEU)
 ├── networth.py        # networth calculation (SkyHelper-Networth port)
 ├── gear.py            # item names, rarity, stars and lore
 ├── inventory.py       # NBT decoding, inventory and storage
@@ -122,6 +114,7 @@ skyblock-stats/
 ├── slayer.py          # slayer bosses
 ├── formatting.py      # number formatting, colour codes, rarities
 ├── legacy_items.json  # old Minecraft item numbers to modern names
+├── server/            # Cloudflare Worker backend: holds the Hypixel key, caching, rate limits
 ├── requirements.txt
 └── README.md
 ```
