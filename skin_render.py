@@ -1,10 +1,9 @@
-"""Draws a Minecraft skin (the 64x64 picture) as a 3D player you can turn around.
-
-The player is 6 boxes (head, body, 2 arms, 2 legs) plus a slightly bigger "outer layer"
-box around each (hat, jacket, sleeves, trousers). Every box face gets its square of the
-skin picture. For each picture pixel we keep whichever face is nearest to us (a "depth
-buffer"), so it looks right from any angle - that's what lets you rotate it freely.
-"""
+# Draws a Minecraft skin (the 64x64 picture) as a 3D player you can turn around.
+#
+# The player is 6 boxes (head, body, 2 arms, 2 legs) plus a slightly bigger "outer layer"
+# box around each (hat, jacket, sleeves, trousers). Every box face gets its square of the
+# skin picture. For each picture pixel we keep whichever face is nearest to us (a "depth
+# buffer"), so it looks right from any angle - that's what lets you rotate it freely.
 
 import base64
 import json
@@ -23,7 +22,7 @@ RADIUS = 18.5          # furthest any part gets from that middle: the picture is
 
 
 def get_skin_info(uuid):
-    """uuid -> (skin url, slim arms?) from Mojang. Raises on network errors."""
+    # uuid -> (skin url, slim arms?) from Mojang. Raises on network errors.
     response = httpx.get(PROFILE_URL + uuid.replace("-", ""), timeout=10)
     response.raise_for_status()
     for prop in response.json().get("properties") or []:
@@ -39,7 +38,7 @@ def get_skin_info(uuid):
 # x = the player's left, y = up, z = forward (out of their face). Units are skin pixels.
 
 def get_parts(slim, legacy):
-    """(x, y, z, width, height, depth, base texture corner, outer texture corner or None)"""
+    # (x, y, z, width, height, depth, base texture corner, outer texture corner or None)
     arm = 3 if slim else 4
     parts = [
         (-4, 24, -4, 8, 8, 8, (0, 0), (32, 0)),                    # head + hat
@@ -59,9 +58,9 @@ def get_parts(slim, legacy):
 
 
 def get_faces(x, y, z, w, h, d, u, v, grow=0.0):
-    """The 6 faces of a box: (texture box, corner, texture-right step, texture-down step, normal).
-    Skin layout for a box at (u, v): top row = [top][bottom], next row = [right][front][left][back].
-    grow: make the box bigger on every side (outer layer) while using the same texture squares."""
+    # The 6 faces of a box: (texture box, corner, texture-right step, texture-down step, normal).
+    # Skin layout for a box at (u, v): top row = [top][bottom], next row = [right][front][left][back].
+    # grow: make the box bigger on every side (outer layer) while using the same texture squares.
     sx, sy, sz = (w + 2 * grow) / w, (h + 2 * grow) / h, (d + 2 * grow) / d   # stretch per axis
     x, y, z = x - grow, y - grow, z - grow
     W, H, D = w * sx, h * sy, d * sz
@@ -76,7 +75,7 @@ def get_faces(x, y, z, w, h, d, u, v, grow=0.0):
 
 
 class SkinModel:
-    """Build once per skin, then render() at any angle."""
+    # Build once per skin, then render() at any angle.
 
     def __init__(self, skin, slim=False):
         skin = skin.convert("RGBA")
@@ -97,7 +96,7 @@ class SkinModel:
                     self.faces.append(face + (False,))
 
     def render(self, yaw=DEFAULT_YAW, pitch=DEFAULT_PITCH, height=330, supersample=2):
-        """RGBA picture of the player, height x height pixels."""
+        # RGBA picture of the player, height x height pixels.
         size = height * supersample
         scale = size / (2 * RADIUS)
         yaw_r, pitch_r = math.radians(yaw), math.radians(pitch)

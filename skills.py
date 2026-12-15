@@ -1,4 +1,4 @@
-"""Get and calculate skill data for a SkyBlock profile member."""
+# Get and calculate skill data for a SkyBlock profile member.
 
 from formatting import get_skill_progress
 

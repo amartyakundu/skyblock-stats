@@ -1,16 +1,15 @@
-"""Start screen shown while the app loads.
-
-It runs as its OWN PROCESS (a second little Python program). The app is busy
-building pages while it loads, and Python lets only one thread run Python code
-at a time (the GIL), so anything animated inside the app stutters or slows the
-loading down. A separate process has its own GIL: the ring spins at a steady
-60 fps and the app loads at full speed. Works on Windows and Linux.
-
-The app talks to it through a pipe, one line per message:
-    status <text>     -> shown under the ring
-    move x y w h      -> app window moved / resized, follow it
-    close             -> slide away and exit
-"""
+# Start screen shown while the app loads.
+#
+# It runs as its OWN PROCESS (a second little Python program). The app is busy
+# building pages while it loads, and Python lets only one thread run Python code
+# at a time (the GIL), so anything animated inside the app stutters or slows the
+# loading down. A separate process has its own GIL: the ring spins at a steady
+# 60 fps and the app loads at full speed. Works on Windows and Linux.
+#
+# The app talks to it through a pipe, one line per message:
+#     status <text>     -> shown under the ring
+#     move x y w h      -> app window moved / resized, follow it
+#     close             -> slide away and exit
 
 import ctypes
 import importlib.util
@@ -61,8 +60,8 @@ def ease_in_out(t):
 
 
 def draw_ring(size, rotation, length, opacity):
-    """One frame of the loading ring as a smooth (anti-aliased) picture.
-    rotation/length in degrees, opacity 0-1."""
+    # One frame of the loading ring as a smooth (anti-aliased) picture.
+    # rotation/length in degrees, opacity 0-1.
     big = size * SUPERSAMPLE
     thickness = max(2, round(size * 0.12)) * SUPERSAMPLE
     picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -89,7 +88,7 @@ def draw_ring(size, rotation, length, opacity):
 # =============== the app's side: starts the process, sends messages ===============
 
 class StartScreen:
-    """Used by the app: is_ready(), set_status(text), move(window), close()."""
+    # Used by the app: is_ready(), set_status(text), move(window), close().
 
     def __init__(self, app_window, scale=1.0):
         self.ready = threading.Event()

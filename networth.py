@@ -1,15 +1,14 @@
-"""Work out networth for a SkyBlock profile member.
-
-Prices come from SkyHelper's price list (the same one SkyCrypt uses).
-Networth logic ported from SkyHelper-Networth (MIT, (c) Altpapier):
-https://github.com/Altpapier/SkyHelper-Networth
-The ported parts stay under MIT, see THIRD_PARTY_NOTICES.md.
-
-Gives three numbers like SkyCrypt:
-- networth: everything
-- non-cosmetic networth: skips skins, dyes, runes and cosmetic items
-- unsoulbound networth: only stuff you could actually sell
-"""
+# Work out networth for a SkyBlock profile member.
+#
+# Prices come from SkyHelper's price list (the same one SkyCrypt uses).
+# Networth logic ported from SkyHelper-Networth (MIT, (c) Altpapier):
+# https://github.com/Altpapier/SkyHelper-Networth
+# The ported parts stay under MIT, see THIRD_PARTY_NOTICES.md.
+#
+# Gives three numbers like SkyCrypt:
+# - networth: everything
+# - non-cosmetic networth: skips skins, dyes, runes and cosmetic items
+# - unsoulbound networth: only stuff you could actually sell
 
 import gzip
 import io

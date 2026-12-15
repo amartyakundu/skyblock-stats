@@ -1,9 +1,8 @@
-"""Forge profits: what each forge recipe costs, sells for and makes per hour.
-
-Recipes: forge_recipes.json (build_forge.py makes it from NEU's repo, MIT licence).
-Prices: bazaar from Hypixel, auction house lowest BIN + 7 day sales from SkyCofl.
-Like everything in the backend, these functions return data and never print.
-"""
+# Forge profits: what each forge recipe costs, sells for and makes per hour.
+#
+# Recipes: forge_recipes.json (build_forge.py makes it from NEU's repo, MIT licence).
+# Prices: bazaar from Hypixel, auction house lowest BIN + 7 day sales from SkyCofl.
+# Like everything in the backend, these functions return data and never print.
 
 import json
 import os
@@ -244,8 +243,8 @@ def get_requirement_problems(recipe, player):
 # ---------- the maths ----------
 
 def get_recipe_cost(recipe, prices, settings, by_id, seen=()):
-    """Cost of one craft: (coins, material rows, longest part forge in seconds, unpriced names).
-    With chains on, a material that's cheaper to forge than to buy is forged (recursively)."""
+    # Cost of one craft: (coins, material rows, longest part forge in seconds, unpriced names).
+    # With chains on, a material that's cheaper to forge than to buy is forged (recursively).
     total, materials, part_time, unpriced = 0, [], 0, []
     for item_id, count in recipe["inputs"].items():
         price, source = get_buy_price(item_id, prices, settings)
@@ -286,7 +285,7 @@ def get_sell_price(item_id, prices, settings):
 
 
 def get_forge_profits(player, prices, settings, items_info=None):
-    """One row per recipe with everything the forge page shows."""
+    # One row per recipe with everything the forge page shows.
     recipes = load_recipes()
     by_id = {recipe["id"]: recipe for recipe in recipes}
     names = {recipe["id"]: recipe["name"] for recipe in recipes}
@@ -333,7 +332,7 @@ def get_forge_profits(player, prices, settings, items_info=None):
 
 
 def filter_and_sort(rows, settings):
-    """(rows to show, notes on what's hidden): unsellable rows always go."""
+    # (rows to show, notes on what's hidden): unsellable rows always go.
     shown = [row for row in rows if row["profit"] is not None]
     notes = []
     if settings["hide_drills"]:

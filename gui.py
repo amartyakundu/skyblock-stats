@@ -1,13 +1,12 @@
-"""Desktop window for SkyBlock Stats, built with CustomTkinter.
-
-This file only DISPLAYS data. All the stats come from the same functions
-Main.py uses (get_profile_data and friends), so nothing here does maths.
-
-Layout: a menu on the left (like AlecaFrame), and the chosen page on the right.
-
-Navy/mint look with an Overview page, networth donut, thicker bars, and a light /
-dark mode that's remembered. Runs on Windows and Linux (X11 for the picture tricks).
-"""
+# Desktop window for SkyBlock Stats, built with CustomTkinter.
+#
+# This file only DISPLAYS data. All the stats come from the same functions
+# Main.py uses (get_profile_data and friends), so nothing here does maths.
+#
+# Layout: a menu on the left (like AlecaFrame), and the chosen page on the right.
+#
+# Navy/mint look with an Overview page, networth donut, thicker bars, and a light /
+# dark mode that's remembered. Runs on Windows and Linux (X11 for the picture tricks).
 
 import ctypes
 import io
@@ -234,7 +233,7 @@ def remove_hidden_icons(text):
 
 
 def split_color_codes(text):
-    """Turn "§6Gold §lBold" into pieces: [("Gold ", "#ffaa00", False), ("Bold", "#ffaa00", True)]"""
+    # Turn "§6Gold §lBold" into pieces: [("Gold ", "#ffaa00", False), ("Bold", "#ffaa00", True)]
     pieces = []
     color, bold = MINECRAFT_COLORS["7"], False   # lore is grey unless it says otherwise
     scrambled = False   # §k: text that flickers randomly in game, so we hide it
@@ -267,12 +266,11 @@ def split_color_codes(text):
 
 
 class ItemTooltip:
-    """The box that pops up when you hover over an item, like in game.
-
-    Each item row is a "hover box". While the mouse is anywhere inside that
-    box the tooltip stays open and follows the mouse; leave the box and it
-    closes. Moving into a different row switches straight to that item.
-    """
+    # The box that pops up when you hover over an item, like in game.
+    #
+    # Each item row is a "hover box". While the mouse is anywhere inside that
+    # box the tooltip stays open and follows the mouse; leave the box and it
+    # closes. Moving into a different row switches straight to that item.
 
     def __init__(self, root):
         self.root = root
@@ -527,7 +525,7 @@ def get_background(widget):
 
 
 class FastLabel(tk.Label):
-    """Drop-in for ctk.CTkLabel: same options, one window instead of three."""
+    # Drop-in for ctk.CTkLabel: same options, one window instead of three.
 
     def __init__(self, master, text="", text_color=None, font=None, image=None,
                  width=0, height=0, anchor="center", fg_color="transparent", **options):
@@ -628,7 +626,7 @@ def maximise(window):
 
 
 def grab_widget(widget):
-    """Picture of a widget exactly as it looks right now, or None."""
+    # Picture of a widget exactly as it looks right now, or None.
     if not WINDOWS:
         return grab_widget_x11(widget)
     try:
@@ -720,15 +718,14 @@ def format_run_time(milliseconds):
 
 
 class TileGrid(tk.Canvas):
-    """A whole grid of tiles on ONE canvas (Windows sees one widget, not hundreds).
-
-    tiles: list of dicts, all keys optional except color:
-        color, icon (PIL), fallback (text when no icon), fallback_color,
-        caption, caption_color, caption_bold, count, tooltip (item), build,
-        badge (colour of a small dot in the top-right corner),
-        outline (colour of a ring around the square, e.g. the selected one)
-    on_click: called with the tile's index when a tile is clicked
-    """
+    # A whole grid of tiles on ONE canvas (Windows sees one widget, not hundreds).
+    #
+    # tiles: list of dicts, all keys optional except color:
+    #     color, icon (PIL), fallback (text when no icon), fallback_color,
+    #     caption, caption_color, caption_bold, count, tooltip (item), build,
+    #     badge (colour of a small dot in the top-right corner),
+    #     outline (colour of a ring around the square, e.g. the selected one)
+    # on_click: called with the tile's index when a tile is clicked
 
     def __init__(self, parent, app, tiles, columns, tile_size=56, icon_size=44,
                  radius=10, inner_pad=4, gap=6, caption_size=12, fallback_size=14,
@@ -922,7 +919,7 @@ def get_bar_photo(width, height, color):
 
 
 class DrawnPanel(tk.Canvas):
-    """draw(panel, width) draws everything with the helpers below and returns the height."""
+    # draw(panel, width) draws everything with the helpers below and returns the height.
 
     def __init__(self, parent, app, draw):
         self.scale = ctk.ScalingTracker.get_widget_scaling(parent)
@@ -964,7 +961,7 @@ class DrawnPanel(tk.Canvas):
     # --- drawing helpers (all positions in real pixels; use px() for sizes) ---
 
     def text(self, x, y, text, color=None, size=13, bold=False, anchor="w"):
-        """Draws text and returns its width."""
+        # Draws text and returns its width.
         font = get_font(self.px(size), bold)
         self.create_text(x, y, text=text, fill=color or TEXT, font=font, anchor=anchor)
         return font.measure(text)
@@ -1097,7 +1094,7 @@ def text_at(canvas, x, y):
 # ---------- 3D skin ----------
 
 class SkinViewer(tk.Canvas):
-    """The player's skin in 3D under the menu. Drag to turn it any way, double-click to reset."""
+    # The player's skin in 3D under the menu. Drag to turn it any way, double-click to reset.
 
     def __init__(self, parent, app):
         super().__init__(parent, bg=SIDEBAR, highlightthickness=0, bd=0, width=1, height=1, cursor="fleur")
@@ -1286,7 +1283,7 @@ def install_mouse_buttons(app, on_back, on_forward):
 # ---------- player banner ----------
 
 class PlayerBanner(tk.Canvas):
-    """Top banner: pixel-art SkyBlock scene with the player's 3D head, name, profile and level."""
+    # Top banner: pixel-art SkyBlock scene with the player's 3D head, name, profile and level.
 
     def __init__(self, parent, app):
         self.scale = ctk.ScalingTracker.get_widget_scaling(parent)

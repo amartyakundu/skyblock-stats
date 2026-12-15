@@ -1,4 +1,4 @@
-"""Format the dungeon data from a SkyBlock profile member."""
+# Format the dungeon data from a SkyBlock profile member.
 
 from itertools import accumulate
 

@@ -1,16 +1,15 @@
-"""Item pictures for the GUI.
-
-Where the pictures come from, best first:
-  1. Hypixel's official SkyBlock pack  - downloaded from Hypixel's API and cached.
-     Items name the exact model they use, e.g. "hypixel_skyblock:item/.../bone_necklace".
-     Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
-  2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
-     then kept in heads/ for good (build_heads.py fills it on the first run)
-  3. Vanilla Minecraft - read from the user's OWN Minecraft install (never copied here)
-     Old item number (276) -> modern name (diamond_sword) -> model -> texture
-     Leather armour is tinted with its dye colour.
-If anything is missing we return None and the GUI just shows the name.
-"""
+# Item pictures for the GUI.
+#
+# Where the pictures come from, best first:
+#   1. Hypixel's official SkyBlock pack  - downloaded from Hypixel's API and cached.
+#      Items name the exact model they use, e.g. "hypixel_skyblock:item/.../bone_necklace".
+#      Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
+#   2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
+#      then kept in heads/ for good (build_heads.py fills it on the first run)
+#   3. Vanilla Minecraft - read from the user's OWN Minecraft install (never copied here)
+#      Old item number (276) -> modern name (diamond_sword) -> model -> texture
+#      Leather armour is tinted with its dye colour.
+# If anything is missing we return None and the GUI just shows the name.
 
 import base64
 import io
@@ -82,9 +81,9 @@ ICON_FOLDERS = ("models/", "items/", "textures/item/", "textures/block/", "textu
 
 
 def open_slim_zip(path):
-    """Open a zip but only remember the files icons need.
-    The Minecraft jar has ~31,700 files (game code etc.) and Python keeps an
-    entry for each one in memory; this keeps ~7,000 of them (about 15 MB less)."""
+    # Open a zip but only remember the files icons need.
+    # The Minecraft jar has ~31,700 files (game code etc.) and Python keeps an
+    # entry for each one in memory; this keeps ~7,000 of them (about 15 MB less).
     archive = zipfile.ZipFile(path)
     kept = [info for info in archive.filelist
             if info.filename.startswith("assets/")
@@ -110,8 +109,8 @@ class TextureLoader:
     # ---------- setup ----------
 
     def prepare(self, on_status=None):
-        """Get Hypixel's pack ready. Slow the first time (download), so call it
-        from a background thread. on_status(text) is used to show progress."""
+        # Get Hypixel's pack ready. Slow the first time (download), so call it
+        # from a background thread. on_status(text) is used to show progress.
         if self.tried_hypixel_pack:
             return
         self.tried_hypixel_pack = True
@@ -153,7 +152,7 @@ class TextureLoader:
     # ---------- icons ----------
 
     def get_item_icon(self, item):
-        """Return a 32x32 picture for an item from gear.py, or None."""
+        # Return a 32x32 picture for an item from gear.py, or None.
         if item.get("item_id") is None:
             return None
 
@@ -210,8 +209,8 @@ class TextureLoader:
             return file_name, None
 
     def prepare_pet_heads(self, pets):
-        """Look up head skins for pets [(type, tier, skin)]. Slow the first time,
-        so call it from a background thread."""
+        # Look up head skins for pets [(type, tier, skin)]. Slow the first time,
+        # so call it from a background thread.
         heads = self.load_pet_heads()
         wanted = []
         for pet_type, tier, skin in pets:
@@ -236,7 +235,7 @@ class TextureLoader:
             self.prepare_pet_heads(pets)
 
     def get_pet_icon(self, pet_type, tier, skin=None):
-        """Return a 3D head picture for a pet, or None."""
+        # Return a 3D head picture for a pet, or None.
         key = ("pet", pet_type, tier, skin)
         if key in self.icons:
             return self.icons[key]
@@ -398,8 +397,8 @@ class TextureLoader:
         return image.crop((0, 0, width, width))   # animated textures are tall strips: keep frame 1
 
     def load_late_heads(self):
-        """Download and draw every head handed out blank so far.
-        Returns [(blank, head)]; slow, so call it from a background thread."""
+        # Download and draw every head handed out blank so far.
+        # Returns [(blank, head)]; slow, so call it from a background thread.
         with self.late_lock:
             late, self.late_heads = self.late_heads, {}
         if not late:
@@ -414,8 +413,8 @@ class TextureLoader:
         return done
 
     def prefetch_skins(self, items):
-        """Download every head skin these items need, many at once (first time only).
-        One at a time, 180 accessory heads took ~80 s; in parallel it's a few seconds."""
+        # Download every head skin these items need, many at once (first time only).
+        # One at a time, 180 accessory heads took ~80 s; in parallel it's a few seconds.
         os.makedirs(CACHE_FOLDER, exist_ok=True)
         # a stored head doesn't need its skin at all
         missing = {item["skin_url"] for item in items if item.get("skin_url")
@@ -477,8 +476,8 @@ def split_namespace(name):
 
 
 def find_model_name(node):
-    """Item definitions can branch (e.g. 'is the bow being pulled?').
-    We always want the plain, default look, so we follow the fallback paths."""
+    # Item definitions can branch (e.g. 'is the bow being pulled?').
+    # We always want the plain, default look, so we follow the fallback paths.
     if not isinstance(node, dict):
         return None
     node_type = str(node.get("type", "")).replace("minecraft:", "")
@@ -543,8 +542,8 @@ def project(point):
 
 
 def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
-    """A skin's head as a small 3D cube picture (size x size), hat layer included.
-    Each face is one affine stretch of its 8x8 square, not 64 little polygons."""
+    # A skin's head as a small 3D cube picture (size x size), hat layer included.
+    # Each face is one affine stretch of its 8x8 square, not 64 little polygons.
     skin = skin.convert("RGBA")
     big = size * supersample
     # the hat layer sits a little outside the head (9/8 as big), so it sets the picture's size

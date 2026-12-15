@@ -1,9 +1,8 @@
-"""Pixel-art SkyBlock scene for the player banner: the classic SkyBlock map.
-
-The original L-shaped island floating in the void with its oak tree and chest,
-and the little sand island with a cactus. Drawn by code on a small grid
-(SCENE_HEIGHT pixels tall), then blown up with NEAREST so it stays blocky.
-"""
+# Pixel-art SkyBlock scene for the player banner: the classic SkyBlock map.
+#
+# The original L-shaped island floating in the void with its oak tree and chest,
+# and the little sand island with a cactus. Drawn by code on a small grid
+# (SCENE_HEIGHT pixels tall), then blown up with NEAREST so it stays blocky.
 
 from functools import lru_cache
 from random import Random

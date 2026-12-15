@@ -1,11 +1,10 @@
-"""Accessories: what's in the bag, magical power, what's missing, cheapest MP.
-
-Data sources:
-- the player's talisman bag + inventory (Hypixel API)
-- every accessory and its rarity (Hypixel items resource, already loaded for networth)
-- upgrade chains, e.g. Talisman -> Ring -> Artifact (NEU repo constants/misc.json, MIT)
-- prices (SkyHelper prices, already loaded for networth)
-"""
+# Accessories: what's in the bag, magical power, what's missing, cheapest MP.
+#
+# Data sources:
+# - the player's talisman bag + inventory (Hypixel API)
+# - every accessory and its rarity (Hypixel items resource, already loaded for networth)
+# - upgrade chains, e.g. Talisman -> Ring -> Artifact (NEU repo constants/misc.json, MIT)
+# - prices (SkyHelper prices, already loaded for networth)
 
 import base64
 import json
@@ -64,8 +63,8 @@ TIER_SUFFIXES = ["_TALISMAN", "_RING", "_ARTIFACT", "_RELIC"]
 
 
 def add_missing_chains(upgrades, items_info):
-    """NEU's list can lag behind new accessories (e.g. Fish Affinity).
-    For accessories it doesn't mention: X_TALISMAN -> X_RING -> X_ARTIFACT -> X_RELIC."""
+    # NEU's list can lag behind new accessories (e.g. Fish Affinity).
+    # For accessories it doesn't mention: X_TALISMAN -> X_RING -> X_ARTIFACT -> X_RELIC.
     listed = set(upgrades) | {item for chain in upgrades.values() for item in chain}
     groups = {}
     for accessory_id, info in items_info.items():
@@ -81,8 +80,8 @@ def add_missing_chains(upgrades, items_info):
 
 
 def get_families(items_info, accessory_constants):
-    """Every accessory id -> (family name, step in the family).
-    Family = the lowest tier, e.g. WOLF_TALISMAN -> WOLF_RING (step 1) -> WOLF_ARTIFACT (step 2)."""
+    # Every accessory id -> (family name, step in the family).
+    # Family = the lowest tier, e.g. WOLF_TALISMAN -> WOLF_RING (step 1) -> WOLF_ARTIFACT (step 2).
     upgrades = dict(accessory_constants.get("talisman_upgrades") or {})
     add_missing_chains(upgrades, items_info)
     higher_tiers = {item for chain in upgrades.values() for item in chain}
@@ -99,8 +98,8 @@ def get_families(items_info, accessory_constants):
 
 
 def get_resource_display(info):
-    """Display data (like gear.py makes) for an accessory the player doesn't own,
-    built from the Hypixel items resource, so the GUI can draw its picture."""
+    # Display data (like gear.py makes) for an accessory the player doesn't own,
+    # built from the Hypixel items resource, so the GUI can draw its picture.
     skin_url = None
     skin = info.get("skin")
     if isinstance(skin, dict) and skin.get("value"):

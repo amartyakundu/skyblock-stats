@@ -1,8 +1,7 @@
-"""Get pets for a SkyBlock profile member.
-
-Pet stats and the full pet list come from the NEU repo (MIT):
-https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO
-"""
+# Get pets for a SkyBlock profile member.
+#
+# Pet stats and the full pet list come from the NEU repo (MIT):
+# https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO
 
 from networth import PET_LEVELS, RARITY_OFFSET, SPECIAL_LEVELS, TIERS, get_boosted_tier
 

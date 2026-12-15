@@ -1,4 +1,4 @@
-"""Get armour and equipment for a SkyBlock profile member."""
+# Get armour and equipment for a SkyBlock profile member.
 
 import base64
 import json

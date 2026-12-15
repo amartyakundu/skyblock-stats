@@ -1,11 +1,10 @@
-"""Fill heads/ with every SkyBlock head, so pages never wait on Mojang for one.
-
-heads/ is not in git: the app runs this by itself the first time it starts
-(start_in_background), hidden and at low priority. By hand: python build_heads.py
-Sources: Hypixel's item list (every item that is a head, pet skins too),
-NEU's pet files (MIT licence) and the slayer/dungeon heads the GUI shows.
-Anything new that a player has later is still drawn and saved by the app itself.
-"""
+# Fill heads/ with every SkyBlock head, so pages never wait on Mojang for one.
+#
+# heads/ is not in git: the app runs this by itself the first time it starts
+# (start_in_background), hidden and at low priority. By hand: python build_heads.py
+# Sources: Hypixel's item list (every item that is a head, pet skins too),
+# NEU's pet files (MIT licence) and the slayer/dungeon heads the GUI shows.
+# Anything new that a player has later is still drawn and saved by the app itself.
 
 import base64
 import json
@@ -83,9 +82,9 @@ def main():
 
 
 def start_in_background():
-    """First run only: build every head in a hidden, low-priority process so the app stays smooth.
-    Killed when the app closes; the next launch carries on (finished heads are skipped).
-    Heads a page needs right now still come from the app's own late heads."""
+    # First run only: build every head in a hidden, low-priority process so the app stays smooth.
+    # Killed when the app closes; the next launch carries on (finished heads are skipped).
+    # Heads a page needs right now still come from the app's own late heads.
     if os.path.exists(DONE_FILE):
         return None
     if getattr(sys, "frozen", False):

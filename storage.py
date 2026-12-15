@@ -1,4 +1,4 @@
-"""Remember the last searched player, so the app shows them straight away next time."""
+# Remember the last searched player, so the app shows them straight away next time.
 
 import json
 import os

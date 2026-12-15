@@ -1,8 +1,7 @@
-"""Make forge_recipes.json: every forge recipe in the NEU repo (MIT licence).
-
-Run it when Hypixel adds forge items: python build_forge.py
-Downloads the repo once as a zip (~25 MB), keeps only the forge recipes (~30 KB).
-"""
+# Make forge_recipes.json: every forge recipe in the NEU repo (MIT licence).
+#
+# Run it when Hypixel adds forge items: python build_forge.py
+# Downloads the repo once as a zip (~25 MB), keeps only the forge recipes (~30 KB).
 
 import io
 import json

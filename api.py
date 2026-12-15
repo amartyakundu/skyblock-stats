@@ -1,4 +1,4 @@
-"""Talk to the Mojang and Hypixel APIs."""
+# Talk to the Mojang and Hypixel APIs.
 
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -181,7 +181,7 @@ def get_ah_sales(client, item_ids):
 
 
 def load_forge_prices():
-    """Everything the forge page needs that isn't the player: bazaar, AH, sales, collections."""
+    # Everything the forge page needs that isn't the player: bazaar, AH, sales, collections.
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=3) as pool:
         bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
         ah_job = pool.submit(try_fetch, lambda c: get_cached("ah_prices", get_ah_prices, c, FORGE_PRICE_SECONDS), client)

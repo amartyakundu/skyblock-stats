@@ -1,4 +1,4 @@
-"""Get slayer data for a SkyBlock profile member."""
+# Get slayer data for a SkyBlock profile member.
 
 from formatting import get_skill_progress
 

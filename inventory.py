@@ -29,7 +29,7 @@ def get_inventory_items(encoded_data):
 # ---------- inventory page ----------
 
 def get_inventory_grid(inventory_data):
-    """36 slots -> {"main": 27 items (3 rows), "hotbar": 9 items}, or None if the API is off."""
+    # 36 slots -> {"main": 27 items (3 rows), "hotbar": 9 items}, or None if the API is off.
     if not inventory_data or not inventory_data.get("data"):
         return None
 
@@ -62,7 +62,7 @@ def get_inventory_data(player):
 # ---------- storage page ----------
 
 def get_slots(encoded_data, size=None):
-    """encoded NBT -> list of display dicts (empty slots too), padded to size."""
+    # encoded NBT -> list of display dicts (empty slots too), padded to size.
     from gear import get_item_display_data
 
     raw_items = list(get_inventory_items(encoded_data))
