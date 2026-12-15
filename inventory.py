@@ -59,7 +59,7 @@ def get_inventory_data(player):
     }
 
 
-# ---------- storage page ----------  # <<< NEW
+# ---------- storage page ----------
 
 def get_slots(encoded_data, size=None):
     """encoded NBT -> list of display dicts (empty slots too), padded to size."""

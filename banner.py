@@ -1,0 +1,139 @@
+"""Pixel-art SkyBlock scene for the player banner: the classic SkyBlock map.
+
+The original L-shaped island floating in the void with its oak tree and chest,
+and the little sand island with a cactus. Drawn by code on a small grid
+(SCENE_HEIGHT pixels tall), then blown up with NEAREST so it stays blocky.
+"""
+
+from functools import lru_cache
+from random import Random
+
+from PIL import Image, ImageDraw
+
+SCENE_WIDTH, SCENE_HEIGHT = 1500, 60
+ISLAND_LEFT = 985    # left edge of the main island: the banner keeps it clear of the text
+BLOCK = 5            # one Minecraft block = 5x5 scene pixels
+
+# dusk sky fading into the dark void below the islands
+SKY = [(0, "#151a35"), (16, "#2c2a5e"), (28, "#6b3f7e"), (38, "#d9707a"), (44, "#f29a72"),
+       (50, "#5a2f5e"), (60, "#0b0912")]
+
+GRASS = ("#5f9f35", "#6cb53c", "#4f8a2b", "#78c244")
+DIRT = ("#866043", "#79553a", "#96704b", "#6b4a31")
+LOG = ("#6b5130", "#5a4326", "#7a5c37")
+LEAVES = ("#3f7a2a", "#4e9233", "#356a24", "#2b5a1d", "#5aa13a")
+SAND = ("#dbd3a0", "#d1c68f", "#e5ddb0", "#c9bd84")
+CACTUS = ("#13922a", "#0f7a1f", "#0b5e17")
+
+
+def hex_rgb(color):
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def mix(a, b, amount):
+    return tuple(round(x + (y - x) * amount) for x, y in zip(hex_rgb(a), hex_rgb(b)))
+
+
+def darker(color, amount):
+    return tuple(round(value * amount) for value in hex_rgb(color))
+
+
+@lru_cache(1)
+def skyblock_scene():
+    scene = Image.new("RGB", (SCENE_WIDTH, SCENE_HEIGHT))
+    pen = ImageDraw.Draw(scene)
+    rand = Random(2026)
+
+    def block(x, y, w, h, color):
+        pen.rectangle((x, y, x + w - 1, y + h - 1), color)
+
+    def textured(x, y, pick, shade=1.0):
+        # one Minecraft block: every pixel gets its own colour from the block's palette
+        for dy in range(BLOCK):
+            for dx in range(BLOCK):
+                color = pick(dx, dy)
+                block(x + dx, y + dy, 1, 1, darker(color, shade) if shade != 1.0 else color)
+
+    def grass_block(x, y, shade=1.0):
+        def pick(dx, dy):
+            if dy == 0 or (dy == 1 and rand.random() < 0.45):
+                return rand.choice(GRASS)
+            return rand.choice(DIRT)
+        textured(x, y, pick, shade)
+
+    def palette_block(x, y, palette, shade=1.0):
+        textured(x, y, lambda dx, dy: rand.choice(palette), shade)
+
+    def log_block(x, y):
+        textured(x, y, lambda dx, dy: LOG[1] if dx in (0, BLOCK - 1) else rand.choice(LOG))
+
+    def cactus_block(x, y):
+        textured(x, y, lambda dx, dy: CACTUS[2] if dx in (1, 3) else rand.choice(CACTUS[:2]))
+
+    def chest(x, y):
+        block(x, y, BLOCK, BLOCK, "#a0702f")
+        block(x, y, BLOCK, 1, "#7a5220")
+        block(x, y + 2, BLOCK, 1, "#5e3d17")
+        block(x + 2, y + 2, 1, 2, "#d0d0d0")
+
+    # sky and void
+    for (top, a), (bottom, b) in zip(SKY, SKY[1:]):
+        for y in range(top, bottom):
+            block(0, y, SCENE_WIDTH, 1, mix(a, b, (y - top) / (bottom - top)))
+
+    # stars, a few bigger twinkly ones
+    for _ in range(170):
+        block(rand.randint(0, SCENE_WIDTH - 1), rand.randint(0, 24), 1, 1,
+              "#c9b8ff" if rand.randint(0, 3) else "#fff4d6")
+    for _ in range(9):
+        x, y = rand.randint(300, SCENE_WIDTH - 10), rand.randint(2, 16)
+        block(x - 1, y, 3, 1, "#fff4d6")
+        block(x, y - 1, 1, 3, "#fff4d6")
+
+    # square Minecraft sun, low on the horizon
+    sun_x, sun_y = 900, 33
+    for size, color in ((17, "#f6a27c"), (13, "#ffc58a"), (9, "#fff3b0")):
+        block(sun_x - size // 2, sun_y - size // 2, size, size, color)
+
+    # flat Minecraft clouds: high ones, and a low layer drifting under the islands
+    for x, y, w in [(520, 12, 34), (610, 19, 22), (700, 8, 40), (790, 16, 26), (950, 10, 44),
+                    (1060, 18, 30), (1140, 7, 36), (430, 20, 26), (1250, 14, 38), (1370, 9, 30),
+                    (1440, 19, 26)]:
+        block(x, y, w, 3, "#eaa6bd")
+        block(x + 4, y - 2, w - 12, 2, "#f6c4d2")
+        block(x, y + 3, w, 1, "#b97d9c")
+    for x, y, w in [(560, 52, 60), (760, 55, 48), (930, 51, 70), (1080, 56, 54), (1260, 53, 64), (1400, 56, 50)]:
+        block(x, y, w, 2, "#6e4a78")
+        block(x, y + 2, w, 1, "#4a3158")
+
+    # the classic island: L-shaped, grass on top, dirt below
+    left, top = ISLAND_LEFT, 45
+    for column in range(6):
+        grass_block(left + column * BLOCK, top)
+        palette_block(left + column * BLOCK, top + BLOCK, DIRT, 0.85)
+    for column in range(3):
+        palette_block(left + column * BLOCK, top + BLOCK * 2, DIRT, 0.7)
+
+    # oak tree: 4 logs; leaves 5 wide round the top two logs, then 3 wide above
+    trunk_x = left + BLOCK
+    for row in range(4):
+        log_block(trunk_x, top - BLOCK * (row + 1))
+    for row, width in ((3, 5), (4, 5), (5, 3), (6, 3)):     # row: blocks above the grass
+        for column in range(width):
+            if row == 6 and column in (0, width - 1):
+                continue                  # top layer is a plus shape, like real oaks
+            x = trunk_x + (column - width // 2) * BLOCK
+            palette_block(x, top - BLOCK * row, LEAVES)
+
+    chest(left + BLOCK * 4, top - BLOCK)
+
+    # the sand island with its cactus
+    sand_left, sand_top = 1105, 46
+    for column in range(3):
+        palette_block(sand_left + column * BLOCK, sand_top, SAND)
+        palette_block(sand_left + column * BLOCK, sand_top + BLOCK, SAND, 0.8)
+    palette_block(sand_left + BLOCK, sand_top + BLOCK * 2, SAND, 0.65)
+    for row in range(3):
+        cactus_block(sand_left + BLOCK * 2, sand_top - BLOCK * (row + 1))
+
+    return scene

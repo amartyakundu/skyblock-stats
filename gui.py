@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-import tkinter.font as tkfont  # <<< NEW
+import tkinter.font as tkfont
 from ctypes import wintypes
 
 import customtkinter as ctk
@@ -21,23 +21,26 @@ from PIL import Image, ImageChops, ImageDraw, ImageTk
 
 from api import InvalidUsernameError, load_skyblock_data
 from formatting import format_money, format_level
-from Main import get_selected_profile, get_profile_data, get_player_profiles, find_profile  # <<< CHANGED
-from textures import TextureLoader
-from skin_render import get_skin_info, SkinModel, DEFAULT_YAW, DEFAULT_PITCH  # <<< NEW
-from storage import (save_last_search, load_last_search, get_saved_age_text,  # <<< CHANGED
+from Main import get_selected_profile, get_profile_data, get_player_profiles, find_profile
+from textures import TextureLoader, render_head
+from banner import skyblock_scene, SKY, ISLAND_LEFT
+from skin_render import get_skin_info, SkinModel, DEFAULT_YAW, DEFAULT_PITCH
+from storage import (save_last_search, load_last_search, get_saved_age_text,
                      get_profile_choice, save_profile_choice)
-from startscreen import APP_NAME, START_FLAG, StartScreen, blend, main as start_screen_main  # <<< NEW
+from startscreen import APP_NAME, START_FLAG, StartScreen, blend, main as start_screen_main
 
 
 # ---------- colours ----------
 
-ACCENT = "#7c4dff"         # highlighted menu item
+ACCENT = "#1f9d6f"         # highlighted menu item, Search button: emerald green
 SIDEBAR = "#1b1b22"
 CARD = "#26262e"
 GOLD = "#f5b82e"
 GREEN = "#3fbf5f"
 RED = "#ff5555"
 MUTED = "#9a9a9a"
+TOOLTIP_BACKGROUND = "#100010"   # Minecraft's tooltip colours
+TOOLTIP_BORDER = "#3a1584"
 
 RARITY_COLORS = {
     "Common": "#ffffff",
@@ -59,7 +62,7 @@ RARITY_CODES = {
 
 ROMAN_TIERS = ["I", "II", "III", "IV", "V"]
 
-# slayer boss heads: skins from NEU's repo (MIT), the *_1_BOSS items  # <<< CHANGED
+# slayer boss heads: skins from NEU's repo (MIT), the *_1_BOSS items
 SLAYER_HEADS = {
     "zombie": "1fc0184473fe882d2895ce7cbc8197bd40ff70bf10d3745de97b6c2a9c5fc78f",
     "spider": "cd541541daaff50896cd258bdbdd4cf80c3ba816735726078bfe393927e57f1",
@@ -70,7 +73,7 @@ SLAYER_HEADS = {
 }
 
 # dungeon boss heads, floor 0 (Entrance) to 7. Skins from NEU's repo (MIT): the *_BOSS items,
-# the Watcher from its bestiary. Master Mode has the same bosses (floors 1-7).  # <<< CHANGED
+# the Watcher from its bestiary. Master Mode has the same bosses (floors 1-7).
 DUNGEON_BOSS_HEADS = [
     ("skin", "daa8fc8de6417b48d48c80b443cf5326e3d9da4dbe9b25fcd49549d96168fc0"),   # The Watcher
     ("skin", "12716ecbf5b8da00b05f316ec6af61e8bd02805b21eb8e440151468dc656549c"),  # Bonzo
@@ -81,13 +84,16 @@ DUNGEON_BOSS_HEADS = [
     ("skin", "fa06cb0c471c1c9bc169af270cd466ea701946776056e472ecdaeb49f0f4a4dc"),  # Sadan
     ("entity", "minecraft:entity/skeleton/wither_skeleton"),                        # Necron (wither skull)
 ]
-FLOOR_OUTLINES = {"normal_floors": "#3fbf5f", "master_floors": "#e04848"}   # green / red  # <<< NEW
-CARD_OUTLINE = "#4a4a5e"   # border around cards (1px #3a3a46 was too faint)  # <<< CHANGED
+FLOOR_OUTLINES = {"normal_floors": "#3fbf5f", "master_floors": "#e04848"}   # green / red
+BANNER_HEIGHT = 150        # player banner at the top
+BANNER_SCENE_ROWS = 50     # scene rows it shows: the scene is blown up to fill the height
+LEVEL_COLOR = "#5ee6b8"    # SkyBlock level text and bar on the banner
+CARD_OUTLINE = "#4a4a5e"   # border around cards (1px #3a3a46 was too faint)
 
 # slide-in offsets (pixels) per animation frame, ease-out
-SLIDE_STEPS = [26, 17, 11, 7, 4, 2, 1, 0]
+SLIDE_STEPS = [70, 54, 41, 30, 21, 14, 9, 5, 3, 1, 0]   # ease-out, ~180 ms
 
-# hidden pages sit this far left: outside the window, so they cost nothing to keep  # <<< NEW
+# hidden pages sit this far left: outside the window, so they cost nothing to keep
 OFFSCREEN_X = -20000
 ROW_HOVER = "#34343f"       # background of the item row you're hovering
 
@@ -101,8 +107,8 @@ MINECRAFT_COLORS = {
 
 # The menu: (group title, [(page name, is it ready yet?)])
 MENU = [
-    ("ITEMS", [("Gear", True), ("Accessories", True), ("Pets", True), ("Inventory", True),  # <<< CHANGED
-               ("Storage", True)]),  # <<< CHANGED: ender chest, backpacks, vault, bags
+    ("ITEMS", [("Gear", True), ("Accessories", True), ("Pets", True), ("Inventory", True),
+               ("Storage", True)]),  # ender chest, backpacks, vault, bags
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
     ("PROGRESS", [("Collections", False), ("Minions", False)]),
 ]
@@ -159,12 +165,12 @@ class ItemTooltip:
         self.root = root
         self.window = None
         self.row = None        # the row (hover box) the tooltip belongs to
-        self.tile = None       # or: (grid, tile number) for canvas grids  # <<< NEW
-        self.pinned = False    # clicked: stays open (and selectable) until you click elsewhere  # <<< NEW
+        self.tile = None       # or: (grid, tile number) for canvas grids
+        self.pinned = False    # clicked: stays open (and selectable) until you click elsewhere
         root.bind_all("<Button-1>", self.on_click, add="+")
         root.bind_all("<Escape>", lambda event: self.close(), add="+")
 
-    # ---- pinning ----  # <<< NEW
+    # ---- pinning ----
 
     def on_click(self, event):
         # click while a tooltip shows: pin it; click anywhere else while pinned: close it
@@ -190,7 +196,7 @@ class ItemTooltip:
         if not self.pinned:
             self.close()
 
-    def open_for_tile(self, grid, index, item, build=None):  # <<< NEW
+    def open_for_tile(self, grid, index, item, build=None):
         # TileGrid does its own hover tracking; this just shows the window
         if self.tile == (grid, index) or self.pinned:
             return
@@ -199,7 +205,7 @@ class ItemTooltip:
         (build or self.build_window)(item)
         self.follow_pointer()
 
-    def follow_pointer(self):  # <<< NEW
+    def follow_pointer(self):
         if self.window and not self.pinned:
             self.place_near(*self.root.winfo_pointerxy())
 
@@ -214,7 +220,7 @@ class ItemTooltip:
             return                     # already showing this item (or one is pinned)
         self.close()
         self.row = row
-        set_row_color(row, ROW_HOVER)   # highlight the hovered row  # <<< CHANGED
+        set_row_color(row, ROW_HOVER)   # highlight the hovered row
         (build or self.build_window)(item)
         self.follow_mouse()
 
@@ -235,19 +241,22 @@ class ItemTooltip:
             self.close()
 
     def build_window(self, item):
-        border = RARITY_COLORS.get(item["rarity"], MUTED)
+        # Minecraft-style tooltip: near-black purple box, purple inner border
+        border = RARITY_COLORS.get(item["rarity"], MUTED)      # item name colour
         self.window = tk.Toplevel(self.root)
         self.window.overrideredirect(True)          # no title bar or buttons
-        self.window.configure(bg=border)            # shows as a coloured border
+        self.window.configure(bg=TOOLTIP_BACKGROUND)
+        frame = tk.Frame(self.window, bg=TOOLTIP_BORDER)
+        frame.pack(padx=2, pady=2)
 
         lines = [f"§l{remove_hidden_icons(item['name'])}"] + item["lore"]
         text = tk.Text(
-            self.window, bg="#140c1c", relief="flat", padx=12, pady=10,
+            frame, bg=TOOLTIP_BACKGROUND, relief="flat", padx=12, pady=10,
             font=("Segoe UI", 10), highlightthickness=0, cursor="arrow",
             width=max(len(remove_codes(line)) for line in lines) + 2,
             height=len(lines),
         )
-        text.pack(padx=2, pady=2)
+        text.pack(padx=2, pady=2)          # the purple frame shows round it
 
         for line_number, line in enumerate(lines):
             for piece, color, bold in split_color_codes(remove_hidden_icons(line)):
@@ -347,11 +356,11 @@ class ItemTooltip:
         self.window.geometry(f"+{x}+{y}")
 
     def close(self):
-        self.pinned = False  # <<< NEW
+        self.pinned = False
         if self.row is not None and self.row.winfo_exists():
-            set_row_color(self.row, "transparent")  # <<< CHANGED
+            set_row_color(self.row, "transparent")
         self.row = None
-        if self.tile is not None:  # <<< NEW
+        if self.tile is not None:
             grid = self.tile[0]
             self.tile = None
             if grid.winfo_exists():
@@ -379,7 +388,7 @@ def remove_codes(text):
     return "".join(piece for piece, _, _ in split_color_codes(text))
 
 
-# ---------- light labels ----------  # <<< NEW
+# ---------- light labels ----------
 # A CTkLabel is really 3 little windows (frame + canvas + label), and Windows
 # repaints every one of them each time the app is resized. FastLabel is a single
 # plain tkinter label that takes the same options, so pages draw ~3x less.
@@ -461,7 +470,7 @@ class FastLabel(tk.Label):
         return (family, -round(abs(size) * self.scaling), weight)
 
 
-class BITMAPINFOHEADER(ctypes.Structure):  # <<< NEW (for grab_widget)
+class BITMAPINFOHEADER(ctypes.Structure):  # for grab_widget
     _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
                 ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
                 ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
@@ -469,7 +478,7 @@ class BITMAPINFOHEADER(ctypes.Structure):  # <<< NEW (for grab_widget)
                 ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
 
 
-def grab_widget(widget):  # <<< NEW
+def grab_widget(widget):
     """Picture of a widget exactly as it looks right now (Windows only), or None."""
     try:
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
@@ -502,13 +511,15 @@ def grab_widget(widget):  # <<< NEW
         return None
 
 
-# ---------- tile grids ----------  # <<< NEW
+# ---------- tile grids ----------
 # A grid of 100 pets used to be ~300 widgets (each one a window Windows has to
 # create and repaint). TileGrid draws the whole grid on ONE canvas instead:
 # rounded squares, pictures and text are just drawings, not windows.
 
 TILE_PICTURES = {}     # smooth rounded squares, shared by every grid
 ICON_PHOTOS = {}       # item pictures already turned into tkinter images
+LATE_PHOTOS = {}       # id(blank head) -> ICON_PHOTOS keys made from it, repainted when it arrives
+LATE_LABELS = {}       # id(blank head) -> (label, size) showing it (the active pet tile)
 
 
 def rounded_tile(width, height, radius, color):
@@ -526,23 +537,25 @@ def get_photo(picture, size, key=None):
     # PIL picture -> tkinter image at this size, made once and reused
     key = key or (id(picture), size)
     if key not in ICON_PHOTOS:
+        if picture.info.get("late"):
+            LATE_PHOTOS.setdefault(id(picture), []).append(key)
         if picture.size != size:
             picture = picture.resize(size)
         ICON_PHOTOS[key] = (picture, ImageTk.PhotoImage(picture))   # picture kept alive too
     return ICON_PHOTOS[key][1]
 
 
-SLOT_SIZE, SLOT_ICON = 66, 50    # inventory / storage slots (were 56 and 40)  # <<< NEW
+SLOT_SIZE, SLOT_ICON = 66, 50    # inventory / storage slots (were 56 and 40)
 EMPTY_SLOT = "#2a2a33"
 
 
-def slot_color(item):  # <<< NEW
+def slot_color(item):
     # an item slot gets a soft tint of its rarity colour; empty slots stay plain
     colour = RARITY_COLORS.get(item.get("rarity")) if item["name"] != "Empty" else None
     return blend(colour, EMPTY_SLOT, 0.68) if colour else EMPTY_SLOT
 
 
-def get_score_grade(score):  # <<< NEW
+def get_score_grade(score):
     # dungeon score -> coloured grade, like the end-of-run screen
     for minimum, grade in ((300, "§6S+"), (270, "§eS"), (230, "§aA"), (160, "§9B"), (100, "§5C")):
         if score >= minimum:
@@ -550,7 +563,7 @@ def get_score_grade(score):  # <<< NEW
     return "§cD"
 
 
-def format_run_time(milliseconds):  # <<< NEW
+def format_run_time(milliseconds):
     # 185836 -> "3m 05.8s"
     seconds = milliseconds / 1000
     return f"{int(seconds // 60)}m {seconds % 60:04.1f}s"
@@ -569,17 +582,47 @@ class TileGrid(tk.Canvas):
 
     def __init__(self, parent, app, tiles, columns, tile_size=56, icon_size=44,
                  radius=10, inner_pad=4, gap=6, caption_size=12, fallback_size=14,
-                 breaks=None, on_click=None):
-        self.scale = scale = ctk.ScalingTracker.get_widget_scaling(parent)
+                 breaks=None, on_click=None, fill=False):
+        # fill=True: as many columns as fit the parent's width (columns is the first guess),
+        # re-flowing when the window gets wider or narrower
+        self.scale = ctk.ScalingTracker.get_widget_scaling(parent)
         self.app = app
         self.tiles = tiles
         self.hover_index = None
-        breaks = breaks or {}              # {row number: extra space above it (a line is drawn)}
+        self.cells = []
+        self.columns = None
+        self.sizes = (tile_size, icon_size, radius, inner_pad, gap, caption_size, fallback_size)
+        self.breaks = breaks or {}         # {row number: space above it, or (space, label); a line is drawn}
+        super().__init__(parent, bg=get_background(parent), highlightthickness=0, bd=0)
+        self.layout(columns)
+
+        self.bind("<Motion>", self.on_motion)
+        self.bind("<Leave>", lambda event: self.app.tooltip.hover_close())
+        if on_click:
+            self.configure(cursor="hand2")
+            self.bind("<Button-1>", lambda event: self.tile_at(event.x, event.y) is not None
+                      and on_click(self.tile_at(event.x, event.y)))
+        if fill:
+            parent.bind("<Configure>", self.fit_width, add="+")
+
+    def fit_width(self, event):
+        tile_size, icon_size, radius, inner_pad, gap, caption_size, fallback_size = self.sizes
+        step = round((tile_size + 2 * inner_pad + gap) * self.scale)
+        room = event.width - round(40 * self.scale)            # card padding on both sides
+        columns = max(1, min(len(self.tiles), (room + round(gap * self.scale)) // step))
+        if columns != self.columns:
+            self.layout(columns)
+
+    def layout(self, columns):
+        tile_size, icon_size, radius, inner_pad, gap, caption_size, fallback_size = self.sizes
+        scale, tiles, breaks = self.scale, self.tiles, self.breaks
+        self.columns = columns
+        self.delete("all")
+        self.hover_index = None
 
         def px(value):
             return round(value * scale)
 
-        super().__init__(parent, bg=get_background(parent), highlightthickness=0, bd=0)
         cell_width = tile_size + 2 * inner_pad
 
         # pass 1: draw captions to measure them (long names can wrap to 2-3 lines)
@@ -602,10 +645,17 @@ class TileGrid(tk.Canvas):
         row_tops, y = [], 0
         for row in range(row_count):
             if row in breaks:
-                line_y = y + px(breaks[row]) / 2 - px(gap) / 2
-                self.create_line(px(4), line_y, columns * px(cell_width + gap) - px(gap) - px(4), line_y,
-                                 fill="#3a3a46", width=px(2))
-                y += px(breaks[row])
+                # a number (space with a line) or (space, label): "Hotbar ----"
+                space, label = breaks[row] if isinstance(breaks[row], tuple) else (breaks[row], None)
+                line_y = y + px(space) / 2 - px(gap) / 2
+                line_left = px(4)
+                if label:
+                    label_id = self.create_text(px(4), line_y, text=label, anchor="w", fill="#b8b8c8",
+                                                font=("Roboto", -px(13), "bold"))
+                    line_left = self.bbox(label_id)[2] + px(10)
+                self.create_line(line_left, line_y, columns * px(cell_width + gap) - px(gap) - px(4), line_y,
+                                 fill="#3a3a46", width=px(1 if label else 2))
+                y += px(space)
             captions = caption_heights[row * columns:(row + 1) * columns]
             height = px(inner_pad * 2 + tile_size) + (max(captions) + px(2) if max(captions) else 0)
             row_tops.append((y, height))
@@ -614,7 +664,6 @@ class TileGrid(tk.Canvas):
         self.configure(width=columns * px(cell_width + gap) - px(gap), height=max(y - px(gap), 1))
 
         # hover highlight: one rounded picture moved to whichever tile is hovered
-        hover_height = max(height for _, height in row_tops) if row_tops else 1
         self.hover_photos = {}
         self.hover_id = self.create_image(0, 0, anchor="nw", state="hidden")
 
@@ -625,7 +674,7 @@ class TileGrid(tk.Canvas):
             left = column * px(cell_width + gap)
             self.cells.append((left, top, left + px(cell_width), top + height))
 
-            if tile.get("outline"):           # ring: a slightly bigger square behind  # <<< NEW
+            if tile.get("outline"):           # ring: a slightly bigger square behind
                 ring = rounded_tile(px(tile_size + 6), px(tile_size + 6), px(radius + 3), tile["outline"])
                 self.create_image(left + px(inner_pad - 3), top + px(inner_pad - 3), anchor="nw",
                                   image=get_photo(ring, ring.size, ("tile", ring.size, tile["outline"], px(radius + 3))))
@@ -648,7 +697,7 @@ class TileGrid(tk.Canvas):
                                  text=str(tile["count"]), anchor="se", fill="#ffffff",
                                  font=("Roboto", -px(12), "bold"))
 
-            if tile.get("badge"):            # small dot, top-right corner  # <<< NEW
+            if tile.get("badge"):            # small dot, top-right corner
                 size = px(10)
                 ring = rounded_tile(size + px(4), size + px(4), (size + px(4)) // 2, CARD)
                 dot = rounded_tile(size, size, size // 2, tile["badge"])
@@ -661,13 +710,6 @@ class TileGrid(tk.Canvas):
             if caption_ids[index] is not None:
                 self.coords(caption_ids[index], middle_x, top + px(inner_pad * 2 + tile_size))
                 self.tag_raise(caption_ids[index])
-
-        self.bind("<Motion>", self.on_motion)
-        self.bind("<Leave>", lambda event: self.app.tooltip.hover_close())
-        if on_click:                                                  # <<< NEW
-            self.configure(cursor="hand2")
-            self.bind("<Button-1>", lambda event: self.tile_at(event.x, event.y) is not None
-                      and on_click(self.tile_at(event.x, event.y)))
 
     def tile_at(self, x, y):
         for index, (left, top, right, bottom) in enumerate(self.cells):
@@ -703,7 +745,7 @@ class TileGrid(tk.Canvas):
         self.itemconfigure(self.hover_id, state="hidden")
 
 
-# ---------- drawn panels ----------  # <<< NEW
+# ---------- drawn panels ----------
 # Like TileGrid, but for cards full of text and bars (overview, dungeons, slayer, gear).
 # Everything is drawn on ONE canvas, so Windows sees one widget instead of dozens.
 # It redraws itself when its width changes, and right-click copies the text.
@@ -795,7 +837,7 @@ class DrawnPanel(tk.Canvas):
         self.create_image(left, top, anchor="nw",
                           image=get_photo(picture, picture.size, ("box", picture.size, color, radius)))
 
-    def outlined_box(self, left, top, right, bottom, fill, outline, radius=10, thickness=1.5):  # <<< NEW
+    def outlined_box(self, left, top, right, bottom, fill, outline, radius=10, thickness=1.5):
         # rounded box with a coloured border: a bigger rounded shape behind a smaller one
         width, height = round(right - left), round(bottom - top)
         edge = max(1, round(self.px(thickness)))
@@ -846,7 +888,7 @@ class DrawnPanel(tk.Canvas):
         self.itemconfigure(self.hover_id, state="hidden")
 
 
-# ---------- right-click copy ----------  # <<< NEW
+# ---------- right-click copy ----------
 # Labels and canvases can't be selected like a text box, so right-click gives
 # "Copy" (the bit you clicked) and "Copy all" (everything in that box).
 
@@ -885,7 +927,7 @@ def text_at(canvas, x, y):
     return None
 
 
-# ---------- 3D skin ----------  # <<< NEW (was the gui_skin_trial.py trial)
+# ---------- 3D skin ----------
 
 class SkinViewer(tk.Canvas):
     """The player's skin in 3D under the menu. Drag to turn it any way, double-click to reset."""
@@ -912,7 +954,7 @@ class SkinViewer(tk.Canvas):
     def draw(self, quick=False):
         # quick: while dragging, render without smoothing (about 3x faster)
         width, height = self.winfo_width(), self.winfo_height()
-        size = min(height, 420)
+        size = min(height, width, 420)      # square picture: fits the sidebar's width too
         if self.model is None or size < 120:
             self.itemconfigure(self.image_id, image="")
             self.photo = None
@@ -1001,13 +1043,198 @@ def install_copy_menu(app):
     app.bind_class("Canvas", "<Button-3>", on_canvas, add="+")
 
 
-def set_row_color(row, color):  # <<< NEW
+def set_row_color(row, color):
     # hover highlight: the row and the light labels sitting straight on it
     row.configure(fg_color=color)
     background = get_background(row)
     for child in row.winfo_children():
         if isinstance(child, FastLabel) and child.follows_background:
             child.configure(bg=background)
+
+
+# ---------- mouse back / forward buttons ----------
+# Tk 8.6 ignores the side buttons, so we watch this app's own message queue for them
+# (a hook on our thread only: it never sees other programs' input).
+# Calling Tk from inside the hook crashes Python, so the hook only notes the click
+# and a light timer picks it up.
+
+WM_XBUTTONUP = 0x020C
+WH_GETMESSAGE = 3
+PM_REMOVE = 1
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+
+
+def quiet_scrollbars():
+    # CTkScrollbar._draw ends with update_idletasks(): a full window layout on every
+    # scroll change. Building the pages moved scrollbars ~50 times (~2.5 s of layouts);
+    # Tk redraws by itself when idle, so that call is dropped
+    original_draw = ctk.CTkScrollbar._draw
+
+    def draw(self, no_color_updates=False):
+        self._canvas.update_idletasks = lambda: None
+        original_draw(self, no_color_updates)
+    ctk.CTkScrollbar._draw = draw
+
+
+quiet_scrollbars()
+
+
+def install_mouse_buttons(app, on_back, on_forward):
+    if sys.platform != "win32":
+        return
+    user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+    user32.CallNextHookEx.restype = ctypes.c_ssize_t
+    user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+
+    clicks = []      # buttons pressed since the last check: 1 = back, 2 = forward
+
+    @HOOKPROC
+    def hook(code, removing, message_pointer):
+        if code == 0 and removing == PM_REMOVE:
+            message = ctypes.cast(message_pointer, ctypes.POINTER(wintypes.MSG)).contents
+            if message.message == WM_XBUTTONUP:
+                clicks.append((message.wParam >> 16) & 0xFFFF)
+        return user32.CallNextHookEx(None, code, removing, message_pointer)
+
+    def check():
+        while clicks:
+            (on_back if clicks.pop(0) == 1 else on_forward)()
+        app.after(80, check)
+
+    handle = user32.SetWindowsHookExW(WH_GETMESSAGE, hook, None, kernel32.GetCurrentThreadId())
+    app.mouse_button_hook = (hook, handle)     # kept alive: Windows calls it later
+    check()
+
+
+# ---------- player banner ----------
+
+class PlayerBanner(tk.Canvas):
+    """Top banner: pixel-art SkyBlock scene with the player's 3D head, name, profile and level."""
+
+    def __init__(self, parent, app):
+        self.scale = ctk.ScalingTracker.get_widget_scaling(parent)
+        self.background = get_background(parent)
+        super().__init__(parent, bg=self.background, highlightthickness=0, bd=0,
+                         height=self.px(BANNER_HEIGHT), width=1)
+        self.app = app
+        self.info = None          # (name, profile name, profile type, level xp)
+        self.head = None          # 3D head picture, comes in later from the skin thread
+        self.drawn = None
+        self.photos = []          # tk images in use, kept alive
+        self.bind("<Configure>", lambda event: self.redraw())
+        # profile switcher: sits where the profile chip goes when there's more than one profile
+        self.show_menu = False
+        self.profile_menu = ctk.CTkOptionMenu(
+            self, values=[""], command=app.on_profile_chosen, width=210, height=30,
+            font=ctk.CTkFont(size=14, weight="bold"), bg_color="#16161e",
+            fg_color="#282838", button_color="#33334a", button_hover_color="#44445e",
+            dropdown_fg_color=CARD,
+        )
+
+    def px(self, value):
+        return round(value * self.scale)
+
+    def show(self, name, profile_name, profile_type, level_xp):
+        self.info = (name, profile_name, profile_type, level_xp)
+        self.redraw()
+
+    def set_head(self, head):
+        self.head = head
+        self.redraw()
+
+    def set_menu(self, show):
+        self.show_menu = show
+        self.redraw()
+
+    def make_background(self, width, height):
+        # scene blown up with NEAREST (crisp pixels)
+        scene = skyblock_scene()
+        factor = max(1, round(height / BANNER_SCENE_ROWS))
+        base_width, base_height = -(-width // factor), -(-height // factor)
+        # the island sits towards the right on wide banners, just past the text on narrow ones
+        text_end = self.px(24 + 100 + 22 + 380)
+        island_x = max(text_end + self.px(60), width - self.px(700))
+        left = max(0, min(scene.width - base_width, ISLAND_LEFT - island_x // factor))
+        top = max(0, scene.height - base_height)
+        part = Image.new("RGB", (base_width, base_height), SKY[0][1])
+        part.paste(scene.crop((left, top, left + base_width, scene.height)), (0, base_height - (scene.height - top)))
+        picture = part.resize((base_width * factor, base_height * factor), Image.NEAREST)
+        picture = picture.crop((picture.width - width, picture.height - height, picture.width, picture.height))
+
+        # dark fade on the left so the text is easy to read
+        fade = Image.new("L", (width, 1))
+        for x in range(width):
+            fade.putpixel((x, 0), round(225 * max(0.0, 1 - x / (width * 0.55)) ** 1.4))
+        picture.paste((20, 20, 28), (0, 0, width, height), fade.resize((width, height)))
+
+        # rounded corners
+        mask = Image.new("L", (width * 4, height * 4), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), self.px(16) * 4, fill=255)
+        rgb = tuple(value // 256 for value in self.winfo_rgb(self.background))
+        framed = Image.new("RGB", (width, height), rgb)
+        framed.paste(picture, (0, 0), mask.resize((width, height), Image.LANCZOS))
+        return framed
+
+    def redraw(self):
+        width, height = self.winfo_width(), self.px(BANNER_HEIGHT)
+        if width < 50 or self.info is None:
+            return
+        key = (width, self.info, id(self.head), self.show_menu)
+        if key == self.drawn:
+            return
+        self.drawn = key
+        name, profile_name, profile_type, level_xp = self.info
+        px = self.px
+        self.delete("all")
+        self.photos = [ImageTk.PhotoImage(self.make_background(width, height))]
+        self.create_image(0, 0, anchor="nw", image=self.photos[0])
+
+        # avatar: the player's head in a dark rounded box
+        box = px(100)
+        top = (height - box) // 2
+        tile = rounded_tile(box, box, px(18), (24, 24, 34, 215))
+        self.photos.append(ImageTk.PhotoImage(tile))
+        self.create_image(px(24), top, anchor="nw", image=self.photos[-1])
+        if self.head is not None:
+            self.photos.append(ImageTk.PhotoImage(self.head.resize((px(80), px(80)), Image.LANCZOS)))
+            self.create_image(px(24) + box // 2, top + box // 2, image=self.photos[-1])
+
+        # name, profile chip, level bar
+        x = px(24) + box + px(22)
+        self.create_text(x, top - px(4), text=name, anchor="nw", fill="#ffffff",
+                         font=("Roboto", -px(30), "bold"))
+        if self.show_menu:
+            self.create_window(x, top + px(40), anchor="nw", window=self.profile_menu)
+        else:
+            self.draw_chip(x, top, profile_name, profile_type)
+        self.draw_level(x, top, level_xp)
+
+    def draw_chip(self, x, top, profile_name, profile_type):
+        # one profile: plain chip instead of a menu
+        px = self.px
+        chip_text = self.create_text(x + px(12), top + px(54), anchor="w", fill="#e8e8f0",
+                                     text=f"{profile_name}  \u00b7  {profile_type.title()}",
+                                     font=("Roboto", -px(14), "bold"))
+        left, chip_top, right, chip_bottom = self.bbox(chip_text)
+        chip = rounded_tile(right - left + px(24), px(28), px(8), (40, 40, 56, 230))
+        self.photos.append(ImageTk.PhotoImage(chip))
+        self.create_image(x, top + px(40), anchor="nw", image=self.photos[-1])
+        self.tag_raise(chip_text)
+
+    def draw_level(self, x, top, level_xp):
+        px = self.px
+        if level_xp is not None:
+            bar_width, bar_y = px(340), top + px(100)
+            self.create_text(x, bar_y - px(6), anchor="sw", fill=LEVEL_COLOR,
+                             text=f"SkyBlock Level {level_xp // 100}", font=("Roboto", -px(14), "bold"))
+            self.create_text(x + bar_width, bar_y - px(6), anchor="se", fill="#c8c8d4",
+                             text=f"{level_xp % 100} / 100 XP", font=("Roboto", -px(12)))
+            self.create_rectangle(x, bar_y, x + bar_width, bar_y + px(6), fill="#2b2b3a", width=0)
+            filled = round(bar_width * (level_xp % 100) / 100)
+            if filled:
+                self.create_rectangle(x, bar_y, x + filled, bar_y + px(6), fill=LEVEL_COLOR, width=0)
 
 
 # start screen: see startscreen.py (own window + thread, so it animates smoothly)
@@ -1018,33 +1245,41 @@ class SkyblockApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("green")      # switches, toggles, buttons match the emerald accent
 
-        self.title(APP_NAME)  # <<< CHANGED
-        self.geometry("1100x760")
+        self.title(APP_NAME)
+        self.geometry("1100x760")       # size it goes back to when un-maximised
         self.minsize(860, 560)
+        self.after(0, lambda: self.state("zoomed"))   # opens maximised (windowed full screen)
 
         self.profile_data = None      # filled in after a search
-        self.profile_id = None        # profile on screen  # <<< NEW
+        self.profile_id = None        # profile on screen
         self.username = None
         self.item_icons = {}          # gear pictures, made during the search
         self.textures = TextureLoader()
+        self.textures.defer_heads = True     # never wait on Mojang for a head
         self.tooltip = ItemTooltip(self)
-        install_copy_menu(self)  # <<< NEW: right-click copy everywhere
+        install_copy_menu(self)  # right-click copy everywhere
+        install_mouse_buttons(self, self.go_back, self.go_forward)
+        self.bind_all("<Escape>", lambda event: self.close_settings(), add="+")
+        self.bind_all("<Shift-MouseWheel>", self.scroll_sideways, add="+")
         self.current_page = "Gear"     # the section shown under the overview
+        self.back_pages = []           # pages to go back to (mouse back button)
+        self.forward_pages = []        # pages to go forward to again
         self.menu_buttons = {}
-        self.page_frames = {}          # sections already built, reused when switching  # <<< NEW
-        self.page_frame = None         # the section being built right now  # <<< NEW
-        self.result_id = 0             # bumps on every new result (stops old pre-builds)  # <<< NEW
-        self.slide_id = 0              # bumps on every page switch (stops old animations)  # <<< NEW
-        self.visible_page = None       # the page on top right now  # <<< NEW
-        self.resize_job = None         # pending "drag stopped" check  # <<< NEW
-        self.freeze_label = None       # picture of the page shown while dragging  # <<< NEW
+        self.page_frames = {}          # sections already built, reused when switching
+        self.page_frame = None         # the section being built right now
+        self.result_id = 0             # bumps on every new result (stops old pre-builds)
+        self.slide_id = 0              # bumps on every page switch (stops old animations)
+        self.visible_page = None       # the page on top right now
+        self.resize_job = None         # pending "drag stopped" check
+        self.freeze_label = None       # picture of the page shown while dragging
 
         self.build_sidebar()
         self.build_main_area()
         self.show_page(self.current_page)
 
-        # start screen on top until everything's loaded  # <<< CHANGED
+        # start screen on top until everything's loaded
         # window starts see-through, so nothing shows before the start screen is up
         self.start_screen = None
         try:
@@ -1053,15 +1288,15 @@ class SkyblockApp(ctk.CTk):
             pass
         self.after(10, self.open_start_screen)
 
-    def open_start_screen(self):  # <<< NEW
+    def open_start_screen(self):
         self.update_idletasks()           # window needs its real size and position first
         self.start_screen = StartScreen(self, ctk.ScalingTracker.get_widget_scaling(self))
         self.bind("<Configure>", self.on_window_moved, add="+")
         self.after(15000, self.finish_startup)       # never stuck on it, whatever happens
-        self.after(100, self.load_saved_search)  # <<< NEW: last player on start
+        self.after(100, self.load_saved_search)  # last player on start
         self.wait_for_start_screen(time.time())
 
-    def wait_for_start_screen(self, since):  # <<< NEW
+    def wait_for_start_screen(self, since):
         # fade in only once the start screen covers the window (max 2 s wait)
         ready = self.start_screen is None or self.start_screen.is_ready()
         if ready or time.time() - since > 2:
@@ -1069,12 +1304,12 @@ class SkyblockApp(ctk.CTk):
         else:
             self.after(10, self.wait_for_start_screen, since)
 
-    def on_window_moved(self, event):  # <<< NEW
+    def on_window_moved(self, event):
         # start screen follows the app window if it's moved or resized while loading
         if event.widget is self and self.start_screen is not None:
             self.start_screen.move(self)
 
-    def fade_in(self, step=0):  # <<< NEW
+    def fade_in(self, step=0):
         # whole window goes from see-through to solid over ~0.3 s
         try:
             self.attributes("-alpha", min(1.0, step / 18))
@@ -1083,56 +1318,26 @@ class SkyblockApp(ctk.CTk):
         if step < 18:
             self.after(16, self.fade_in, step + 1)
 
-    def finish_startup(self):  # <<< NEW
+    def finish_startup(self):
         if self.start_screen is not None:
             self.start_screen.close()
             self.start_screen = None
 
-    def startup_status(self, text):  # <<< NEW
+    def startup_status(self, text):
         if self.start_screen is not None:
             self.start_screen.set_status(text)
 
     # ================= layout =================
 
     def build_sidebar(self):
-        sidebar = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color=SIDEBAR)
+        sidebar = ctk.CTkFrame(self, width=180, corner_radius=0, fg_color=SIDEBAR)
         sidebar.pack(side="left", fill="y")
-        sidebar.pack_propagate(False)   # keep it 230 wide
+        sidebar.pack_propagate(False)   # keep it 180 wide
 
-        # --- search ---
-        self.username_entry = ctk.CTkEntry(
-            sidebar, placeholder_text="Minecraft username", height=34
-        )
-        self.username_entry.pack(fill="x", padx=12, pady=(16, 6))
-        # Pressing Enter does the same as clicking Search
-        self.username_entry.bind("<Return>", lambda event: self.start_search())
-
-        self.search_button = ctk.CTkButton(
-            sidebar, text="Search", height=32, fg_color=ACCENT, command=self.start_search
-        )
-        self.search_button.pack(fill="x", padx=12)
-
-        # --- player card (filled in after a search) ---
-        self.player_card = ctk.CTkFrame(sidebar, fg_color=CARD, corner_radius=10)
-        self.player_card.pack(fill="x", padx=12, pady=12)
-        self.player_name_label = FastLabel(
-            self.player_card, text="No player loaded",
-            font=ctk.CTkFont(size=14, weight="bold"), anchor="w"
-        )
-        self.player_name_label.pack(fill="x", padx=12, pady=(8, 0))
-        self.player_info_label = FastLabel(
-            self.player_card, text="Search for someone above", text_color=MUTED, anchor="w"
-        )
-        self.player_info_label.pack(fill="x", padx=12, pady=(0, 8))
-
-        # profile switcher: only shown once a player is loaded  # <<< NEW
+        # search sits in the top bar; name and profile switcher live on the banner
         self.skyblock_data = None          # raw data of the player on screen, reused when switching
         self.profile_choices = {}          # menu text -> profile id
-        self.profile_menu = ctk.CTkOptionMenu(
-            self.player_card, values=[""], command=self.on_profile_chosen,
-            fg_color="#33333d", button_color="#3d3d49", button_hover_color="#4a4a58",
-            dropdown_fg_color=CARD, height=28,
-        )
+        FastLabel(sidebar, text="").pack(pady=4)     # small gap above the menu
 
         # --- credit (Hypixel's texture licence: don't claim the art or imply endorsement) ---
         FastLabel(
@@ -1140,7 +1345,7 @@ class SkyblockApp(ctk.CTk):
             text_color="#5c5c66", font=ctk.CTkFont(size=10), justify="left", anchor="w",
         ).pack(side="bottom", fill="x", padx=16, pady=10)
 
-        # --- 3D skin: fills the space between the menu and the credit line ---  # <<< NEW
+        # --- 3D skin: fills the space between the menu and the credit line ---
         self.skin_viewer = SkinViewer(sidebar, self)
         self.skin_viewer.pack(side="bottom", fill="both", expand=True)
         self.skin_uuid = None
@@ -1172,25 +1377,54 @@ class SkyblockApp(ctk.CTk):
         main = ctk.CTkFrame(self, fg_color="transparent")
         main.pack(side="left", fill="both", expand=True)
 
+        # top bar: name on the left, search in the middle, buttons on the right
+        # (both sides share the spare room equally, so the search stays centred)
         header = ctk.CTkFrame(main, fg_color="transparent")
         header.pack(fill="x", padx=24, pady=(16, 4))
+        header.grid_columnconfigure((0, 2), weight=1)
         self.page_title = FastLabel(
-            header, text=APP_NAME, font=ctk.CTkFont(size=24, weight="bold")  # <<< CHANGED
+            header, text=APP_NAME, font=ctk.CTkFont(size=24, weight="bold")
         )
-        self.page_title.pack(side="left")
-        # refresh: download everything again for the player on screen  # <<< NEW
+        self.page_title.grid(row=0, column=0, sticky="w")
+
+        search_bar = ctk.CTkFrame(header, fg_color="transparent")
+        search_bar.grid(row=0, column=1, padx=10)
+        self.username_entry = ctk.CTkEntry(
+            search_bar, placeholder_text="Minecraft username", height=34, width=260
+        )
+        self.username_entry.pack(side="left")
+        # Pressing Enter does the same as clicking Search
+        self.username_entry.bind("<Return>", lambda event: self.start_search())
+        self.search_button = ctk.CTkButton(
+            search_bar, text="Search", height=34, width=80, fg_color=ACCENT, command=self.start_search
+        )
+        self.search_button.pack(side="left", padx=(8, 0))
+
+        buttons = ctk.CTkFrame(header, fg_color="transparent")
+        buttons.grid(row=0, column=2, sticky="e")
+        # refresh: download everything again for the player on screen
         self.refresh_button = ctk.CTkButton(
-            header, text="\u27f3  Refresh", width=96, height=30, command=self.refresh,
+            buttons, text="\u27f3  Refresh", width=96, height=30, command=self.refresh,
             fg_color="#33333d", hover_color="#45455a",
         )                                  # packed once a player is loaded
-        self.status_label = FastLabel(header, text="", text_color=MUTED)
-        self.status_label.pack(side="right")
+        # settings: small gear, always in the top right corner
+        self.settings_button = ctk.CTkButton(
+            buttons, text="\u2699", width=34, height=30, font=ctk.CTkFont(size=17),
+            command=lambda: self.show_page("Settings"),
+            fg_color="#33333d", hover_color="#45455a",
+        )
+        self.settings_button.pack(side="right", padx=(12, 0))
+        # status ("Updated 02:44", "Searching...") on a small line under the search
+        self.status_label = FastLabel(header, text="", text_color=MUTED, font=ctk.CTkFont(size=11))
+        self.status_label.grid(row=1, column=0, columnspan=3)
+        self.player_banner = PlayerBanner(main, self)      # packed once a player is loaded
+        self.profile_menu = self.player_banner.profile_menu
 
-        # Each section gets its own scrolling area, stacked in here.  # <<< CHANGED
+        # Each section gets its own scrolling area, stacked in here.
         # Switching just swaps which one is on top, so nothing is redrawn.
         self.pages_holder = ctk.CTkFrame(main, fg_color="transparent")
         self.pages_holder.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-        # resizing: only the visible page follows, and only once dragging stops  # <<< NEW
+        # resizing: only the visible page follows, and only once dragging stops
         self.pages_holder.bind("<Configure>", self.on_resize)
 
     # ================= search =================
@@ -1208,7 +1442,7 @@ class SkyblockApp(ctk.CTk):
         # stops the window from freezing while we wait.
         threading.Thread(target=self.search, args=(username,), daemon=True).start()
 
-    def refresh(self):  # <<< NEW
+    def refresh(self):
         if self.username is None or self.search_button.cget("state") == "disabled":
             return                         # nothing loaded, or already loading
         self.search_button.configure(state="disabled")
@@ -1217,12 +1451,12 @@ class SkyblockApp(ctk.CTk):
         threading.Thread(target=self.search, args=(self.username, None, self.profile_id),
                          daemon=True).start()
 
-    def search(self, username, saved=None, profile_id=None):  # <<< CHANGED
+    def search(self, username, saved=None, profile_id=None):
         # Runs on the background thread: no window changes allowed in here
         # saved: a saved lookup to show first (app start), then refresh it
         # profile_id: keep showing this profile (refresh after switching), None = selected one
         age = None
-        profile_id = profile_id or get_profile_choice(username)  # <<< NEW: last profile picked for them
+        profile_id = profile_id or get_profile_choice(username)  # last profile picked for them
         if saved is not None:
             age = get_saved_age_text(saved.get("saved_at"))
             result = self.build_result(saved["data"], profile_id)
@@ -1230,13 +1464,13 @@ class SkyblockApp(ctk.CTk):
 
         try:
             skyblock_data = load_skyblock_data(username)
-            # same player still on screen: stay on whatever profile they switched to  # <<< NEW
+            # same player still on screen: stay on whatever profile they switched to
             if profile_id is None and self.username and self.username.lower() == username.lower():
                 profile_id = self.profile_id
             result = self.build_result(skyblock_data, profile_id)
             if result[0] == "ok":
                 try:
-                    save_last_search(username, skyblock_data)  # <<< NEW
+                    save_last_search(username, skyblock_data)
                 except OSError:
                     pass   # can't save: the app still works, just no memory
 
@@ -1252,19 +1486,19 @@ class SkyblockApp(ctk.CTk):
             result = ("error", f"Showing saved data ({age}). {result[1]}")
 
         # Hand the result back to the main thread, which is allowed to update the window
-        note = f"Updated {time.strftime('%H:%M')}" if result[0] == "ok" else ""  # <<< NEW
+        note = f"Updated {time.strftime('%H:%M')}" if result[0] == "ok" else ""
         self.after(0, self.show_result, username, result, note)
 
-    def build_result(self, skyblock_data, profile_id=None):  # <<< CHANGED
+    def build_result(self, skyblock_data, profile_id=None):
         # raw API data -> ("ok", (profile_data, icons, skyblock_data, profile id)) or ("error", text)
         try:
-            if profile_id:                                         # <<< NEW: a profile picked in the menu
+            if profile_id:  # a profile picked in the menu
                 selected_profile = find_profile(skyblock_data["profiles"], profile_id)
             else:
                 selected_profile = get_selected_profile(skyblock_data["profiles"])
 
             if selected_profile is None:
-                result = ("error", "No selected SkyBlock profile found.")
+                return ("error", "No selected SkyBlock profile found.")
             else:
                 profile_data = get_profile_data(
                     selected_profile,
@@ -1274,10 +1508,10 @@ class SkyblockApp(ctk.CTk):
                     skyblock_data["items_info"],
                     skyblock_data["museum"],
                     skyblock_data["pet_numbers"],
-                    skyblock_data.get("accessory_constants"),  # <<< NEW (.get: old saves lack it)
+                    skyblock_data.get("accessory_constants"),  # .get: old saves lack it
                 )
-                # Make the item pictures here too: head skins get downloaded,
-                # and that's slow, so it belongs on the background thread
+                # Make the item pictures here too. Heads not in heads/ come back blank
+                # and fill in after the page is up (fill_late_heads)
                 self.textures.prepare(on_status=self.show_status_later)
                 icons = {}
                 gear = profile_data["armor_and_equipment"]
@@ -1294,14 +1528,10 @@ class SkyblockApp(ctk.CTk):
                 self.textures.prepare_pet_heads(pet_keys)
                 icons["pets"] = {key: self.textures.get_pet_icon(*key) for key in pet_keys}
 
-                # accessory pictures (owned ones from the item, missing ones from Hypixel's list)  # <<< NEW
+                # accessory pictures (owned ones from the item, missing ones from Hypixel's list)
                 icons["accessories"] = {}
                 accessories = profile_data["accessories"]
                 if accessories:
-                    self.show_status_later("Loading accessory pictures...")
-                    self.textures.prefetch_skins(  # all head skins at once (first time only)
-                        [entry for part in ("active", "inactive", "missing", "missing_upgrades")
-                         for entry in accessories[part]])
                     for part in ("active", "inactive", "missing", "missing_upgrades"):
                         for entry in accessories[part]:
                             icons["accessories"][id(entry)] = self.textures.get_item_icon(entry)
@@ -1315,7 +1545,7 @@ class SkyblockApp(ctk.CTk):
                             for part in ("main", "hotbar")
                         }
 
-                # storage pictures: ender chest, backpacks, vault, bags  # <<< NEW
+                # storage pictures: ender chest, backpacks, vault, bags
                 storage = profile_data["storage"]
                 stored = [slot for page in storage["ender_chest"] for slot in page]
                 for backpack in storage["backpacks"]:
@@ -1324,11 +1554,9 @@ class SkyblockApp(ctk.CTk):
                     stored += bag["slots"]
                 stored += (storage["personal_vault"] or []) + (storage["wardrobe"] or [])
                 stored = [slot for slot in stored if slot["name"] != "Empty"]
-                self.show_status_later("Loading storage pictures...")
-                self.textures.prefetch_skins(stored)
                 icons["storage"] = {id(slot): self.textures.get_item_icon(slot) for slot in stored}
 
-                # slayer boss heads  # <<< NEW
+                # slayer boss heads
             def head(texture):
                 return self.textures.get_item_icon({
                     "item_model": None, "item_id": 397, "damage": 3, "leather_color": None,
@@ -1337,15 +1565,14 @@ class SkyblockApp(ctk.CTk):
             icons["slayer"] = {boss: head(texture) for boss, texture in SLAYER_HEADS.items()}
             def boss_head(kind, value):
                 if kind == "entity":
-                    # a mob texture: its head sits where a player skin's face is
+                    # a mob texture: its head sits where a player skin's head is
                     data = self.textures.read_file(value, "textures", "png")
                     if data is None:
                         return None
-                    face = Image.open(io.BytesIO(data)).convert("RGBA").crop((8, 8, 16, 16))
-                    return face.resize((32, 32), Image.NEAREST)
+                    return render_head(Image.open(io.BytesIO(data)))
                 return head(value)
             bosses = [boss_head(*entry) for entry in DUNGEON_BOSS_HEADS]
-            icons["dungeons"] = {"normal_floors": bosses, "master_floors": bosses[1:]}  # <<< CHANGED: boss heads
+            icons["dungeons"] = {"normal_floors": bosses, "master_floors": bosses[1:]}  # boss heads
 
             result = ("ok", (profile_data, icons, skyblock_data, selected_profile.get("profile_id")))
 
@@ -1353,29 +1580,36 @@ class SkyblockApp(ctk.CTk):
             result = ("error", f"Something went wrong: {error}")
         return result
 
-    def load_saved_search(self):  # <<< NEW
+    def load_saved_search(self):
         # app start: show the last player straight away, then refresh
         saved = load_last_search()
         if saved is None:
-            self.finish_startup()          # nothing saved: straight to the search screen  # <<< NEW
+            self.finish_startup()          # nothing saved: straight to the search screen
             return
         username = saved["username"]
-        self.startup_status(f"Loading {username}...")  # <<< NEW
+        self.startup_status(f"Loading {username}...")
         self.username_entry.insert(0, username)
         self.search_button.configure(state="disabled")
         self.status_label.configure(text=f"Loading saved data for {username}...")
         threading.Thread(target=self.search, args=(username, saved), daemon=True).start()
 
-    def load_skin(self, uuid):  # <<< NEW (background thread)
+    def load_skin(self, uuid):  # background thread
         # Mojang -> skin picture -> 3D model; no skin (offline etc.) just shows nothing
         try:
             url, slim = get_skin_info(uuid)
-            model = SkinModel(self.textures.load_skin(url), slim) if url else None
+            skin = self.textures.load_skin(url) if url else None
+            model = SkinModel(skin, slim) if skin else None
+            head = render_head(skin, 128) if skin else None      # for the banner
         except Exception:
-            model = None
-        self.after(0, lambda: uuid == self.skin_uuid and self.skin_viewer.set_model(model))
+            model = head = None
+        self.after(0, self.show_skin, uuid, model, head)
 
-    def update_profile_menu(self):  # <<< NEW
+    def show_skin(self, uuid, model, head):
+        if uuid == self.skin_uuid:
+            self.skin_viewer.set_model(model)
+            self.player_banner.set_head(head)
+
+    def update_profile_menu(self):
         # one line per profile: "Pomegranate · Normal", the one picked in-game gets a star
         profiles = get_player_profiles(self.skyblock_data["profiles"], self.skyblock_data["uuid"])
         profiles.sort(key=lambda profile: not profile["selected"])     # in-game one at the top
@@ -1387,20 +1621,18 @@ class SkyblockApp(ctk.CTk):
             if profile["profile_id"] == self.profile_id:
                 current = text
         if len(profiles) < 2:
-            self.profile_menu.pack_forget()   # one profile: nothing to switch to
-            self.player_info_label.pack(fill="x", padx=12, pady=(0, 8))
+            self.player_banner.set_menu(False)   # one profile: just the chip, nothing to switch to
             return
-        self.player_info_label.pack_forget()  # the menu already shows the profile
         self.profile_menu.configure(values=list(self.profile_choices))
         self.profile_menu.set(current or "")
-        self.profile_menu.pack(fill="x", padx=10, pady=(4, 10))
+        self.player_banner.set_menu(True)
 
-    def on_profile_chosen(self, text):  # <<< NEW
+    def on_profile_chosen(self, text):
         profile_id = self.profile_choices.get(text)
         if not profile_id or profile_id == self.profile_id or self.skyblock_data is None:
             return
         try:
-            save_profile_choice(self.username, profile_id)  # <<< NEW: open on it next time
+            save_profile_choice(self.username, profile_id)  # open on it next time
         except OSError:
             pass   # can't save: still switches, just won't remember
         self.profile_menu.configure(state="disabled")
@@ -1410,7 +1642,7 @@ class SkyblockApp(ctk.CTk):
         threading.Thread(target=self.switch_profile,
                          args=(self.username, self.skyblock_data, profile_id), daemon=True).start()
 
-    def switch_profile(self, username, skyblock_data, profile_id):  # <<< NEW (background thread)
+    def switch_profile(self, username, skyblock_data, profile_id):  # background thread
         result = self.build_result(skyblock_data, profile_id)
         self.after(0, self.show_result, username, result)
 
@@ -1418,46 +1650,70 @@ class SkyblockApp(ctk.CTk):
         # Safe to call from the background thread: the window updates on the main thread
         self.after(0, lambda: self.status_label.configure(text=text))
 
-    def show_result(self, username, result, note=""):  # <<< CHANGED
+    def show_result(self, username, result, note=""):
         self.search_button.configure(state="normal")
-        self.profile_menu.configure(state="normal")  # <<< NEW
-        self.refresh_button.configure(state="normal", text="\u27f3  Refresh")  # <<< NEW
+        self.profile_menu.configure(state="normal")
+        self.refresh_button.configure(state="normal", text="\u27f3  Refresh")
         status, data = result
 
         if status == "error":
             self.status_label.configure(text=data)
             if self.profile_data is None:
-                self.finish_startup()      # nothing to show: reveal the error  # <<< NEW
+                self.finish_startup()      # nothing to show: reveal the error
             return
 
-        self.status_label.configure(text=note)  # <<< CHANGED
+        self.status_label.configure(text=note)
         self.profile_data, self.item_icons, self.skyblock_data, self.profile_id = data
         self.username = username
-        self.update_profile_menu()  # <<< NEW
-        if self.skyblock_data["uuid"] != self.skin_uuid:      # new player: get their skin  # <<< NEW
+        self.update_profile_menu()
+        if self.skyblock_data["uuid"] != self.skin_uuid:      # new player: get their skin
             self.skin_uuid = self.skyblock_data["uuid"]
             self.skin_viewer.set_model(None)
+            self.player_banner.set_head(None)
             threading.Thread(target=self.load_skin, args=(self.skin_uuid,), daemon=True).start()
 
         overview = self.profile_data["overview"]
-        self.page_title.configure(text=f"Stats for {username} on {overview['profile_name']}")
-        self.player_name_label.configure(text=username)
-        self.player_info_label.configure(
-            text=f"{overview['profile_name']} · {overview['profile_type'].title()}"
-        )
-        self.refresh_button.pack(side="right", padx=(12, 0))  # <<< NEW
-        self.clear_content()            # new player: old sections go  # <<< NEW
+        self.refresh_button.pack(side="right", padx=(12, 0))
+        self.player_banner.show(username, overview["profile_name"], overview["profile_type"],
+                                overview["level_experience"])
+        if not self.player_banner.winfo_ismapped():
+            self.player_banner.pack(fill="x", padx=24, pady=(4, 10), before=self.pages_holder)
+        self.clear_content()            # new player: old sections go
         self.result_id += 1
         self.show_page(self.current_page)
-        self.finish_startup()   # <<< NEW: first page is ready; the rest build behind the start screen
+        self.finish_startup()  # first page is ready; the rest build behind the start screen
 
-        # build the other sections in the background so their first click is instant too  # <<< NEW
+        # build the other sections in the background so their first click is instant too
         others = [name for name in self.get_page_builders() if name != self.current_page]
         self.after(150, self.prebuild_pages, others, self.result_id)
+        threading.Thread(target=self.load_late_heads, daemon=True).start()
+
+    def load_late_heads(self):  # background thread
+        done = self.textures.load_late_heads()
+        if done:
+            self.after(0, self.fill_late_heads, done)
+
+    def fill_late_heads(self, done):
+        # paint each blank head in place: every tile already showing it updates too
+        for blank, head in done:
+            blank.paste(head)
+            blank.info.pop("late", None)
+            for key in LATE_PHOTOS.pop(id(blank), []):
+                if key in ICON_PHOTOS:
+                    picture, photo = ICON_PHOTOS[key]
+                    picture = blank.resize(picture.size) if picture.size != blank.size else blank.copy()
+                    photo.paste(picture)
+                    ICON_PHOTOS[key] = (picture, photo)
+            for label, size in LATE_LABELS.pop(id(blank), []):
+                if label.winfo_exists():
+                    label.configure(image=ctk.CTkImage(light_image=blank, dark_image=blank, size=size))
 
     # ================= pages =================
 
-    def show_page(self, page_name):  # <<< CHANGED
+    def show_page(self, page_name, from_history=False):
+        if not from_history and page_name != self.current_page:
+            self.back_pages.append(self.current_page)
+            self.forward_pages.clear()        # new path: nothing to go forward to
         self.current_page = page_name
 
         # highlight the chosen menu item
@@ -1467,6 +1723,9 @@ class SkyblockApp(ctk.CTk):
             button.configure(fg_color=ACCENT if name == page_name else "transparent")
 
         self.tooltip.close()
+        if page_name == "Settings":
+            self.slide_in(self.build_settings_page())
+            return
         if self.profile_data is None:
             self.clear_content()
             frame = self.new_page_frame()
@@ -1484,18 +1743,58 @@ class SkyblockApp(ctk.CTk):
         frame._parent_canvas.yview_moveto(0)
         self.slide_in(frame)
 
-    def get_page_builders(self):  # <<< NEW
+    def go_back(self):
+        if self.back_pages:
+            self.forward_pages.append(self.current_page)
+            self.show_page(self.back_pages.pop(), from_history=True)
+
+    def go_forward(self):
+        if self.forward_pages:
+            self.back_pages.append(self.current_page)
+            self.show_page(self.forward_pages.pop(), from_history=True)
+
+    def close_settings(self):
+        # Esc or the red cross: back to where you were
+        if self.current_page != "Settings":
+            return
+        if self.back_pages:
+            self.go_back()
+        else:
+            self.show_page("Gear")
+
+    def build_settings_page(self):
+        # works with or without a player loaded; kept like the other pages
+        if "Settings" in self.page_frames:
+            return self.page_frames["Settings"]
+        frame = self.new_page_frame()
+        self.page_frame = frame
+        top_row = ctk.CTkFrame(frame, fg_color="transparent")
+        top_row.pack(fill="x", padx=10, pady=(14, 0))
+        FastLabel(top_row, text="Settings", font=ctk.CTkFont(size=22, weight="bold")).pack(side="left")
+        self.settings_close_button = ctk.CTkButton(
+            top_row, text="\u2715", width=30, height=30, font=ctk.CTkFont(size=15, weight="bold"),
+            fg_color="#c0392b", hover_color="#e04848", command=self.close_settings,
+        )
+        self.settings_close_button.pack(side="right")
+        card = self.add_card("Coming soon")
+        FastLabel(card, text="Nothing to change yet. More settings will show up here.",
+                  text_color=MUTED).pack(anchor="w", padx=16, pady=(0, 14))
+        self.place_page(frame, x=OFFSCREEN_X, y=0, width=self.get_page_width(), relheight=1)
+        self.page_frames["Settings"] = frame
+        return frame
+
+    def get_page_builders(self):
         return {
             "Gear": self.show_gear_page,
-            "Accessories": self.show_accessories_page,  # <<< NEW
+            "Accessories": self.show_accessories_page,
             "Pets": self.show_pets_page,
             "Inventory": self.show_inventory_page,
-            "Storage": self.show_storage_page,  # <<< NEW
+            "Storage": self.show_storage_page,
             "Dungeons": self.show_dungeons_page,
             "Slayer": self.show_slayer_page,
         }
 
-    def build_page(self, page_name):  # <<< NEW
+    def build_page(self, page_name):
         # first time: build the section into its own frame (hidden), then keep it
         if page_name in self.page_frames:
             return self.page_frames[page_name]
@@ -1508,44 +1807,45 @@ class SkyblockApp(ctk.CTk):
             frame, text=page_name, font=ctk.CTkFont(size=22, weight="bold")
         )
         self.section_heading.pack(anchor="w", padx=10, pady=(14, 0))
+        frame.section_heading = self.section_heading     # slide_in moves this, not the overview
         self.get_page_builders()[page_name]()
 
         # parked off to the left: Windows doesn't paint it there, slide_in moves it back
-        self.place_page(frame, x=OFFSCREEN_X, y=0, width=self.get_page_width(), relheight=1)  # <<< CHANGED
+        self.place_page(frame, x=OFFSCREEN_X, y=0, width=self.get_page_width(), relheight=1)
         self.page_frames[page_name] = frame
         return frame
 
-    def prebuild_pages(self, names, result_id):  # <<< NEW
+    def prebuild_pages(self, names, result_id):
         # one section per tick so the window never freezes
         if result_id != self.result_id:
             return
         if not names:
-            self.finish_startup()          # every page built: reveal the app  # <<< NEW
+            self.finish_startup()          # every page built: reveal the app
             return
-        self.startup_status(f"Building {names[0]}...")  # <<< NEW
+        self.startup_status(f"Building {names[0]}...")
         self.build_page(names[0])
-        self.after(30, self.prebuild_pages, names[1:], result_id)
+        self.after(1, self.prebuild_pages, names[1:], result_id)
 
-    def new_page_frame(self):  # <<< NEW
+    def new_page_frame(self):
         return ctk.CTkScrollableFrame(self.pages_holder, fg_color="transparent")
 
-    def get_page_width(self):  # <<< NEW
+    def get_page_width(self):
         width = self.pages_holder.winfo_width()
         return width if width > 1 else 800   # window not drawn yet
 
-    def place_page(self, frame, **options):  # <<< NEW
+    def place_page(self, frame, **options):
         # CustomTkinter won't take a width in place(), so plain tkinter's place is used
         # on the scrollable frame's outer box
         tk.Place.place_configure(frame._parent_frame, **options)
 
-    def fit_page(self, frame):  # <<< NEW
+    def fit_page(self, frame):
         # pages have a fixed width (not "stretch with window"), so hidden ones never redraw
         outer = frame._parent_frame
         width = self.get_page_width()
         if outer.winfo_width() != width:
             self.place_page(frame, width=width)
 
-    def on_resize(self, event):  # <<< CHANGED
+    def on_resize(self, event):
         # called for every pixel while dragging: wait until it stops for 150 ms
         if self.resize_job is None:
             self.freeze_page()             # drag just started
@@ -1553,7 +1853,7 @@ class SkyblockApp(ctk.CTk):
             self.after_cancel(self.resize_job)
         self.resize_job = self.after(150, self.finish_resize)
 
-    def freeze_page(self):  # <<< NEW
+    def freeze_page(self):
         # swap the page for one picture of itself: a picture costs nothing to repaint
         page = self.visible_page
         if page is None or not page.winfo_exists() or page._parent_frame.winfo_x() != 0:
@@ -1567,7 +1867,7 @@ class SkyblockApp(ctk.CTk):
         self.freeze_label.place(x=0, y=0, relwidth=1, relheight=1)
         self.place_page(page, x=OFFSCREEN_X)
 
-    def finish_resize(self):  # <<< CHANGED
+    def finish_resize(self):
         # drag stopped: real page back at the new size, picture gone
         self.resize_job = None
         page = self.visible_page
@@ -1578,12 +1878,12 @@ class SkyblockApp(ctk.CTk):
             self.freeze_label.destroy()
             self.freeze_label = None
 
-    def slide_in(self, frame):  # <<< NEW
+    def slide_in(self, frame):
         # section slides up into place; moving it doesn't redraw what's inside
         self.slide_id += 1
         slide_id = self.slide_id
 
-        # park the old page off to the left (still built, just not painted)  # <<< CHANGED
+        # park the old page off to the left (still built, just not painted)
         old_page = self.visible_page
         if old_page is not None and old_page is not frame and old_page.winfo_exists():
             self.place_page(old_page, x=OFFSCREEN_X)
@@ -1593,6 +1893,15 @@ class SkyblockApp(ctk.CTk):
 
         # a scrollable frame sits inside an outer frame: that's the one to move
         outer = frame._parent_frame
+
+        heading = getattr(frame, "section_heading", None)
+        if heading is not None:
+            # the overview stays put: only the section under it slides up
+            self.place_page(frame, x=0, y=0)
+            outer.lift()
+            self.slide_section_picture(heading, slide_id)
+            return
+
         self.place_page(frame, x=0, y=SLIDE_STEPS[0])
         outer.lift()
 
@@ -1605,7 +1914,37 @@ class SkyblockApp(ctk.CTk):
 
         self.after(16, step)
 
-    def show_overview(self, parent):  # <<< CHANGED: one drawn panel instead of ~60 widgets
+    def slide_section_picture(self, heading, slide_id):
+        # Slides a PICTURE of the new page's section, over a clean background, then
+        # uncovers the real page. Moving the real widgets left bits of the old page
+        # showing in the gap (Windows doesn't repaint it in time).
+        holder = self.pages_holder
+        holder.update()                       # new page fully drawn before the picture
+        picture = grab_widget(holder)
+        split = heading.winfo_rooty() - holder.winfo_rooty() - 14    # top of the section
+        if picture is None or not 0 < split < picture.height:
+            return                            # no picture: just show the page
+        width, height = picture.size
+        bar = round(24 * ctk.ScalingTracker.get_widget_scaling(holder))    # page scrollbar strip
+        cover = tk.Canvas(holder, bg=get_background(holder), highlightthickness=0, bd=0)
+        cover.place(x=0, y=0, relwidth=1, relheight=1)
+        self.slide_photos = [ImageTk.PhotoImage(picture.crop((0, 0, width, split))),
+                             ImageTk.PhotoImage(picture.crop((0, split, width - bar, height))),
+                             ImageTk.PhotoImage(picture.crop((width - bar, 0, width, height)))]
+        section = cover.create_image(0, split + SLIDE_STEPS[0], anchor="nw", image=self.slide_photos[1])
+        cover.create_image(0, 0, anchor="nw", image=self.slide_photos[0])   # overview, still
+        cover.create_image(width - bar, 0, anchor="nw", image=self.slide_photos[2])   # scrollbar, still
+
+        def step(index=1):
+            if slide_id != self.slide_id or index >= len(SLIDE_STEPS) or not cover.winfo_exists():
+                cover.destroy()               # done (or another page was clicked)
+                return
+            cover.coords(section, 0, split + SLIDE_STEPS[index])
+            self.after(16, step, index + 1)
+
+        self.after(16, step)
+
+    def show_overview(self, parent):
         overview = self.profile_data["overview"]
         card = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=12)
         card.pack(fill="x", padx=8, pady=(8, 0))
@@ -1617,11 +1956,7 @@ class SkyblockApp(ctk.CTk):
             left, inner = px(16), width - px(32)
             y = px(12)
 
-            # --- SkyBlock level: every 100 XP is one level ---
-            level_xp = overview["level_experience"]
-            if level_xp is not None:
-                y = self.draw_slim_bar(panel, left, y, inner, f"Level {level_xp // 100}",
-                                       f"{level_xp % 100} / 100 XP", (level_xp % 100) / 100, GREEN)
+            # SkyBlock level lives on the banner now
 
             # --- skills, two per row ---
             if skills:
@@ -1678,14 +2013,14 @@ class SkyblockApp(ctk.CTk):
         panel.bar(x, y + px(18), width, px(6), fill, color)
         return y + px(30)
 
-    def add_panel(self, card, draw):  # <<< NEW
+    def add_panel(self, card, draw):
         # a drawn panel filling a card (cards are 8px in from each side of the page)
         panel = DrawnPanel(card, self, draw)
         panel.pack(fill="x", padx=4, pady=(0, 6))     # padx: don't cover the card's outline
         panel.draw_now(self.get_page_width() - 22)
         return panel
 
-    def show_dungeons_page(self):  # <<< CHANGED: drawn panels
+    def show_dungeons_page(self):
         dungeons = self.profile_data["dungeons"]
         if not dungeons:
             self.show_message("No dungeon data available.")
@@ -1709,7 +2044,7 @@ class SkyblockApp(ctk.CTk):
         for title, key in (("Floor Completions", "normal_floors"),
                            ("Master Mode Completions", "master_floors")):
             stats = [(floor["name"], f"{int(floor['completions']):,}") for floor in dungeons[key]]
-            # hover a floor for its run stats  # <<< NEW
+            # hover a floor for its run stats
             tooltips = [self.get_floor_tooltip(floor, key == "master_floors") for floor in dungeons[key]]
             heads = self.item_icons.get("dungeons", {}).get(key)
             self.add_panel(self.add_card(title, outline=FLOOR_OUTLINES[key]),   # green / red
@@ -1718,7 +2053,7 @@ class SkyblockApp(ctk.CTk):
                            self.draw_stat_row(panel, panel.px(16), 0, width - panel.px(32), stats,
                                               tooltips, heads, boxes=FLOOR_OUTLINES[key]) + panel.px(8))
 
-    def show_slayer_page(self):  # <<< CHANGED: all boss cards on one drawn panel
+    def show_slayer_page(self):  # all boss cards on one drawn panel
         bosses = [boss for boss in self.profile_data["slayer"] if boss["xp"] > 0]
         if not bosses:
             self.show_message("This player hasn't done any slayer yet.")
@@ -1778,7 +2113,7 @@ class SkyblockApp(ctk.CTk):
         panel.bar(left + px(12), top + px(122), width - px(24), px(12), fill, color)
         panel.text(middle, top + px(152), xp_text, MUTED, anchor="center")
 
-    def show_gear_page(self):  # <<< CHANGED: item rows drawn on one panel per card
+    def show_gear_page(self):  # item rows drawn on one panel per card
         gear = self.profile_data["armor_and_equipment"]
 
         for title, key in (("Armour", "armor"), ("Equipment", "equipment")):
@@ -1787,7 +2122,7 @@ class SkyblockApp(ctk.CTk):
             self.add_panel(self.add_card(title, outline=True),
                            lambda panel, width, rows=rows: self.draw_item_rows(panel, width, rows))
 
-        # active pet with its picture, like the Pets page  # <<< CHANGED
+        # active pet with its picture, like the Pets page
         active = self.profile_data["pets"]["active"]
         card = self.add_card("Active Pet", outline=True)
         if active:
@@ -1804,7 +2139,7 @@ class SkyblockApp(ctk.CTk):
         else:
             self.add_note(card, "No active pet")
 
-    # ---------- accessories ----------  # <<< NEW
+    # ---------- accessories ----------
 
     def show_accessories_page(self):
         accessories = self.profile_data["accessories"]
@@ -1838,7 +2173,7 @@ class SkyblockApp(ctk.CTk):
             card = self.add_card(f"Active Accessories ({len(accessories['active'])})")
             self.add_accessory_grid(card, accessories["active"], False)
 
-        # --- the rest behind toggles (like the pets page) ---  # <<< CHANGED
+        # --- the rest behind toggles (like the pets page) ---
         sections = [
             ("inactive", "Show Inactive", "Inactive Accessories", accessories["inactive"],
              "Lower tiers, copies, and accessories sitting in storage (hover to see where). "
@@ -1906,18 +2241,18 @@ class SkyblockApp(ctk.CTk):
                 "color": blend(colour, CARD, 0.72) if faded else colour,
                 "icon": icons.get(id(entry)),
                 "fallback": entry["name"][:2], "fallback_color": "#ffffff" if faded else "#000000",
-                # owned but only in storage: inactive AND missing  # <<< NEW
+                # owned but only in storage: inactive AND missing
                 "badge": GOLD if entry.get("missing_too") or entry.get("stored_in") else None,
                 "tooltip": self.get_owned_tooltip(entry) if entry.get("lore") else self.get_accessory_tooltip(entry),
             })
-        TileGrid(card, self, tiles, columns=15, fallback_size=14).pack(anchor="w", padx=12, pady=(0, 12))
+        TileGrid(card, self, tiles, columns=15, fallback_size=14, fill=True).pack(padx=12, pady=(0, 12))
 
-    def get_owned_tooltip(self, entry):  # <<< NEW
+    def get_owned_tooltip(self, entry):
         # real lore, plus where it is and why it doesn't count (like SkyCrypt)
         if not entry.get("inactive_reason"):
             return entry
         lore = entry["lore"] + ["", f"§7Inactive: §c{entry['inactive_reason']}"]
-        if entry.get("missing_too") or entry.get("stored_in"):     # <<< NEW
+        if entry.get("missing_too") or entry.get("stored_in"):
             lore.append(f"§6Not active anywhere: put it in your bag for §a+{entry['magical_power']} MP")
         return dict(entry, lore=lore)
 
@@ -1937,9 +2272,9 @@ class SkyblockApp(ctk.CTk):
         lore += ["", f"{code}§l{entry['rarity'].upper()} ACCESSORY"]
         return {"name": entry["name"], "rarity": entry["rarity"], "lore": lore}
 
-    CHEAPEST_PER_PAGE = 15  # <<< NEW
+    CHEAPEST_PER_PAGE = 15
 
-    def add_cheapest_pages(self, card, entries):  # <<< NEW
+    def add_cheapest_pages(self, card, entries):
         # one page of the list at a time, with Previous / Next buttons
         pages = (len(entries) + self.CHEAPEST_PER_PAGE - 1) // self.CHEAPEST_PER_PAGE
         state = {"page": 0, "list": None}
@@ -1967,7 +2302,7 @@ class SkyblockApp(ctk.CTk):
 
         go(0)
 
-    def add_cheapest_list(self, parent, entries, first=0):  # <<< CHANGED
+    def add_cheapest_list(self, parent, entries, first=0):
         # drawn on ONE canvas: a tk.Text smeared while the page scrolled
         scale = ctk.ScalingTracker.get_widget_scaling(parent)
 
@@ -1976,7 +2311,7 @@ class SkyblockApp(ctk.CTk):
 
         icons = self.item_icons.get("accessories", {})
         canvas = tk.Canvas(parent, bg=get_background(parent), highlightthickness=0, bd=0)
-        canvas.copyable = True             # right-click copy  # <<< NEW
+        canvas.copyable = True             # right-click copy
         normal = tkfont.Font(family="Roboto", size=-px(13))
         bold = tkfont.Font(family="Roboto", size=-px(13), weight="bold")
         canvas.fonts = (normal, bold)      # tkinter deletes fonts nobody holds on to
@@ -1994,7 +2329,7 @@ class SkyblockApp(ctk.CTk):
                 canvas.create_image(x, middle, image=get_photo(icon, (icon_size, icon_size)), anchor="w")
             x += icon_size + px(6)
 
-            if entry["kind"] == "storage":  # <<< NEW: owned, just not in the bag
+            if entry["kind"] == "storage":  # owned, just not in the bag
                 parts = [(entry["name"], RARITY_COLORS.get(entry["rarity"], "#ffffff"), normal),
                          ("  -  ", MUTED, normal), ("Free", GREEN, bold),
                          (f": move it from your {entry['stored_in']} to your bag", MUTED, normal),
@@ -2150,7 +2485,7 @@ class SkyblockApp(ctk.CTk):
             self.add_note(self.inventory_area, f"{mode} inventory is empty or the Inventory API is off.")
             return
 
-        # 3 rows of 9, a line, then the hotbar (like SkyCrypt), all on one canvas  # <<< CHANGED
+        # 3 rows of 9, a line, then the hotbar (like SkyCrypt), all on one canvas
         icons = self.item_icons.get("inventory", {}).get(key, {})
         items = grid["main"] + grid["hotbar"]
         pictures = (icons.get("main") or [None] * 27) + (icons.get("hotbar") or [None] * 9)
@@ -2158,16 +2493,17 @@ class SkyblockApp(ctk.CTk):
         for item, icon in zip(items, pictures):
             filled = item["name"] != "Empty"
             tiles.append({
-                "color": slot_color(item), "icon": icon,  # <<< CHANGED: rarity tint
+                "color": slot_color(item), "icon": icon,
                 "fallback": item["name"][:2] if filled else None,   # no picture: first letters
                 "fallback_color": RARITY_COLORS.get(item["rarity"], "#ffffff"),
                 "count": item.get("count", 0),
                 "tooltip": item if filled else None,
             })
-        TileGrid(self.inventory_area, self, tiles, columns=9, tile_size=SLOT_SIZE, icon_size=SLOT_ICON,
-                 radius=8, inner_pad=3, gap=0, breaks={3: 18}).pack(anchor="w")  # <<< CHANGED: bigger
+        area = self.side_scroller(self.inventory_area)
+        TileGrid(area, self, tiles, columns=9, tile_size=SLOT_SIZE, icon_size=SLOT_ICON,
+                 radius=8, inner_pad=3, gap=0, breaks={3: (44, "Hotbar")}).pack()
 
-    # ---------- storage ----------  # <<< NEW
+    # ---------- storage ----------
 
     def show_storage_page(self):
         storage = self.profile_data["storage"]
@@ -2192,11 +2528,11 @@ class SkyblockApp(ctk.CTk):
             child.destroy()
         self.draw_storage(mode)
 
-    def add_slot_grid(self, parent, slots, title=None, pack=True):  # <<< CHANGED: returns its block
+    def add_slot_grid(self, parent, slots, title=None, pack=True):  # returns its block
         # one container (9 wide) as a single canvas, like the inventory
         block = ctk.CTkFrame(parent, fg_color="transparent")
         if pack:
-            block.pack(anchor="w")
+            block.pack()                   # centred
         if title:
             FastLabel(block, text=title, text_color=MUTED,
                       font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w", padx=4, pady=(8, 2))
@@ -2205,17 +2541,17 @@ class SkyblockApp(ctk.CTk):
         for item in slots:
             filled = item["name"] != "Empty"
             tiles.append({
-                "color": slot_color(item), "icon": icons.get(id(item)),  # <<< CHANGED: rarity tint
+                "color": slot_color(item), "icon": icons.get(id(item)),
                 "fallback": item["name"][:2] if filled else None,
                 "fallback_color": RARITY_COLORS.get(item["rarity"], "#ffffff"),
                 "count": item.get("count", 0),
                 "tooltip": item if filled else None,
             })
         TileGrid(block, self, tiles, columns=9, tile_size=SLOT_SIZE, icon_size=SLOT_ICON,
-                 radius=8, inner_pad=3, gap=0).pack(anchor="w")  # <<< CHANGED: bigger
+                 radius=8, inner_pad=3, gap=0).pack(anchor="w")
         return block
 
-    def flow_blocks(self, holder, blocks):  # <<< NEW
+    def flow_blocks(self, holder, blocks):
         # side by side, as many per row as fit; re-flows when the window is resized
         # holder: an empty frame made with new_flow(), blocks: its children
         if not blocks:
@@ -2226,25 +2562,88 @@ class SkyblockApp(ctk.CTk):
         def place(event=None):
             block_width = max(block.winfo_reqwidth() for block in blocks)
             width = holder.winfo_width() if holder.winfo_width() > 1 else self.get_page_width()
-            per_row = max(1, (width + gap) // (block_width + gap))
-            if per_row == state["per_row"]:
+            per_row = max(1, width // (block_width + gap))
+            old = state["per_row"]
+            if per_row == old:
                 return                    # same layout: nothing to move
             state["per_row"] = per_row
+            # empty stretchy columns either side keep the blocks centred
+            if old:
+                holder.grid_columnconfigure(old + 1, weight=0)
+            holder.grid_columnconfigure(0, weight=1)
+            holder.grid_columnconfigure(per_row + 1, weight=1)
             for index, block in enumerate(blocks):
-                block.grid(row=index // per_row, column=index % per_row, sticky="nw",
-                           padx=(0, gap), pady=(0, 6))
+                block.grid(row=index // per_row, column=index % per_row + 1, sticky="nw",
+                           padx=gap // 2, pady=(0, 6))
 
         place()
         holder.bind("<Configure>", place)
 
-    def new_flow(self, area):  # <<< NEW
+    def side_scroller(self, parent):
+        # a frame that scrolls sideways (bar + Shift+wheel) when the window is too narrow for
+        # what's in it; when there's room the bar hides and the content sits centred
+        background = get_background(parent)
+        holder = tk.Frame(parent, bg=background)
+        holder.pack(fill="x")
+        viewport = tk.Canvas(holder, bg=background, highlightthickness=0, bd=0, height=1,
+                             xscrollincrement=round(30 * ctk.ScalingTracker.get_widget_scaling(parent)))
+        viewport.side_scroll = True        # Shift+wheel looks for this
+        viewport.pack(fill="x")
+        bar = ctk.CTkScrollbar(holder, orientation="horizontal", command=viewport.xview, height=14)
+        viewport.configure(xscrollcommand=bar.set)
+        inner = tk.Frame(viewport, bg=background)
+        window = viewport.create_window(0, 0, anchor="nw", window=inner)
+        state = {"bar": False}
+
+        def narrowest():
+            # widest grid inside: grids never shrink, rows of blocks re-flow around them
+            widths, pending = [0], list(inner.winfo_children())
+            while pending:
+                widget = pending.pop()
+                if isinstance(widget, TileGrid):
+                    widths.append(widget.winfo_reqwidth())
+                pending.extend(widget.winfo_children())
+            return max(widths) + round(8 * ctk.ScalingTracker.get_widget_scaling(parent))
+
+        def fit(event=None):
+            view = viewport.winfo_width()
+            if view <= 1:
+                return
+            need = narrowest()
+            width = max(view, need)
+            height = max(1, inner.winfo_reqheight())
+            viewport.itemconfigure(window, width=width)
+            viewport.configure(height=height, scrollregion=(0, 0, width, height))
+            show = need > view
+            if show != state["bar"]:
+                state["bar"] = show
+                if show:
+                    bar.pack(fill="x", pady=(4, 0))
+                else:
+                    bar.pack_forget()
+                    viewport.xview_moveto(0)
+
+        viewport.bind("<Configure>", fit, add="+")
+        inner.bind("<Configure>", fit, add="+")
+        return inner
+
+    def scroll_sideways(self, event):
+        # Shift+wheel over a side scroller moves it left/right
+        widget = self.winfo_containing(event.x_root, event.y_root)
+        while widget is not None:
+            if getattr(widget, "side_scroll", False):
+                widget.xview_scroll(-1 if event.delta > 0 else 1, "units")
+                return
+            widget = widget.master
+
+    def new_flow(self, area):
         holder = ctk.CTkFrame(area, fg_color="transparent")
         holder.pack(fill="x")
         return holder
 
     def draw_storage(self, mode):
         storage = self.profile_data["storage"]
-        area = self.storage_area
+        area = self.side_scroller(self.storage_area)
 
         if mode == "Ender Chest":
             if not storage["ender_chest"]:
@@ -2279,7 +2678,7 @@ class SkyblockApp(ctk.CTk):
                 self.switch_storage("Backpacks")
 
             TileGrid(area, self, tiles, columns=min(len(tiles), 18), tile_size=44, icon_size=32,
-                     radius=8, gap=2, on_click=open_backpack).pack(anchor="w", pady=(0, 6))
+                     radius=8, gap=2, on_click=open_backpack).pack(pady=(0, 6))
             backpack = backpacks[chosen]
             self.add_slot_grid(area, backpack["slots"],
                                f"Backpack {backpack['number']}  ·  {backpack['name']}  "
@@ -2307,7 +2706,7 @@ class SkyblockApp(ctk.CTk):
             if empty:
                 self.add_note(area, "Empty: " + ", ".join(empty))
 
-    def add_pet_grid(self, card, pets, missing=False):  # <<< CHANGED: one canvas, not ~3 widgets per pet
+    def add_pet_grid(self, card, pets, missing=False):  # one canvas, not ~3 widgets per pet
         # SkyCrypt-style: rarity coloured squares with the level underneath
         icons = self.item_icons.get("pets", {})
         tiles = []
@@ -2325,7 +2724,7 @@ class SkyblockApp(ctk.CTk):
                 "tooltip": self.get_pet_tooltip(pet, missing),
             })
         TileGrid(card, self, tiles, columns=12, caption_size=11 if missing else 12,
-                 fallback_size=16).pack(anchor="w", padx=12, pady=(0, 12))
+                 fallback_size=16, fill=True).pack(padx=12, pady=(0, 12))
 
     def add_pet_tile(self, parent, pet, show_level=True, missing=False):
         colour = "#3a3a46" if missing else RARITY_COLORS.get(pet["rarity_name"], MUTED)
@@ -2335,7 +2734,10 @@ class SkyblockApp(ctk.CTk):
         icon = self.item_icons.get("pets", {}).get((pet["type"], pet["rarity"], pet.get("skin")))
         if icon is not None:
             picture = ctk.CTkImage(light_image=icon, dark_image=icon, size=(44, 44))
-            FastLabel(tile, image=picture, text="").place(relx=0.5, rely=0.5, anchor="center")
+            label = FastLabel(tile, image=picture, text="")
+            label.place(relx=0.5, rely=0.5, anchor="center")
+            if icon.info.get("late"):
+                LATE_LABELS.setdefault(id(icon), []).append((label, (44, 44)))
         else:
             FastLabel(tile, text=pet["name"][:2], text_color="#000000",
                          font=ctk.CTkFont(size=16, weight="bold")).place(relx=0.5, rely=0.5, anchor="center")
@@ -2376,15 +2778,15 @@ class SkyblockApp(ctk.CTk):
 
     def clear_content(self):
         self.tooltip.close()
-        for widget in self.pages_holder.winfo_children():  # <<< CHANGED
+        for widget in self.pages_holder.winfo_children():
             widget.destroy()
         self.page_frames = {}
         self.page_frame = None
 
     def show_message(self, text):
-        FastLabel(self.page_frame, text=text, text_color=MUTED).pack(pady=60)  # <<< CHANGED
+        FastLabel(self.page_frame, text=text, text_color=MUTED).pack(pady=60)
 
-    def add_card(self, title, parent=None, outline=False):  # <<< CHANGED: optional outline
+    def add_card(self, title, parent=None, outline=False):  # optional outline
         # A rounded box with a bold title, like the sections on SkyCrypt
         # outline: True = grey, or a colour like "#3fbf5f"
         card = ctk.CTkFrame(parent or self.page_frame, fg_color=CARD, corner_radius=12,
@@ -2399,7 +2801,7 @@ class SkyblockApp(ctk.CTk):
     def add_note(self, parent, text):
         FastLabel(parent, text=text, text_color=MUTED).pack(anchor="w", padx=16, pady=(0, 14))
 
-    def draw_stat_row(self, panel, left, top, width, stats, tooltips=None, icons=None, boxes=None):  # <<< CHANGED
+    def draw_stat_row(self, panel, left, top, width, stats, tooltips=None, icons=None, boxes=None):
         # a row of "small grey label / big value" pairs, spread evenly
         # tooltips: one hover box per pair (e.g. dungeon floors); icons: a picture before each pair
         # boxes: an outline colour -> each pair sits in its own outlined box
@@ -2423,7 +2825,7 @@ class SkyblockApp(ctk.CTk):
                     panel.hover_box(start - px(8), top, start + column - px(12), top + px(52), tooltips[index])
         return top + (px(72) if boxes else px(56))
 
-    def get_floor_tooltip(self, floor, master):  # <<< NEW
+    def get_floor_tooltip(self, floor, master):
         # in-game style lore for one dungeon floor's run stats
         stats = floor["stats"]
         lore = [f"§7Completions: §a{int(floor['completions']):,}"]
@@ -2456,7 +2858,7 @@ class SkyblockApp(ctk.CTk):
                 if floor["floor"] else "The Entrance")
         return {"name": name, "rarity": "Epic" if master else "Rare", "lore": lore}
 
-    def draw_level_grid(self, panel, width, levels):  # <<< CHANGED: drawn
+    def draw_level_grid(self, panel, width, levels):
         # skills and dungeon classes: two progress bars per row
         px = panel.px
         left, inner = px(16), width - px(32)
@@ -2467,7 +2869,7 @@ class SkyblockApp(ctk.CTk):
             y = self.draw_level_bar(panel, x, (index // 2) * px(62), column, level_data)
         return y + px(10)
 
-    def draw_level_bar(self, panel, x, y, width, level_data):  # <<< CHANGED: drawn
+    def draw_level_bar(self, panel, x, y, width, level_data):
         # anything with name/level/max_level/current_xp/xp_needed/overflow_xp
         px = panel.px
         panel.text(x, y + px(10), f"{level_data['name']} {level_data['level']}", size=14, bold=True)
@@ -2482,7 +2884,7 @@ class SkyblockApp(ctk.CTk):
         panel.text(x, y + px(44), xp_text, MUTED)
         return y + px(56)
 
-    def draw_item_rows(self, panel, width, rows):  # <<< CHANGED: drawn
+    def draw_item_rows(self, panel, width, rows):
         # slot, picture, coloured name, stars, master stars, rarity; hover a row for the lore
         px = panel.px
         row_height = px(48)
@@ -2502,7 +2904,7 @@ class SkyblockApp(ctk.CTk):
                 x += panel.text(x, middle, f" +{item['master_stars']}", RED, bold=True)
             if item["rarity"]:
                 panel.text(x, middle, f"  {item['rarity']}", MUTED)
-            if item["name"] != "Empty":   # <<< NEW: each piece in its own box, outlined in its rarity colour
+            if item["name"] != "Empty":  # each piece in its own box, outlined in its rarity colour
                 outline = blend(RARITY_COLORS.get(item["rarity"], MUTED), CARD, 0.35)
                 panel.outlined_box(px(10), top, width - px(10), top + row_height, None, outline)
             if item["lore"]:
@@ -2512,7 +2914,7 @@ class SkyblockApp(ctk.CTk):
 
 if __name__ == "__main__":
     if START_FLAG in sys.argv:
-        # the .exe (later) launched itself as the start screen  # <<< NEW
+        # the .exe (later) launched itself as the start screen
         start_screen_main(sys.argv[sys.argv.index(START_FLAG) + 1:])
     else:
         app = SkyblockApp()

@@ -121,7 +121,7 @@ def get_resource_display(info):
     }
 
 
-def get_storage_sources(inventory):  # <<< NEW
+def get_storage_sources(inventory):
     # every place an accessory can sit: (where, encoded data, counts towards magical power?)
     sources = [
         ("Accessory Bag", ((inventory.get("bag_contents") or {}).get("talisman_bag") or {}).get("data"), True),
@@ -136,7 +136,7 @@ def get_storage_sources(inventory):  # <<< NEW
     return sources
 
 
-def get_owned_accessories(player, items_info):  # <<< CHANGED
+def get_owned_accessories(player, items_info):
     # every accessory the player has: bag, inventory, ender chest, backpacks, vault
     inventory = player.get("inventory") or {}
 
@@ -161,7 +161,7 @@ def get_owned_accessories(player, items_info):  # <<< CHANGED
                 "recombobulated": int(extra.get("rarity_upgrades", 0) or 0) > 0,
                 "enrichment": str(extra["talisman_enrichment"]) if "talisman_enrichment" in extra else None,
                 "source": source,
-                "counts": counts,                 # in storage = never active  # <<< NEW
+                "counts": counts,                 # in storage = never active
                 "rift_only": info.get("origin") == "RIFT" and not info.get("rift_transferrable"),
             })
             display["magical_power"] = 0 if display["rift_only"] else get_magical_power(rarity_key, accessory_id)
@@ -185,7 +185,7 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
     # ---- active vs inactive: one per family, the highest tier wins ----
     owned = get_owned_accessories(player, items_info)
     best = {}
-    owned_families = set()                                     # <<< NEW
+    owned_families = set()
     for accessory in owned:
         family, step = families.get(accessory["id"], (accessory["id"], 0))
         accessory["family"], accessory["step"] = family, step
@@ -198,7 +198,7 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
     active = sorted(best.values(), key=sort_key)
     active_ids = {id(accessory) for accessory in active}
     inactive = sorted((a for a in owned if id(a) not in active_ids), key=sort_key)
-    for accessory in inactive:                                 # <<< NEW: why it doesn't count
+    for accessory in inactive:  # why it doesn't count
         winner = best.get(accessory["family"])
         if not accessory["counts"]:
             accessory["inactive_reason"] = f"Found in {accessory['source']}"
@@ -224,7 +224,7 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
     for family in counted_families:
         if family in best:
             continue
-        if family in owned_families:      # owned but sitting in storage: free magical power  # <<< CHANGED
+        if family in owned_families:      # owned but sitting in storage: free magical power
             stored = max((a for a in inactive if a["family"] == family),
                          key=lambda a: (a["step"], a["magical_power"]))
             entry = dict(stored, price=None, per_power=None, stored_in=stored["source"],
@@ -256,22 +256,22 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
                              "display": entry})
 
     # cheapest first; no price goes last
-    # nothing from its family is active: inactive AND missing (only families that count)  # <<< NEW
+    # nothing from its family is active: inactive AND missing (only families that count)
     stored_families = {entry["family"] for entry in missing if entry.get("stored_in")}
     for accessory in inactive:
         accessory["missing_too"] = not accessory["counts"] and accessory["family"] in stored_families
 
-    # owned-in-storage first (free), then cheapest; no price goes last  # <<< CHANGED
+    # owned-in-storage first (free), then cheapest; no price goes last
     missing.sort(key=lambda entry: (not entry.get("stored_in"), entry["per_power"] is None, entry["per_power"] or 0))
 
     upgrades = []
-    owned_ids = {accessory["id"] for accessory in owned}  # <<< NEW
+    owned_ids = {accessory["id"] for accessory in owned}
     for accessory in active:
         chain = chains.get(accessory["family"])
         if not chain or accessory["step"] + 1 >= len(chain):
             continue
         item = chain[accessory["step"] + 1]
-        if item in owned_ids:             # already have the next tier in storage  # <<< NEW
+        if item in owned_ids:             # already have the next tier in storage
             continue
         entry = get_resource_display(items_info[item])
         rarity_key = items_info[item].get("tier") or "COMMON"
@@ -297,6 +297,8 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
                 groups.setdefault(accessory["rarity_key"], []).append(accessory)
         for rarity_key, group in groups.items():
             gain = MAGICAL_POWER[next_rarity(rarity_key)] - MAGICAL_POWER[rarity_key]
+            if gain <= 0:
+                continue        # same magical power after recombobulating, never worth it
             cheapest.append({"kind": "recomb", "name": f"Recombobulate {len(group)} {get_rarity_name(rarity_key)}",
                              "id": RECOMB_ID, "rarity": get_rarity_name(rarity_key), "count": len(group),
                              "cost": recomb_price, "magical_power": gain, "per_power": recomb_price / gain})

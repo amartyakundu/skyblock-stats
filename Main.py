@@ -9,8 +9,8 @@ from skills import get_player_skills
 from slayer import get_slayer_data
 from networth import get_networth
 from pets import get_pets_data
-from inventory import get_inventory_data, get_storage_data  # <<< CHANGED
-from accessories import get_accessories_data  # <<< NEW
+from inventory import get_inventory_data, get_storage_data
+from accessories import get_accessories_data
 
 
 def get_selected_profile(profiles):
@@ -22,10 +22,10 @@ def get_selected_profile(profiles):
     return None
 
 
-GAME_MODES = {None: "Normal", "island": "Stranded", "ironman": "Ironman", "bingo": "Bingo"}  # <<< NEW
+GAME_MODES = {None: "Normal", "island": "Stranded", "ironman": "Ironman", "bingo": "Bingo"}
 
 
-def get_player_profiles(profiles, uuid):  # <<< NEW
+def get_player_profiles(profiles, uuid):
     # every profile the player is still a member of, for the profile switcher
     player_profiles = []
     for profile in profiles or []:
@@ -41,7 +41,7 @@ def get_player_profiles(profiles, uuid):  # <<< NEW
     return player_profiles
 
 
-def find_profile(profiles, profile_id):  # <<< NEW
+def find_profile(profiles, profile_id):
     # the profile with this id, or the selected one if it's gone
     for profile in profiles or []:
         if profile.get("profile_id") == profile_id:
@@ -87,13 +87,13 @@ def get_museum_member(museum, profile, uuid):
 
 
 def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=None, museum=None,
-                     pet_numbers=None, accessory_constants=None):  # <<< CHANGED
+                     pet_numbers=None, accessory_constants=None):
     #profile data
     members = profile.get("members") or {}
     player = members.get(uuid) or {}
 
     return {
-        "accessories": get_accessories_data(player, items_info, accessory_constants, prices),  # <<< NEW
+        "accessories": get_accessories_data(player, items_info, accessory_constants, prices),
         "overview": get_profile_overview(profile, player),
         "skills": get_player_skills(player, skills_resource),
         "dungeons": get_dungeons_data(player.get("dungeons")),
@@ -101,8 +101,8 @@ def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=Non
         "armor_and_equipment": get_armor_and_equipment(player),
         "active_pet": get_active_pet(player),
         "pets": get_pets_data(player, pet_numbers, items_info),
-        "inventory": get_inventory_data(player),  # <<< NEW
-        "storage": get_storage_data(player),  # <<< NEW
+        "inventory": get_inventory_data(player),
+        "storage": get_storage_data(player),
         "networth": get_networth(player, profile, prices, items_info, get_museum_member(museum, profile, uuid)),
     }
 
@@ -239,7 +239,7 @@ def print_pets(pets):
         print("    Missing: " + ", ".join(pet["name"] for pet in pets["missing_pets"]))
 
 
-def print_accessories(accessories):  # <<< NEW
+def print_accessories(accessories):
     #accessories output
     print()
     if accessories is None:
@@ -250,7 +250,7 @@ def print_accessories(accessories):  # <<< NEW
           f"Recombobulated: {accessories['recombobulated']} / {accessories['recomb_total']}")
     print("    Cheapest magical power:")
     for entry in accessories["cheapest"][:10]:
-        if entry["kind"] == "storage":  # <<< NEW
+        if entry["kind"] == "storage":
             print(f"    {entry['name']} - Free: move it from your {entry['stored_in']} to your bag")
             continue
         sold = f" after selling {entry['sold']}" if entry["kind"] == "upgrade" else ""
@@ -268,7 +268,7 @@ def print_profile_data(profile_data):
     print_active_pet(profile_data["active_pet"])
     print_networth(profile_data["networth"])
     print_pets(profile_data["pets"])
-    print_accessories(profile_data["accessories"])  # <<< NEW
+    print_accessories(profile_data["accessories"])
 
 
 def main():
@@ -307,7 +307,7 @@ def main():
         skyblock_data["items_info"],
         skyblock_data["museum"],
         skyblock_data["pet_numbers"],
-        skyblock_data.get("accessory_constants"),  # <<< NEW (.get: old saves lack it)
+        skyblock_data.get("accessory_constants"),  # .get: old saves lack it
     )
     print_profile_data(profile_data)
 

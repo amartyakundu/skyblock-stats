@@ -11,7 +11,7 @@ SAVE_FILE = os.path.join(SAVE_FOLDER, "last_search.json")
 
 def save_last_search(username, skyblock_data):
     os.makedirs(SAVE_FOLDER, exist_ok=True)
-    # "hypixel_data" holds the same profiles as "profiles": don't save them twice  # <<< CHANGED
+    # "hypixel_data" holds the same profiles as "profiles": don't save them twice
     data = {key: value for key, value in skyblock_data.items() if key != "hypixel_data"}
     saved = {"username": username, "saved_at": time.time(), "data": data}
 
@@ -46,7 +46,7 @@ def get_saved_age_text(saved_at):
     return f"{int(seconds // 86400)}d ago"
 
 
-# ---- last chosen profile, per player ----  # <<< NEW
+# ---- last chosen profile, per player ----
 # its own tiny file: switching profiles shouldn't rewrite the big save
 PROFILE_FILE = os.path.join(SAVE_FOLDER, "chosen_profiles.json")
 

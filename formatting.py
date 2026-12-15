@@ -96,10 +96,10 @@ def get_item_rarity(raw_item_name):
 
 
 LORE_RARITIES = ["VERY SPECIAL", "SPECIAL", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY",
-                 "MYTHIC", "DIVINE", "ULTIMATE", "ADMIN"]   # <<< NEW
+                 "MYTHIC", "DIVINE", "ULTIMATE", "ADMIN"]
 
 
-def get_lore_rarity(lore):  # <<< NEW
+def get_lore_rarity(lore):
     """The rarity written on an item's last lore line: "§d§lMYTHIC DYE" -> "Mythic".
     More reliable than the name colour (dyes have rainbow names, pets grey ones)."""
     lines = [remove_minecraft_color_codes(str(line)).upper() for line in lore or []]

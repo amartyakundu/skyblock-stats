@@ -35,7 +35,7 @@ TAGLINE_COLOR = "#9a9a9a"
 STATUS_COLOR = "#5c5c66"
 RING_COLOR = (124, 77, 255)                    # same purple as the menu highlight
 
-MIN_SECONDS = 1.5       # always shown this long: never flashes, and buys time to build the other pages  # <<< CHANGED
+MIN_SECONDS = 1.5       # always shown this long: never flashes, and buys time to build the other pages
 FRAME_MS = 33           # ~30 fps; 60 fps (16) made the app load ~2x slower (Windows repaint cost)
 SUPERSAMPLE = 4         # ring drawn 4x bigger then shrunk: smooth edges
 START_FLAG = "--start-screen"   # how the .exe (later) knows to be the start screen

@@ -4,7 +4,8 @@ Where the pictures come from, best first:
   1. Hypixel's official SkyBlock pack  - downloaded from Hypixel's API and cached.
      Items name the exact model they use, e.g. "hypixel_skyblock:item/.../bone_necklace".
      Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
-  2. Player heads  - the head's skin is downloaded and we cut out the face
+  2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
+     then kept in heads/ for good (build_heads.py fills it ahead of time)
   3. Vanilla Minecraft - read from the user's OWN Minecraft install (never copied here)
      Old item number (276) -> modern name (diamond_sword) -> model -> texture
      Leather armour is tinted with its dye colour.
@@ -14,13 +15,15 @@ If anything is missing we return None and the GUI just shows the name.
 import base64
 import io
 import json
+import math
 import os
 import re
+import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageDraw
 
 
 # Where Minecraft 26.2 lives on this PC (Prism Launcher). We'll move this to a
@@ -37,10 +40,12 @@ HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key 
 NEU_ITEMS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/items/"
 PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
                     "DIVINE": 6, "SPECIAL": 7, "VERY_SPECIAL": 8, "ULTIMATE": 9}
-PET_ICON_SIZE = 48
+HEAD_ICON_SIZE = 64   # 3D heads are drawn this big, the GUI shrinks them
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
+HEADS_FOLDER = os.path.join(HERE, "heads")            # finished 3D heads, kept for good (ships with the app)
+PET_HEADS_FILE = os.path.join(HEADS_FOLDER, "pet_heads.json")
 
 ICON_SIZE = 32
 DEFAULT_LEATHER_COLOR = 0xA06540   # undyed leather brown
@@ -61,10 +66,10 @@ with open(os.path.join(HERE, "legacy_items.json"), encoding="utf-8") as file:
 
 
 ICON_FOLDERS = ("models/", "items/", "textures/item/", "textures/block/", "textures/entity/",
-                "textures/trims/")   # the only parts of a jar/pack icons ever read  # <<< NEW
+                "textures/trims/")   # the only parts of a jar/pack icons ever read
 
 
-def open_slim_zip(path):  # <<< NEW
+def open_slim_zip(path):
     """Open a zip but only remember the files icons need.
     The Minecraft jar has ~31,700 files (game code etc.) and Python keeps an
     entry for each one in memory; this keeps ~7,000 of them (about 15 MB less)."""
@@ -80,11 +85,15 @@ def open_slim_zip(path):  # <<< NEW
 class TextureLoader:
 
     def __init__(self, jar_path=MINECRAFT_JAR):
-        self.minecraft = open_slim_zip(jar_path) if os.path.exists(jar_path) else None  # <<< CHANGED
+        self.minecraft = open_slim_zip(jar_path) if os.path.exists(jar_path) else None
         self.hypixel_pack = None
         self.tried_hypixel_pack = False
         self.icons = {}   # already-made icons, so each item is only built once
-        self.pet_heads = None   # NEU file name -> skin url, saved in texture_cache
+        self.pet_heads = None   # NEU file name -> skin url, saved in heads/
+        # defer_heads: a head that needs downloading is handed out blank, filled in later
+        self.defer_heads = False
+        self.late_heads = {}    # skin url -> blank picture handed out
+        self.late_lock = threading.Lock()
 
     # ---------- setup ----------
 
@@ -97,7 +106,7 @@ class TextureLoader:
         try:
             pack_file = self.get_hypixel_pack_file(on_status)
             if pack_file:
-                self.hypixel_pack = open_slim_zip(pack_file)  # <<< CHANGED
+                self.hypixel_pack = open_slim_zip(pack_file)
         except Exception:
             self.hypixel_pack = None    # no pack: we still have vanilla + heads
 
@@ -157,18 +166,20 @@ class TextureLoader:
 
     def load_pet_heads(self):
         if self.pet_heads is None:
-            cache_file = os.path.join(CACHE_FOLDER, "pet_heads.json")
-            try:
-                with open(cache_file, encoding="utf-8") as file:
-                    self.pet_heads = json.load(file)
-            except (OSError, ValueError):
-                self.pet_heads = {}
+            self.pet_heads = {}
+            # the old spot in texture_cache first, so nothing found before is lost
+            for path in (os.path.join(CACHE_FOLDER, "pet_heads.json"), PET_HEADS_FILE):
+                try:
+                    with open(path, encoding="utf-8") as file:
+                        self.pet_heads.update(json.load(file))
+                except (OSError, ValueError):
+                    pass
         return self.pet_heads
 
     def save_pet_heads(self):
-        os.makedirs(CACHE_FOLDER, exist_ok=True)
-        with open(os.path.join(CACHE_FOLDER, "pet_heads.json"), "w", encoding="utf-8") as file:
-            json.dump(self.pet_heads, file, indent=1)
+        os.makedirs(HEADS_FOLDER, exist_ok=True)
+        with open(PET_HEADS_FILE, "w", encoding="utf-8") as file:
+            json.dump(self.pet_heads, file, indent=1, sort_keys=True)
 
     def fetch_pet_head(self, file_name):
         # one NEU item file -> the head's skin url (None if the file doesn't exist)
@@ -214,7 +225,7 @@ class TextureLoader:
             self.prepare_pet_heads(pets)
 
     def get_pet_icon(self, pet_type, tier, skin=None):
-        """Return a 48x48 head picture for a pet, or None."""
+        """Return a 3D head picture for a pet, or None."""
         key = ("pet", pet_type, tier, skin)
         if key in self.icons:
             return self.icons[key]
@@ -224,8 +235,7 @@ class TextureLoader:
         for file_name in self.get_pet_head_files(pet_type, tier, skin):
             if heads.get(file_name):
                 try:
-                    icon = self.make_head_icon(heads[file_name]).resize(
-                        (PET_ICON_SIZE, PET_ICON_SIZE), Image.NEAREST)
+                    icon = self.make_head_icon(heads[file_name])
                 except Exception:
                     icon = None          # a broken picture should never crash the app
                 break
@@ -240,9 +250,9 @@ class TextureLoader:
         # 1. Hypixel's own model for this item
         if item_model and not item_model.startswith("minecraft:"):
             image = self.make_model_icon(item_model, item)
-        # 2. Player head skin
+        # 2. Player head skin: drawn in 3D, already at its final size
         if image is None and item["skin_url"]:
-            image = self.make_head_icon(item["skin_url"])
+            return self.make_head_icon(item["skin_url"])
         # 3. Vanilla Minecraft
         if image is None and item_model:
             image = self.make_model_icon(item_model, item)
@@ -256,12 +266,30 @@ class TextureLoader:
         # NEAREST keeps the pixel-art look instead of blurring it
         return image.resize((ICON_SIZE, ICON_SIZE), Image.NEAREST)
 
-    def make_head_icon(self, skin_url):
-        skin = self.load_skin(skin_url)
-        face = skin.crop((8, 8, 16, 16))     # the face on a Minecraft skin
-        hat = skin.crop((40, 8, 48, 16))     # the hat/second layer over it
-        face.alpha_composite(hat)
-        return face
+    def make_head_icon(self, skin_url, wait=False):
+        # drawn once ever, then read back from the heads folder
+        head_file = get_head_file(skin_url)
+        try:
+            with Image.open(head_file) as stored:
+                return stored.convert("RGBA")
+        except (OSError, ValueError):
+            pass
+        skin_file = os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
+        if self.defer_heads and not wait and not os.path.exists(skin_file):
+            # no waiting on Mojang: a blank now, load_late_heads paints it later
+            with self.late_lock:
+                if skin_url not in self.late_heads:
+                    blank = Image.new("RGBA", (HEAD_ICON_SIZE, HEAD_ICON_SIZE), (0, 0, 0, 0))
+                    blank.info["late"] = True
+                    self.late_heads[skin_url] = blank
+                return self.late_heads[skin_url]
+        head = render_head(self.load_skin(skin_url))
+        try:
+            os.makedirs(HEADS_FOLDER, exist_ok=True)
+            head.save(head_file, optimize=True)
+        except OSError:
+            pass                        # can't save: still shown, just drawn again next time
+        return head
 
     def make_model_icon(self, item_model, item):
         textures = self.get_model_textures(item_model)
@@ -356,11 +384,29 @@ class TextureLoader:
         width = image.width
         return image.crop((0, 0, width, width))   # animated textures are tall strips: keep frame 1
 
-    def prefetch_skins(self, items):  # <<< NEW
+    def load_late_heads(self):
+        """Download and draw every head handed out blank so far.
+        Returns [(blank, head)]; slow, so call it from a background thread."""
+        with self.late_lock:
+            late, self.late_heads = self.late_heads, {}
+        if not late:
+            return []
+        self.prefetch_skins([{"skin_url": url} for url in late])
+        done = []
+        for url, blank in late.items():
+            try:
+                done.append((blank, self.make_head_icon(url, wait=True)))
+            except Exception:
+                pass                    # skin gone from Mojang's server: stays blank
+        return done
+
+    def prefetch_skins(self, items):
         """Download every head skin these items need, many at once (first time only).
         One at a time, 180 accessory heads took ~80 s; in parallel it's a few seconds."""
         os.makedirs(CACHE_FOLDER, exist_ok=True)
+        # a stored head doesn't need its skin at all
         missing = {item["skin_url"] for item in items if item.get("skin_url")
+                   and not os.path.exists(get_head_file(item["skin_url"]))
                    and not os.path.exists(os.path.join(CACHE_FOLDER, item["skin_url"].rsplit("/", 1)[-1] + ".png"))}
         if not missing:
             return
@@ -375,8 +421,8 @@ class TextureLoader:
                 pass                       # load_skin tries again later; worst case no picture
 
         # waiting on the internet doesn't block Python, so threads help here;
-        # more threads on bigger CPUs, capped so we're polite to Mojang's server
-        workers = min(16, (os.cpu_count() or 4) * 2, len(missing))
+        # 8 at once was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
+        workers = min(8, len(missing))
         with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=workers) as pool:
             list(pool.map(lambda url: download(client, url), missing))
 
@@ -391,6 +437,11 @@ class TextureLoader:
                 file.write(response.content)
 
         return Image.open(cache_file).convert("RGBA")
+
+
+def get_head_file(skin_url):
+    # skin url -> heads/<texture hash>.png
+    return os.path.join(HEADS_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
 
 
 def split_namespace(name):
@@ -436,3 +487,77 @@ def tint(image, color):
     g = g.point(lambda value: value * green // 255)
     b = b.point(lambda value: value * blue // 255)
     return Image.merge("RGBA", (r, g, b, a))
+
+# ---------- 3D heads ----------
+# A head is an 8x8x8 cube. We see its top, its face and its left side (on our right),
+# turned 45 degrees and tipped forward, like SkyCrypt's heads.
+
+HEAD_YAW = -45     # degrees around the up axis: the face turns to our left
+HEAD_PITCH = 30    # degrees forward: shows the top
+HEAD_SHADE = {"top": 1.0, "front": 0.86, "side": 0.68}   # light from above
+
+# each face: (name, base layer spot on the skin, corner, u edge, v edge) in a cube of size 1
+# per face: brightness lookup for Image.point (red, green, blue darkened, alpha kept)
+SHADE_TABLES = {name: [round(value * shade) for value in range(256)] * 3 + list(range(256))
+                for name, shade in HEAD_SHADE.items()}
+
+HEAD_FACES = [
+    ("top",   (8, 0),  (-1, 1, -1), (2, 0, 0),  (0, 0, 2)),
+    ("front", (8, 8),  (-1, 1, 1),  (2, 0, 0),  (0, -2, 0)),
+    ("side",  (16, 8), (1, 1, 1),   (0, 0, -2), (0, -2, 0)),
+]
+
+
+def project(point):
+    # 3D point -> 2D screen spot (x right, y down)
+    x, y, z = point
+    yaw, pitch = math.radians(HEAD_YAW), math.radians(HEAD_PITCH)
+    x2 = x * math.cos(yaw) + z * math.sin(yaw)
+    z2 = -x * math.sin(yaw) + z * math.cos(yaw)
+    y2 = y * math.cos(pitch) - z2 * math.sin(pitch)
+    return x2, -y2
+
+
+def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
+    """A skin's head as a small 3D cube picture (size x size), hat layer included.
+    Each face is one affine stretch of its 8x8 square, not 64 little polygons."""
+    skin = skin.convert("RGBA")
+    big = size * supersample
+    # the hat layer sits a little outside the head (9/8 as big), so it sets the picture's size
+    corners = [project((x * 1.125, y * 1.125, z * 1.125)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    left, right = min(c[0] for c in corners), max(c[0] for c in corners)
+    top, bottom = min(c[1] for c in corners), max(c[1] for c in corners)
+    scale = big * 0.94 / max(right - left, bottom - top)
+    middle_x, middle_y = (left + right) / 2, (top + bottom) / 2
+
+    def to_screen(point):
+        x, y = project(point)
+        return ((x - middle_x) * scale + big / 2, (y - middle_y) * scale + big / 2)
+
+    picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    for grow, skin_offset in ((1.0, 0), (1.125, 32)):     # head, then the hat over it
+        for name, (u0, v0), corner, u_edge, v_edge in HEAD_FACES:
+            face = skin.crop((u0 + skin_offset, v0, u0 + skin_offset + 8, v0 + 8))
+            if not face.getbbox():
+                continue                                    # empty hat face
+            shade = HEAD_SHADE[name]
+            face = face.point(SHADE_TABLES[name])
+            # screen spot of texel (u, v) = origin + u * across + v * down
+            origin = to_screen(tuple(corner[i] * grow for i in range(3)))
+            u_end = to_screen(tuple((corner[i] + u_edge[i]) * grow for i in range(3)))
+            v_end = to_screen(tuple((corner[i] + v_edge[i]) * grow for i in range(3)))
+            ax, ay = (u_end[0] - origin[0]) / 8, (u_end[1] - origin[1]) / 8
+            bx, by = (v_end[0] - origin[0]) / 8, (v_end[1] - origin[1]) / 8
+            det = ax * by - bx * ay
+            # Pillow wants the reverse: screen pixel -> texel
+            ia, ib, id_, ie = by / det, -bx / det, -ay / det, ax / det
+            # only the face's own box, not the whole picture
+            xs = [origin[0], u_end[0], v_end[0], u_end[0] + v_end[0] - origin[0]]
+            ys = [origin[1], u_end[1], v_end[1], u_end[1] + v_end[1] - origin[1]]
+            box_x, box_y = max(0, math.floor(min(xs))), max(0, math.floor(min(ys)))
+            box_w, box_h = min(big, math.ceil(max(xs))) - box_x, min(big, math.ceil(max(ys))) - box_y
+            ox, oy = origin[0] - box_x, origin[1] - box_y
+            data = (ia, ib, -(ia * ox + ib * oy), id_, ie, -(id_ * ox + ie * oy))
+            layer = face.transform((box_w, box_h), Image.AFFINE, data, resample=Image.NEAREST)
+            picture.alpha_composite(layer, (box_x, box_y))
+    return picture.resize((size, size), Image.LANCZOS)
