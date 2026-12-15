@@ -18,6 +18,7 @@ import time
 
 import nbtlib
 
+from forge import get_forge_item_ids
 from inventory import decode_inventory_data, get_inventory_items
 
 
@@ -219,14 +220,16 @@ def get_prices(client):
 
 
 # the only parts of Hypixel's item list the app reads (the rest is ~60% of it)
+FORGE_ITEM_IDS = get_forge_item_ids()
+
 ITEM_FIELDS = ("id", "name", "tier", "category", "material", "durability", "item_model",
                "origin", "rift_transferrable", "upgrade_costs", "gemstone_slots")
 
 
 def slim_item(item):
     slim = {field: item[field] for field in ITEM_FIELDS if field in item}
-    if item.get("category") == "ACCESSORY" and "skin" in item:
-        slim["skin"] = item["skin"]      # head picture: only needed for missing accessories
+    if "skin" in item and (item.get("category") == "ACCESSORY" or item["id"] in FORGE_ITEM_IDS):
+        slim["skin"] = item["skin"]      # head picture: missing accessories and forge items need it
     return slim
 
 

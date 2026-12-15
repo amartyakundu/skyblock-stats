@@ -4,55 +4,154 @@ This file only DISPLAYS data. All the stats come from the same functions
 Main.py uses (get_profile_data and friends), so nothing here does maths.
 
 Layout: a menu on the left (like AlecaFrame), and the chosen page on the right.
+
+Navy/mint look with an Overview page, networth donut, thicker bars, and a light /
+dark mode that's remembered. Runs on Windows and Linux (X11 for the picture tricks).
 """
 
 import ctypes
 import io
+import json
+import os
 import sys
 import threading
 import time
 import tkinter as tk
 import tkinter.font as tkfont
-from ctypes import wintypes
+import webbrowser
+try:
+    from ctypes import wintypes      # Windows-only bits below
+except (ImportError, ValueError):
+    wintypes = None
 
 import customtkinter as ctk
 import httpx
-from PIL import Image, ImageChops, ImageDraw, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageTk
 
-from api import InvalidUsernameError, load_skyblock_data
+from accessories import get_resource_display
+from api import InvalidUsernameError, load_forge_prices, load_skyblock_data
+from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
+                   get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
 from formatting import format_money, format_level
 from Main import get_selected_profile, get_profile_data, get_player_profiles, find_profile
 from textures import TextureLoader, render_head
-from banner import skyblock_scene, SKY, ISLAND_LEFT
+from banner import skyblock_scene, SCENES, ISLAND_LEFT
 from skin_render import get_skin_info, SkinModel, DEFAULT_YAW, DEFAULT_PITCH
 from storage import (save_last_search, load_last_search, get_saved_age_text,
-                     get_profile_choice, save_profile_choice)
+                     get_profile_choice, save_profile_choice, SAVE_FOLDER)
 from startscreen import APP_NAME, START_FLAG, StartScreen, blend, main as start_screen_main
+from build_heads import BUILD_FLAG, main as build_heads_main, start_in_background as start_head_builder
+
+WINDOWS = sys.platform == "win32"
 
 
 # ---------- colours ----------
 
-ACCENT = "#1f9d6f"         # highlighted menu item, Search button: emerald green
-SIDEBAR = "#1b1b22"
-CARD = "#26262e"
-GOLD = "#f5b82e"
-GREEN = "#3fbf5f"
-RED = "#ff5555"
-MUTED = "#9a9a9a"
+# Two palettes; apply_theme() copies one into the module's colour names below.
+# Everything is drawn with those names, so switching = rebuilding the window.
+THEMES = {
+    "dark": {
+        "BACKGROUND": "#0c1019",      # window
+        "SIDEBAR": "#0f1520",
+        "CARD": "#151c29",
+        "CARD_OUTLINE": "#253043",
+        "ACCENT": "#5de5bd",          # mint: maxed bars, Search button, chosen tab text
+        "ACCENT_TEXT": "#0c1019",     # text on an ACCENT button
+        "SELECTED": "#17312f",        # chosen menu item / segment background
+        "BUTTON": "#1a2232",
+        "BUTTON_HOVER": "#243047",
+        "TEXT": "#f0f4ff",
+        "MUTED": "#a1afc4",
+        "FAINT": "#5d6a80",
+        "GOLD": "#ffd375",
+        "GREEN": "#5de5bd",
+        "BLUE": "#76b6ff",            # bars still levelling
+        "PINK": "#ff8ec6",
+        "LILAC": "#c099ff",
+        "RED": "#ff6b6b",
+        "ROW_HOVER": "#1f2a3c",
+        "EMPTY_SLOT": "#1a2231",
+        "BAR_BACKGROUND": "#263145",
+        "DONUT_COLORS": ["#5de5bd", "#76b6ff", "#c099ff", "#ffd375", "#fa899a", "#667995"],
+        "FLOOR_OUTLINES": {"normal_floors": "#3fbf5f", "master_floors": "#e04848"},
+        # player banner (dusk scene): text sits on a dark fade
+        "LEVEL_COLOR": "#5ee6b8", "BANNER_FADE": (20, 20, 28), "BANNER_NAME": "#ffffff",
+        "BANNER_SUBTEXT": "#c8c8d4", "BANNER_CHIP": (40, 40, 56, 230), "BANNER_TILE": (24, 24, 34, 215),
+        "BANNER_BAR": "#2b2b3a", "BANNER_MENU": ("#16161e", "#282838", "#33334a", "#44445e"),
+        "RARITY_COLORS": {
+            "Common": "#f0f4ff", "Uncommon": "#55ff55", "Rare": "#6b8cff", "Epic": "#c34fd6",
+            "Legendary": "#ffaa00", "Mythic": "#ff55ff", "Divine": "#55ffff",
+            "Special": "#ff5555", "Very Special": "#ff5555",
+        },
+    },
+    "light": {
+        "BACKGROUND": "#eef2f8",
+        "SIDEBAR": "#ffffff",
+        "CARD": "#ffffff",
+        "CARD_OUTLINE": "#d8e0eb",
+        "ACCENT": "#12a37f",
+        "ACCENT_TEXT": "#ffffff",
+        "SELECTED": "#dcf4ec",
+        "BUTTON": "#e6ecf4",
+        "BUTTON_HOVER": "#d8e0eb",
+        "TEXT": "#18202e",
+        "MUTED": "#5c6a80",
+        "FAINT": "#9aa6b8",
+        "GOLD": "#c98a00",
+        "GREEN": "#12a37f",
+        "BLUE": "#2f7de1",
+        "PINK": "#d63f8c",
+        "LILAC": "#7c4ddb",
+        "RED": "#d64545",
+        "ROW_HOVER": "#e8eef6",
+        "EMPTY_SLOT": "#e4eaf2",
+        "BAR_BACKGROUND": "#e0e6ef",
+        "DONUT_COLORS": ["#12a37f", "#2f7de1", "#8b5cf6", "#e0a000", "#e0607a", "#8391a7"],
+        "FLOOR_OUTLINES": {"normal_floors": "#2e9e4a", "master_floors": "#cf3c3c"},
+        # player banner (day scene): text sits on a pale fade
+        "LEVEL_COLOR": "#0f9a77", "BANNER_FADE": (244, 248, 255), "BANNER_NAME": "#18202e",
+        "BANNER_SUBTEXT": "#4a5568", "BANNER_CHIP": (255, 255, 255, 215), "BANNER_TILE": (255, 255, 255, 190),
+        "BANNER_BAR": "#d3deec", "BANNER_MENU": ("#f4f8ff", "#ffffff", "#e6ecf4", "#d8e0eb"),
+        # Minecraft's colours are made for a dark screen: deeper ones read on white
+        "RARITY_COLORS": {
+            "Common": "#4a5568", "Uncommon": "#1f9d45", "Rare": "#2f5fe0", "Epic": "#9431b8",
+            "Legendary": "#d98200", "Mythic": "#cc33c0", "Divine": "#139bb5",
+            "Special": "#d64545", "Very Special": "#d64545",
+        },
+    },
+}
+THEME = "dark"
+SETTINGS_FILE = os.path.join(SAVE_FOLDER, "settings.json")
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as file:
+            settings = json.load(file)
+    except (OSError, ValueError):
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def save_settings(settings):
+    os.makedirs(SAVE_FOLDER, exist_ok=True)
+    with open(SETTINGS_FILE, "w", encoding="utf-8") as file:
+        json.dump(settings, file)
+
+
+def apply_theme(name):
+    # copies one palette into the colour names used everywhere in this file
+    global THEME, DEFAULT_TEXT_COLOR
+    THEME = name if name in THEMES else "dark"
+    globals().update(THEMES[THEME])
+    DEFAULT_TEXT_COLOR = TEXT
+    ctk.set_appearance_mode(THEME)
+
+
+apply_theme(load_settings().get("theme", "dark"))
+
 TOOLTIP_BACKGROUND = "#100010"   # Minecraft's tooltip colours
 TOOLTIP_BORDER = "#3a1584"
-
-RARITY_COLORS = {
-    "Common": "#ffffff",
-    "Uncommon": "#55ff55",
-    "Rare": "#6b8cff",
-    "Epic": "#c34fd6",
-    "Legendary": "#ffaa00",
-    "Mythic": "#ff55ff",
-    "Divine": "#55ffff",
-    "Special": "#ff5555",
-    "Very Special": "#ff5555",
-}
 
 # Minecraft colour code for each rarity (for tooltips)
 RARITY_CODES = {
@@ -84,18 +183,14 @@ DUNGEON_BOSS_HEADS = [
     ("skin", "fa06cb0c471c1c9bc169af270cd466ea701946776056e472ecdaeb49f0f4a4dc"),  # Sadan
     ("entity", "minecraft:entity/skeleton/wither_skeleton"),                        # Necron (wither skull)
 ]
-FLOOR_OUTLINES = {"normal_floors": "#3fbf5f", "master_floors": "#e04848"}   # green / red
 BANNER_HEIGHT = 150        # player banner at the top
 BANNER_SCENE_ROWS = 50     # scene rows it shows: the scene is blown up to fill the height
-LEVEL_COLOR = "#5ee6b8"    # SkyBlock level text and bar on the banner
-CARD_OUTLINE = "#4a4a5e"   # border around cards (1px #3a3a46 was too faint)
 
 # slide-in offsets (pixels) per animation frame, ease-out
 SLIDE_STEPS = [70, 54, 41, 30, 21, 14, 9, 5, 3, 1, 0]   # ease-out, ~180 ms
 
 # hidden pages sit this far left: outside the window, so they cost nothing to keep
 OFFSCREEN_X = -20000
-ROW_HOVER = "#34343f"       # background of the item row you're hovering
 
 # Minecraft's colour codes: "§6" means gold text, "§l" means bold, "§r" resets
 MINECRAFT_COLORS = {
@@ -105,11 +200,29 @@ MINECRAFT_COLORS = {
     "c": "#ff5555", "d": "#ff55ff", "e": "#ffff55", "f": "#ffffff",
 }
 
+# Forge page: option rows (label, setting, [(value, chip text)]) and on/off options
+FORGE_CHOICES = [
+    ("Buy materials", "buy", [("insta_buy", "Insta-buy"), ("buy_order", "Buy order")]),
+    ("Bazaar sale", "sell", [("insta_sell", "Insta-sell"), ("sell_offer", "Sell offer")]),
+    ("Sell on", "sell_where", [("bazaar", "Bazaar"), ("ah", "Auction house"), ("both", "Both")]),
+    ("Sort by", "sort", [("profit", "Profit"), ("profit_hour", "Profit/hour"), ("profit_percent", "Profit %"),
+                         ("cost_up", "Cost \u2191"), ("cost_down", "Cost \u2193"),
+                         ("duration_up", "Time \u2191"), ("duration_down", "Time \u2193")]),
+]
+FORGE_TOGGLES = [("hide_drills", "Hide drills"), ("hide_gemstones", "Hide gemstones"),
+                 ("hide_unaffordable", "Hide can't afford"), ("hide_locked", "Hide locked"),
+                 ("chains", "Forge parts myself")]
+FORGE_CARD_WIDTH = 250        # cards are at least this wide; as many columns as fit
+FORGE_ROWS_PER_PAGE = 4       # rows of cards per page, then Next
+FORGE_REFRESH_SECONDS = 5 * 60
+
 # The menu: (group title, [(page name, is it ready yet?)])
 MENU = [
+    ("PROFILE", [("Overview", True), ("Skills", True)]),
     ("ITEMS", [("Gear", True), ("Accessories", True), ("Pets", True), ("Inventory", True),
                ("Storage", True)]),  # ender chest, backpacks, vault, bags
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
+    ("MONEY", [("Forge", True)]),
     ("PROGRESS", [("Collections", False), ("Minions", False)]),
 ]
 
@@ -189,7 +302,7 @@ class ItemTooltip:
             if isinstance(widget, tk.Text):
                 widget.configure(cursor="xterm")      # its text can be selected now
         tk.Label(self.window, text="Pinned  \u00b7  select or right-click to copy  \u00b7  click outside / Esc to close",
-                 bg="#140c1c", fg=MUTED, font=("Segoe UI", 8)).pack(fill="x", padx=2, pady=(0, 2))
+                 bg="#140c1c", fg=MUTED, font=(UI_FONT, 8)).pack(fill="x", padx=2, pady=(0, 2))
 
     def hover_close(self):
         # the mouse left the item: close, unless it's pinned
@@ -252,7 +365,7 @@ class ItemTooltip:
         lines = [f"§l{remove_hidden_icons(item['name'])}"] + item["lore"]
         text = tk.Text(
             frame, bg=TOOLTIP_BACKGROUND, relief="flat", padx=12, pady=10,
-            font=("Segoe UI", 10), highlightthickness=0, cursor="arrow",
+            font=(UI_FONT, 10), highlightthickness=0, cursor="arrow",
             width=max(len(remove_codes(line)) for line in lines) + 2,
             height=len(lines),
         )
@@ -262,14 +375,14 @@ class ItemTooltip:
             for piece, color, bold in split_color_codes(remove_hidden_icons(line)):
                 tag = f"{color}-{bold}"
                 text.tag_configure(tag, foreground=color,
-                                   font=("Segoe UI", 10, "bold" if bold else "normal"))
+                                   font=(UI_FONT, 10, "bold" if bold else "normal"))
                 text.insert("end", piece, tag)
             if line_number < len(lines) - 1:
                 text.insert("end", "\n")
 
         # the item name at the top uses the rarity colour
         text.tag_add("title", "1.0", "1.end")
-        text.tag_configure("title", foreground=border, font=("Segoe UI", 11, "bold"))
+        text.tag_configure("title", foreground=border, font=(UI_FONT, 11, "bold"))
         text.configure(state="disabled")            # read-only
 
     def build_networth_window(self, networth):
@@ -283,9 +396,9 @@ class ItemTooltip:
         box.pack(padx=1, pady=1)
 
         tk.Label(box, text="Networth", bg=bg, fg="white",
-                 font=("Segoe UI", 11, "bold")).grid(row=0, column=0, columnspan=4, sticky="w")
+                 font=(UI_FONT, 11, "bold")).grid(row=0, column=0, columnspan=4, sticky="w")
         tk.Label(box, text="Networth calculations by SkyHelper.", bg=bg,
-                 fg=MUTED, font=("Segoe UI", 9, "italic")).grid(row=1, column=0, columnspan=4, sticky="w")
+                 fg=MUTED, font=(UI_FONT, 9, "italic")).grid(row=1, column=0, columnspan=4, sticky="w")
         tk.Frame(box, bg="#3a3a46", height=1).grid(row=2, column=0, columnspan=4,
                                                    sticky="ew", pady=(6, 8))
 
@@ -303,7 +416,7 @@ class ItemTooltip:
             percent_text = "<1%" if percent < 1 else f"{percent:.0f}%"
 
             tk.Label(box, text=name, bg=bg, fg="#dddddd",
-                     font=("Segoe UI", 10)).grid(row=index, column=0, sticky="e", padx=(0, 8))
+                     font=(UI_FONT, 10)).grid(row=index, column=0, sticky="e", padx=(0, 8))
 
             bar = tk.Canvas(box, width=bar_width, height=14, bg=bg, highlightthickness=0)
             bar.grid(row=index, column=1, sticky="w")
@@ -311,9 +424,9 @@ class ItemTooltip:
             bar.create_rectangle(0, 1, fill, 13, fill=GREEN, width=0)
 
             tk.Label(box, text=format_money(value), bg=bg, fg="white",
-                     font=("Segoe UI", 10, "bold")).grid(row=index, column=2, sticky="e", padx=(10, 8))
+                     font=(UI_FONT, 10, "bold")).grid(row=index, column=2, sticky="e", padx=(10, 8))
             tk.Label(box, text=percent_text, bg=bg, fg=MUTED,
-                     font=("Segoe UI", 10)).grid(row=index, column=3, sticky="e")
+                     font=(UI_FONT, 10)).grid(row=index, column=3, sticky="e")
 
         bottom = len(parts) + 3
         tk.Frame(box, bg="#3a3a46", height=1).grid(row=bottom, column=0, columnspan=4,
@@ -325,14 +438,14 @@ class ItemTooltip:
         for offset, (label, value) in enumerate(footer, start=1):
             line = tk.Frame(box, bg=bg)
             line.grid(row=bottom + offset, column=0, columnspan=4, sticky="w")
-            tk.Label(line, text=label, bg=bg, fg="white", font=("Segoe UI", 10)).pack(side="left")
+            tk.Label(line, text=label, bg=bg, fg="white", font=(UI_FONT, 10)).pack(side="left")
             tk.Label(line, text=f" {value}", bg=bg, fg="white",
-                     font=("Segoe UI", 10, "bold")).pack(side="left")
+                     font=(UI_FONT, 10, "bold")).pack(side="left")
 
         tk.Label(box, text="Total Networth:", bg=bg, fg="white",
-                 font=("Segoe UI", 10)).grid(row=bottom + 3, column=0, columnspan=4, sticky="w", pady=(6, 0))
+                 font=(UI_FONT, 10)).grid(row=bottom + 3, column=0, columnspan=4, sticky="w", pady=(6, 0))
         tk.Label(box, text=f"{networth['total']:,.0f} ({format_money(networth['total'])})",
-                 bg=bg, fg="white", font=("Segoe UI", 10, "bold")).grid(
+                 bg=bg, fg="white", font=(UI_FONT, 10, "bold")).grid(
                      row=bottom + 4, column=0, columnspan=4, sticky="w")
 
         # warn when part of the data couldn't load
@@ -343,7 +456,7 @@ class ItemTooltip:
             missing.append("museum")
         if missing:
             tk.Label(box, text="Missing: " + ", ".join(missing), bg=bg, fg=RED,
-                     font=("Segoe UI", 9, "italic")).grid(row=bottom + 5, column=0, columnspan=4, sticky="w")
+                     font=(UI_FONT, 9, "italic")).grid(row=bottom + 5, column=0, columnspan=4, sticky="w")
 
     def place_near(self, mouse_x, mouse_y):
         self.window.update_idletasks()
@@ -393,8 +506,9 @@ def remove_codes(text):
 # repaints every one of them each time the app is resized. FastLabel is a single
 # plain tkinter label that takes the same options, so pages draw ~3x less.
 
-DEFAULT_TEXT_COLOR = "#DCE4EE"     # CustomTkinter's dark-mode label colour
 DEFAULT_FONT = ("Roboto", 13, "normal")
+UI_FONT = "Segoe UI" if WINDOWS else "Roboto"          # tooltips (Linux has no Segoe; CTk brings Roboto)
+SYMBOL_FONT = "Segoe UI Symbol" if WINDOWS else "DejaVu Sans"   # sun / moon on the theme button
 
 
 def get_background(widget):
@@ -405,9 +519,11 @@ def get_background(widget):
         except (ValueError, tk.TclError):
             return widget.cget("bg")           # plain tkinter widget: bg is real
         if color != "transparent":
-            return color[1] if isinstance(color, (list, tuple)) else color   # dark mode
+            if isinstance(color, (list, tuple)):
+                return color[1] if THEME == "dark" else color[0]
+            return color
         widget = widget.master
-    return "#242424"
+    return BACKGROUND
 
 
 class FastLabel(tk.Label):
@@ -433,7 +549,9 @@ class FastLabel(tk.Label):
             return super().configure()   # no options: tkinter lists them all
         if "text_color" in options:
             color = options.pop("text_color")
-            options["fg"] = color[1] if isinstance(color, (list, tuple)) else color
+            if isinstance(color, (list, tuple)):
+                color = color[1] if THEME == "dark" else color[0]
+            options["fg"] = color
         if "font" in options:
             options["font"] = self.make_font(options["font"])
         if isinstance(options.get("image"), ctk.CTkImage):
@@ -470,16 +588,49 @@ class FastLabel(tk.Label):
         return (family, -round(abs(size) * self.scaling), weight)
 
 
-class BITMAPINFOHEADER(ctypes.Structure):  # for grab_widget
-    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
-                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
-                ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
-                ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
-                ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+if WINDOWS:
+    class BITMAPINFOHEADER(ctypes.Structure):  # for grab_widget
+        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                    ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+                    ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+                    ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
+                    ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+
+def grab_widget_x11(widget):
+    # Linux: copy of that bit of the screen (the app is on top while this runs).
+    # Wayland won't hand out screen pictures without asking: no picture there
+    display = os.environ.get("DISPLAY")
+    if not display or os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    try:
+        x, y = widget.winfo_rootx(), widget.winfo_rooty()
+        picture = ImageGrab.grab(bbox=(x, y, x + widget.winfo_width(), y + widget.winfo_height()),
+                                 xdisplay=display)
+        return picture.convert("RGB")
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def maximise(window):
+    # windowed full screen: "zoomed" on Windows, -zoomed on Linux.
+    # CTk hides the window at first (title bar colour); zooming it then is undone when it's shown
+    try:
+        if window.state() == "withdrawn":
+            window.after(20, maximise, window)
+            return
+        if WINDOWS:
+            window.state("zoomed")
+        else:
+            window.attributes("-zoomed", True)
+    except tk.TclError:
+        pass                            # window manager can't: stays at its normal size
 
 
 def grab_widget(widget):
-    """Picture of a widget exactly as it looks right now (Windows only), or None."""
+    """Picture of a widget exactly as it looks right now, or None."""
+    if not WINDOWS:
+        return grab_widget_x11(widget)
     try:
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
         window = user32.GetAncestor(widget.winfo_id(), 2)      # the whole app window
@@ -546,7 +697,6 @@ def get_photo(picture, size, key=None):
 
 
 SLOT_SIZE, SLOT_ICON = 66, 50    # inventory / storage slots (were 56 and 40)
-EMPTY_SLOT = "#2a2a33"
 
 
 def slot_color(item):
@@ -630,7 +780,7 @@ class TileGrid(tk.Canvas):
         for tile in tiles:
             if tile.get("caption"):
                 item_id = self.create_text(
-                    0, 0, text=tile["caption"], fill=tile.get("caption_color", "#ffffff"),
+                    0, 0, text=tile["caption"], fill=tile.get("caption_color", TEXT),
                     width=px(cell_width), justify="center", anchor="n",
                     font=("Roboto", -px(caption_size), "bold" if tile.get("caption_bold", True) else "normal"))
                 left, top, right, bottom = self.bbox(item_id)
@@ -650,11 +800,11 @@ class TileGrid(tk.Canvas):
                 line_y = y + px(space) / 2 - px(gap) / 2
                 line_left = px(4)
                 if label:
-                    label_id = self.create_text(px(4), line_y, text=label, anchor="w", fill="#b8b8c8",
+                    label_id = self.create_text(px(4), line_y, text=label, anchor="w", fill=MUTED,
                                                 font=("Roboto", -px(13), "bold"))
                     line_left = self.bbox(label_id)[2] + px(10)
                 self.create_line(line_left, line_y, columns * px(cell_width + gap) - px(gap) - px(4), line_y,
-                                 fill="#3a3a46", width=px(1 if label else 2))
+                                 fill=CARD_OUTLINE, width=px(1 if label else 2))
                 y += px(space)
             captions = caption_heights[row * columns:(row + 1) * columns]
             height = px(inner_pad * 2 + tile_size) + (max(captions) + px(2) if max(captions) else 0)
@@ -689,12 +839,12 @@ class TileGrid(tk.Canvas):
                                   image=get_photo(tile["icon"], (px(icon_size), px(icon_size))))
             elif tile.get("fallback"):
                 self.create_text(middle_x, middle_y, text=tile["fallback"],
-                                 fill=tile.get("fallback_color", "#ffffff"),
+                                 fill=tile.get("fallback_color", TEXT),
                                  font=("Roboto", -px(fallback_size), "bold"))
 
             if tile.get("count", 0) > 1:     # stack size, bottom-right of the square
                 self.create_text(left + px(inner_pad + tile_size - 4), top + px(inner_pad + tile_size - 2),
-                                 text=str(tile["count"]), anchor="se", fill="#ffffff",
+                                 text=str(tile["count"]), anchor="se", fill=TEXT,
                                  font=("Roboto", -px(12), "bold"))
 
             if tile.get("badge"):            # small dot, top-right corner
@@ -752,7 +902,6 @@ class TileGrid(tk.Canvas):
 
 PANEL_FONTS = {}       # (pixel size, bold) -> tkinter font, made once
 BAR_PHOTOS = {}        # rounded bar pictures by size and colour
-BAR_BACKGROUND = "#4a4d50"   # same grey as CustomTkinter's progress bars
 
 
 def get_font(size, bold=False):
@@ -783,11 +932,13 @@ class DrawnPanel(tk.Canvas):
         self.draw_function = draw
         self.drawn_width = None
         self.regions = []              # hover boxes: (left, top, right, bottom, item, build)
+        self.links = []                # click boxes: (left, top, right, bottom, command)
         self.hover_index = None
         self.hover_photos = {}
         self.bind("<Configure>", self.on_resize)
         self.bind("<Motion>", self.on_motion)
         self.bind("<Leave>", lambda event: self.app.tooltip.hover_close())
+        self.bind("<Button-1>", self.on_click)
 
     def px(self, value):
         return round(value * self.scale)
@@ -797,6 +948,7 @@ class DrawnPanel(tk.Canvas):
         self.app.tooltip.close() if self.app.tooltip.tile and self.app.tooltip.tile[0] is self else None
         self.delete("all")
         self.regions = []
+        self.links = []
         self.hover_id = self.create_image(0, 0, anchor="nw", state="hidden")
         height = self.draw_function(self, width)
         self.configure(height=max(1, height))
@@ -811,10 +963,10 @@ class DrawnPanel(tk.Canvas):
 
     # --- drawing helpers (all positions in real pixels; use px() for sizes) ---
 
-    def text(self, x, y, text, color=DEFAULT_TEXT_COLOR, size=13, bold=False, anchor="w"):
+    def text(self, x, y, text, color=None, size=13, bold=False, anchor="w"):
         """Draws text and returns its width."""
         font = get_font(self.px(size), bold)
-        self.create_text(x, y, text=text, fill=color, font=font, anchor=anchor)
+        self.create_text(x, y, text=text, fill=color or TEXT, font=font, anchor=anchor)
         return font.measure(text)
 
     def measure(self, text, size=13, bold=False):
@@ -859,9 +1011,24 @@ class DrawnPanel(tk.Canvas):
         # hovering this area shows a tooltip (and a highlight behind it)
         self.regions.append((left, top, right, bottom, item, build))
 
+    def link(self, left, top, right, bottom, command):
+        # clicking this area runs command (e.g. "All skills" -> Skills page)
+        self.links.append((left, top, right, bottom, command))
+
+    def link_at(self, x, y):
+        return next((command for left, top, right, bottom, command in self.links
+                     if left <= x < right and top <= y < bottom), None)
+
+    def on_click(self, event):
+        command = self.link_at(event.x, event.y)
+        if command:
+            command()
+
     # --- hover ---
 
     def on_motion(self, event):
+        if self.links:
+            self.configure(cursor="hand2" if self.link_at(event.x, event.y) else "")
         index = next((i for i, (left, top, right, bottom, *_) in enumerate(self.regions)
                       if left <= event.x < right and top <= event.y < bottom), None)
         if index is None:
@@ -994,6 +1161,7 @@ def install_copy_menu(app):
         app.clipboard_append(text)
 
     def show(event, one, everything):
+        menu.configure(bg=CARD, fg=TEXT, activebackground=SELECTED, activeforeground=TEXT)
         menu.delete(0, "end")
         if one:
             menu.add_command(label=f"Copy  \u201c{one[:40]}{'...' if len(one) > 40 else ''}\u201d",
@@ -1061,7 +1229,7 @@ def set_row_color(row, color):
 WM_XBUTTONUP = 0x020C
 WH_GETMESSAGE = 3
 PM_REMOVE = 1
-HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM) if WINDOWS else None
 
 
 def quiet_scrollbars():
@@ -1080,7 +1248,14 @@ quiet_scrollbars()
 
 
 def install_mouse_buttons(app, on_back, on_forward):
-    if sys.platform != "win32":
+    if not WINDOWS:
+        # X11 hands Tk the side buttons as buttons 8 (back) and 9 (forward)
+        def on_button(event):
+            if event.num == 8:
+                on_back()
+            elif event.num == 9:
+                on_forward()
+        app.bind_all("<ButtonRelease>", on_button, add="+")
         return
     user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
     user32.SetWindowsHookExW.restype = wintypes.HHOOK
@@ -1128,8 +1303,8 @@ class PlayerBanner(tk.Canvas):
         self.show_menu = False
         self.profile_menu = ctk.CTkOptionMenu(
             self, values=[""], command=app.on_profile_chosen, width=210, height=30,
-            font=ctk.CTkFont(size=14, weight="bold"), bg_color="#16161e",
-            fg_color="#282838", button_color="#33334a", button_hover_color="#44445e",
+            font=ctk.CTkFont(size=14, weight="bold"), bg_color=BANNER_MENU[0], text_color=BANNER_NAME,
+            fg_color=BANNER_MENU[1], button_color=BANNER_MENU[2], button_hover_color=BANNER_MENU[3],
             dropdown_fg_color=CARD,
         )
 
@@ -1150,7 +1325,7 @@ class PlayerBanner(tk.Canvas):
 
     def make_background(self, width, height):
         # scene blown up with NEAREST (crisp pixels)
-        scene = skyblock_scene()
+        scene = skyblock_scene(THEME)
         factor = max(1, round(height / BANNER_SCENE_ROWS))
         base_width, base_height = -(-width // factor), -(-height // factor)
         # the island sits towards the right on wide banners, just past the text on narrow ones
@@ -1158,16 +1333,16 @@ class PlayerBanner(tk.Canvas):
         island_x = max(text_end + self.px(60), width - self.px(700))
         left = max(0, min(scene.width - base_width, ISLAND_LEFT - island_x // factor))
         top = max(0, scene.height - base_height)
-        part = Image.new("RGB", (base_width, base_height), SKY[0][1])
+        part = Image.new("RGB", (base_width, base_height), SCENES[THEME]["sky"][0][1])
         part.paste(scene.crop((left, top, left + base_width, scene.height)), (0, base_height - (scene.height - top)))
         picture = part.resize((base_width * factor, base_height * factor), Image.NEAREST)
         picture = picture.crop((picture.width - width, picture.height - height, picture.width, picture.height))
 
-        # dark fade on the left so the text is easy to read
+        # fade on the left so the text is easy to read
         fade = Image.new("L", (width, 1))
         for x in range(width):
             fade.putpixel((x, 0), round(225 * max(0.0, 1 - x / (width * 0.55)) ** 1.4))
-        picture.paste((20, 20, 28), (0, 0, width, height), fade.resize((width, height)))
+        picture.paste(BANNER_FADE, (0, 0, width, height), fade.resize((width, height)))
 
         # rounded corners
         mask = Image.new("L", (width * 4, height * 4), 0)
@@ -1191,10 +1366,10 @@ class PlayerBanner(tk.Canvas):
         self.photos = [ImageTk.PhotoImage(self.make_background(width, height))]
         self.create_image(0, 0, anchor="nw", image=self.photos[0])
 
-        # avatar: the player's head in a dark rounded box
+        # avatar: the player's head in a rounded box
         box = px(100)
         top = (height - box) // 2
-        tile = rounded_tile(box, box, px(18), (24, 24, 34, 215))
+        tile = rounded_tile(box, box, px(18), BANNER_TILE)
         self.photos.append(ImageTk.PhotoImage(tile))
         self.create_image(px(24), top, anchor="nw", image=self.photos[-1])
         if self.head is not None:
@@ -1203,7 +1378,7 @@ class PlayerBanner(tk.Canvas):
 
         # name, profile chip, level bar
         x = px(24) + box + px(22)
-        self.create_text(x, top - px(4), text=name, anchor="nw", fill="#ffffff",
+        self.create_text(x, top - px(4), text=name, anchor="nw", fill=BANNER_NAME,
                          font=("Roboto", -px(30), "bold"))
         if self.show_menu:
             self.create_window(x, top + px(40), anchor="nw", window=self.profile_menu)
@@ -1214,11 +1389,11 @@ class PlayerBanner(tk.Canvas):
     def draw_chip(self, x, top, profile_name, profile_type):
         # one profile: plain chip instead of a menu
         px = self.px
-        chip_text = self.create_text(x + px(12), top + px(54), anchor="w", fill="#e8e8f0",
+        chip_text = self.create_text(x + px(12), top + px(54), anchor="w", fill=BANNER_NAME,
                                      text=f"{profile_name}  \u00b7  {profile_type.title()}",
                                      font=("Roboto", -px(14), "bold"))
         left, chip_top, right, chip_bottom = self.bbox(chip_text)
-        chip = rounded_tile(right - left + px(24), px(28), px(8), (40, 40, 56, 230))
+        chip = rounded_tile(right - left + px(24), px(28), px(8), BANNER_CHIP)
         self.photos.append(ImageTk.PhotoImage(chip))
         self.create_image(x, top + px(40), anchor="nw", image=self.photos[-1])
         self.tag_raise(chip_text)
@@ -1229,12 +1404,48 @@ class PlayerBanner(tk.Canvas):
             bar_width, bar_y = px(340), top + px(100)
             self.create_text(x, bar_y - px(6), anchor="sw", fill=LEVEL_COLOR,
                              text=f"SkyBlock Level {level_xp // 100}", font=("Roboto", -px(14), "bold"))
-            self.create_text(x + bar_width, bar_y - px(6), anchor="se", fill="#c8c8d4",
+            self.create_text(x + bar_width, bar_y - px(6), anchor="se", fill=BANNER_SUBTEXT,
                              text=f"{level_xp % 100} / 100 XP", font=("Roboto", -px(12)))
-            self.create_rectangle(x, bar_y, x + bar_width, bar_y + px(6), fill="#2b2b3a", width=0)
+            self.create_rectangle(x, bar_y, x + bar_width, bar_y + px(6), fill=BANNER_BAR, width=0)
             filled = round(bar_width * (level_xp % 100) / 100)
             if filled:
                 self.create_rectangle(x, bar_y, x + filled, bar_y + px(6), fill=LEVEL_COLOR, width=0)
+
+
+# ---------- networth donut ----------
+
+DONUT_PICTURES = {}
+
+
+def make_donut(values, colors, size, thickness):
+    # ring split into coloured parts, drawn 4x bigger then shrunk: smooth edges
+    key = (tuple(values), tuple(colors), size, thickness)
+    if key not in DONUT_PICTURES:
+        big = size * 4
+        picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(picture)
+        total = sum(values) or 1
+        gap = 2.2 if len([value for value in values if value > 0]) > 1 else 0   # degrees between parts
+        start = -90
+        for value, color in zip(values, colors):
+            sweep = value / total * 360
+            if sweep - gap > 0.4:
+                draw.pieslice((0, 0, big - 1, big - 1), start + gap / 2, start + sweep - gap / 2, fill=color)
+            start += sweep
+        hole = thickness * 4
+        draw.ellipse((hole, hole, big - 1 - hole, big - 1 - hole), fill=(0, 0, 0, 0))
+        DONUT_PICTURES[key] = picture.resize((size, size), Image.LANCZOS)
+    return DONUT_PICTURES[key]
+
+
+SKILL_ITEMS = {      # vanilla item drawn next to each skill
+    "Farming": "wheat", "Mining": "diamond_pickaxe", "Combat": "diamond_sword",
+    "Foraging": "oak_sapling", "Fishing": "fishing_rod", "Enchanting": "enchanting_table",
+    "Alchemy": "brewing_stand", "Carpentry": "crafting_table", "Runecrafting": "magma_cream",
+    "Social": "emerald", "Taming": "bone", "Hunting": "bow",
+}
+STAT_ITEMS = {"networth": "gold_ingot", "purse": "gold_nugget", "bank": "chest",
+              "magical_power": "amethyst_shard"}
 
 
 # start screen: see startscreen.py (own window + thread, so it animates smoothly)
@@ -1244,13 +1455,13 @@ class SkyblockApp(ctk.CTk):
 
     def __init__(self):
         super().__init__()
-        ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("green")      # switches, toggles, buttons match the emerald accent
+        self.configure(fg_color=BACKGROUND)
 
         self.title(APP_NAME)
         self.geometry("1100x760")       # size it goes back to when un-maximised
         self.minsize(860, 560)
-        self.after(0, lambda: self.state("zoomed"))   # opens maximised (windowed full screen)
+        self.after(0, lambda: maximise(self))   # opens maximised (windowed full screen)
 
         self.profile_data = None      # filled in after a search
         self.profile_id = None        # profile on screen
@@ -1263,17 +1474,28 @@ class SkyblockApp(ctk.CTk):
         install_mouse_buttons(self, self.go_back, self.go_forward)
         self.bind_all("<Escape>", lambda event: self.close_settings(), add="+")
         self.bind_all("<Shift-MouseWheel>", self.scroll_sideways, add="+")
-        self.current_page = "Gear"     # the section shown under the overview
+        self.bind_all("<Shift-Button-4>", self.scroll_sideways, add="+")    # Linux wheel up
+        self.bind_all("<Shift-Button-5>", self.scroll_sideways, add="+")    # Linux wheel down
+        self.current_page = "Overview"
         self.back_pages = []           # pages to go back to (mouse back button)
         self.forward_pages = []        # pages to go forward to again
         self.menu_buttons = {}
         self.page_frames = {}          # sections already built, reused when switching
         self.page_frame = None         # the section being built right now
         self.result_id = 0             # bumps on every new result (stops old pre-builds)
+        self.forge_prices = None       # bazaar + AH prices for the forge page, fetched on first visit
+        self.forge_loading = False
+        self.forge_error = None
+        self.forge_icons = {}
+        self.forge_page_index = 0
+        self.forge_settings = {**FORGE_DEFAULTS, **load_settings().get("forge", {})}
         self.slide_id = 0              # bumps on every page switch (stops old animations)
         self.visible_page = None       # the page on top right now
         self.resize_job = None         # pending "drag stopped" check
         self.freeze_label = None       # picture of the page shown while dragging
+        self.skin_model = self.banner_head = None    # kept for rebuilding after a theme switch
+        self.skyblock_data = None          # raw data of the player on screen, reused when switching
+        self.profile_choices = {}          # menu text -> profile id
 
         self.build_sidebar()
         self.build_main_area()
@@ -1330,19 +1552,18 @@ class SkyblockApp(ctk.CTk):
     # ================= layout =================
 
     def build_sidebar(self):
-        sidebar = ctk.CTkFrame(self, width=180, corner_radius=0, fg_color=SIDEBAR)
+        sidebar = ctk.CTkFrame(self, width=190, corner_radius=0, fg_color=SIDEBAR,
+                               border_width=0)
         sidebar.pack(side="left", fill="y")
-        sidebar.pack_propagate(False)   # keep it 180 wide
+        sidebar.pack_propagate(False)   # keep it 190 wide
+        self.sidebar = sidebar
 
-        # search sits in the top bar; name and profile switcher live on the banner
-        self.skyblock_data = None          # raw data of the player on screen, reused when switching
-        self.profile_choices = {}          # menu text -> profile id
         FastLabel(sidebar, text="").pack(pady=4)     # small gap above the menu
 
         # --- credit (Hypixel's texture licence: don't claim the art or imply endorsement) ---
         FastLabel(
             sidebar, text="Item textures © Hypixel Inc.\nNot affiliated with Hypixel",
-            text_color="#5c5c66", font=ctk.CTkFont(size=10), justify="left", anchor="w",
+            text_color=FAINT, font=ctk.CTkFont(size=10), justify="left", anchor="w",
         ).pack(side="bottom", fill="x", padx=16, pady=10)
 
         # --- 3D skin: fills the space between the menu and the credit line ---
@@ -1353,24 +1574,26 @@ class SkyblockApp(ctk.CTk):
         # --- menu ---
         for group_title, pages in MENU:
             FastLabel(
-                sidebar, text=group_title, text_color=MUTED,
+                sidebar, text=group_title, text_color=FAINT,
                 font=ctk.CTkFont(size=11, weight="bold"), anchor="w"
-            ).pack(fill="x", padx=20, pady=(10, 2))
+            ).pack(fill="x", padx=22, pady=(12, 3))
 
             for page_name, is_ready in pages:
                 button = ctk.CTkButton(
                     sidebar,
                     text=page_name if is_ready else f"{page_name}  (soon)",
                     anchor="w",
-                    height=34,
+                    height=36,
+                    corner_radius=10,
+                    font=ctk.CTkFont(size=14, weight="bold"),
                     fg_color="transparent",
-                    hover_color="#2e2e38",
-                    text_color="#ffffff" if is_ready else "#5c5c66",
+                    hover_color=BUTTON_HOVER,
+                    text_color=MUTED if is_ready else FAINT,
                     state="normal" if is_ready else "disabled",
                     # page=page_name remembers which page THIS button is for
                     command=lambda page=page_name: self.show_page(page),
                 )
-                button.pack(fill="x", padx=10, pady=1)
+                button.pack(fill="x", padx=12, pady=1)
                 self.menu_buttons[page_name] = button
 
     def build_main_area(self):
@@ -1390,13 +1613,17 @@ class SkyblockApp(ctk.CTk):
         search_bar = ctk.CTkFrame(header, fg_color="transparent")
         search_bar.grid(row=0, column=1, padx=10)
         self.username_entry = ctk.CTkEntry(
-            search_bar, placeholder_text="Minecraft username", height=34, width=260
+            search_bar, placeholder_text="Search player...", height=38, width=300, corner_radius=10,
+            fg_color=CARD, border_color=CARD_OUTLINE, border_width=1, text_color=TEXT,
+            placeholder_text_color=FAINT, font=ctk.CTkFont(size=14),
         )
         self.username_entry.pack(side="left")
         # Pressing Enter does the same as clicking Search
         self.username_entry.bind("<Return>", lambda event: self.start_search())
         self.search_button = ctk.CTkButton(
-            search_bar, text="Search", height=34, width=80, fg_color=ACCENT, command=self.start_search
+            search_bar, text="Search", height=38, width=84, corner_radius=10, fg_color=ACCENT,
+            hover_color=BLUE, text_color=ACCENT_TEXT, font=ctk.CTkFont(size=14, weight="bold"),
+            command=self.start_search,
         )
         self.search_button.pack(side="left", padx=(8, 0))
 
@@ -1404,18 +1631,29 @@ class SkyblockApp(ctk.CTk):
         buttons.grid(row=0, column=2, sticky="e")
         # refresh: download everything again for the player on screen
         self.refresh_button = ctk.CTkButton(
-            buttons, text="\u27f3  Refresh", width=96, height=30, command=self.refresh,
-            fg_color="#33333d", hover_color="#45455a",
+            buttons, text="\u27f3  Refresh", width=100, height=34, command=self.refresh, corner_radius=10,
+            fg_color=BUTTON, hover_color=BUTTON_HOVER, text_color=TEXT,
+            border_width=1, border_color=CARD_OUTLINE,
         )                                  # packed once a player is loaded
         # settings: small gear, always in the top right corner
         self.settings_button = ctk.CTkButton(
-            buttons, text="\u2699", width=34, height=30, font=ctk.CTkFont(size=17),
+            buttons, text="\u2699", width=36, height=34, font=ctk.CTkFont(size=17), corner_radius=10,
             command=lambda: self.show_page("Settings"),
-            fg_color="#33333d", hover_color="#45455a",
+            fg_color=BUTTON, hover_color=BUTTON_HOVER, text_color=TEXT,
+            border_width=1, border_color=CARD_OUTLINE,
         )
-        self.settings_button.pack(side="right", padx=(12, 0))
+        self.settings_button.pack(side="right", padx=(8, 0))
+        # light / dark: sun shows in dark mode (click for light), moon in light mode
+        self.theme_button = ctk.CTkButton(
+            buttons, text="\u2600" if THEME == "dark" else "\u263e", width=36, height=34,
+            font=ctk.CTkFont(family=SYMBOL_FONT, size=16), corner_radius=10,
+            command=self.toggle_theme,
+            fg_color=BUTTON, hover_color=BUTTON_HOVER, text_color=TEXT,
+            border_width=1, border_color=CARD_OUTLINE,
+        )
+        self.theme_button.pack(side="right", padx=(12, 0))
         # status ("Updated 02:44", "Searching...") on a small line under the search
-        self.status_label = FastLabel(header, text="", text_color=MUTED, font=ctk.CTkFont(size=11))
+        self.status_label = FastLabel(header, text="", text_color=MUTED, font=ctk.CTkFont(size=12))
         self.status_label.grid(row=1, column=0, columnspan=3)
         self.player_banner = PlayerBanner(main, self)      # packed once a player is loaded
         self.profile_menu = self.player_banner.profile_menu
@@ -1426,6 +1664,117 @@ class SkyblockApp(ctk.CTk):
         self.pages_holder.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         # resizing: only the visible page follows, and only once dragging stops
         self.pages_holder.bind("<Configure>", self.on_resize)
+
+    # ================= light / dark =================
+
+    def toggle_theme(self):
+        self.set_theme("light" if THEME == "dark" else "dark")
+
+    def set_theme(self, name):
+        if name == THEME:
+            return
+        settings = load_settings()
+        settings["theme"] = name
+        try:
+            save_settings(settings)
+        except OSError:
+            pass                           # can't save: switches anyway, just not remembered
+        cover = self.cover_window()
+        # old widgets go first: recolouring them for the new theme would be wasted work
+        self.tooltip.close()
+        typed = self.username_entry.get()
+        status = self.status_label.cget("text")
+        for child in self.winfo_children():
+            if isinstance(child, (ctk.CTkFrame, tk.Frame)):
+                child.destroy()
+        # CustomTkinter hides and re-shows the whole window to recolour the title bar:
+        # that was the "closes and reopens" flash, so the title bar is done here instead
+        self._deactivate_windows_window_header_manipulation = True
+        apply_theme(name)
+        self._deactivate_windows_window_header_manipulation = False
+        self.set_title_bar(name)
+        self.rebuild_window(typed, status)
+        self.fade_cover(cover)
+
+    def set_title_bar(self, name):
+        if not WINDOWS:
+            return
+        try:
+            window = ctypes.windll.user32.GetParent(self.winfo_id())
+            dark = ctypes.c_int(1 if name == "dark" else 0)
+            for attribute in (20, 19):         # dark title bar (19 on older Windows 10)
+                if ctypes.windll.dwmapi.DwmSetWindowAttribute(window, attribute, ctypes.byref(dark),
+                                                              ctypes.sizeof(dark)) == 0:
+                    break
+            # Windows only repaints the title bar when it's told it changed focus
+            active = ctypes.windll.user32.GetForegroundWindow() == window
+            ctypes.windll.user32.SendMessageW(window, 0x0086, not active, 0)    # WM_NCACTIVATE
+            ctypes.windll.user32.SendMessageW(window, 0x0086, active, 0)
+        except (OSError, AttributeError):
+            pass
+
+    def cover_window(self):
+        # see-through-able window on top showing the app as it looks now
+        picture = grab_widget(self)
+        if picture is None:
+            return None
+        cover = tk.Toplevel(self)
+        cover.overrideredirect(True)
+        cover.geometry(f"{picture.width}x{picture.height}+{self.winfo_rootx()}+{self.winfo_rooty()}")
+        cover.photo = ImageTk.PhotoImage(picture)
+        tk.Label(cover, image=cover.photo, bd=0, highlightthickness=0).pack()
+        cover.update()                         # on screen before anything changes under it
+        return cover
+
+    def fade_cover(self, cover, step=0, steps=14):
+        # old look fades out over the new one (~0.23 s)
+        if cover is None or not cover.winfo_exists():
+            return
+        if step >= steps:
+            cover.destroy()
+            return
+        try:
+            cover.attributes("-alpha", 1 - (step / steps) ** 2)
+        except tk.TclError:
+            cover.destroy()                    # no see-through windows here: just swap
+            return
+        self.after(16, self.fade_cover, cover, step + 1, steps)
+
+    def rebuild_window(self, typed, status):
+        # every colour is fixed when a widget is made, so the window is built again
+        # from the data already in memory (no downloading)
+        self.quiet_rebuild = True              # no slide-in while the window is rebuilt
+        self.prebuild_delay = 600              # other pages wait until the fade is over
+        self.configure(fg_color=BACKGROUND)
+        self.menu_buttons = {}
+        self.page_frames = {}
+        self.page_frame = None
+        self.visible_page = None
+        self.freeze_label = None
+        self.slide_id += 1
+        self.build_sidebar()
+        self.build_main_area()
+        self.username_entry.insert(0, typed)
+        if self.profile_data is None:
+            self.show_page(self.current_page, from_history=True)
+            self.status_label.configure(text=status)
+            self.finish_theme_switch()
+            return
+        page = self.current_page
+        skin_uuid, model, head = self.skin_uuid, self.skin_model, self.banner_head
+        self.show_result(self.username, ("ok", (self.profile_data, self.item_icons,
+                                                self.skyblock_data, self.profile_id)), status)
+        self.skin_uuid, self.skin_model, self.banner_head = skin_uuid, model, head
+        self.skin_viewer.set_model(model)
+        self.player_banner.set_head(head)
+        if page != self.current_page:
+            self.show_page(page, from_history=True)
+        self.finish_theme_switch()
+
+    def finish_theme_switch(self):
+        self.update_idletasks()                # new window fully laid out under the cover
+        self.quiet_rebuild = False
+        self.prebuild_delay = 150
 
     # ================= search =================
 
@@ -1574,6 +1923,15 @@ class SkyblockApp(ctk.CTk):
             bosses = [boss_head(*entry) for entry in DUNGEON_BOSS_HEADS]
             icons["dungeons"] = {"normal_floors": bosses, "master_floors": bosses[1:]}  # boss heads
 
+            # vanilla item pictures for the skills and the overview's stat cards
+            def model(name):
+                try:
+                    return self.textures.make_model_icon("minecraft:" + name, {"item_id": 0})
+                except Exception:
+                    return None             # pack missing: the card just has no picture
+            icons["skills"] = {skill: model(name) for skill, name in SKILL_ITEMS.items()}
+            icons["stats"] = {stat: model(name) for stat, name in STAT_ITEMS.items()}
+
             result = ("ok", (profile_data, icons, skyblock_data, selected_profile.get("profile_id")))
 
         except Exception as error:
@@ -1606,6 +1964,7 @@ class SkyblockApp(ctk.CTk):
 
     def show_skin(self, uuid, model, head):
         if uuid == self.skin_uuid:
+            self.skin_model, self.banner_head = model, head
             self.skin_viewer.set_model(model)
             self.player_banner.set_head(head)
 
@@ -1668,6 +2027,7 @@ class SkyblockApp(ctk.CTk):
         self.update_profile_menu()
         if self.skyblock_data["uuid"] != self.skin_uuid:      # new player: get their skin
             self.skin_uuid = self.skyblock_data["uuid"]
+            self.skin_model = self.banner_head = None
             self.skin_viewer.set_model(None)
             self.player_banner.set_head(None)
             threading.Thread(target=self.load_skin, args=(self.skin_uuid,), daemon=True).start()
@@ -1685,7 +2045,7 @@ class SkyblockApp(ctk.CTk):
 
         # build the other sections in the background so their first click is instant too
         others = [name for name in self.get_page_builders() if name != self.current_page]
-        self.after(150, self.prebuild_pages, others, self.result_id)
+        self.after(getattr(self, "prebuild_delay", 150), self.prebuild_pages, others, self.result_id)
         threading.Thread(target=self.load_late_heads, daemon=True).start()
 
     def load_late_heads(self):  # background thread
@@ -1720,7 +2080,9 @@ class SkyblockApp(ctk.CTk):
         for name, button in self.menu_buttons.items():
             if button.cget("state") == "disabled":
                 continue
-            button.configure(fg_color=ACCENT if name == page_name else "transparent")
+            chosen = name == page_name
+            button.configure(fg_color=SELECTED if chosen else "transparent",
+                             text_color=ACCENT if chosen else MUTED)
 
         self.tooltip.close()
         if page_name == "Settings":
@@ -1729,7 +2091,7 @@ class SkyblockApp(ctk.CTk):
         if self.profile_data is None:
             self.clear_content()
             frame = self.new_page_frame()
-            FastLabel(frame, text="Search for a player on the left to see their stats.",
+            FastLabel(frame, text="Search for a player at the top to see their stats.",
                          text_color=MUTED).pack(pady=60)
             self.place_page(frame, x=0, y=0, width=self.get_page_width(), relheight=1)
             self.page_frames["(message)"] = frame
@@ -1760,7 +2122,7 @@ class SkyblockApp(ctk.CTk):
         if self.back_pages:
             self.go_back()
         else:
-            self.show_page("Gear")
+            self.show_page("Overview")
 
     def build_settings_page(self):
         # works with or without a player loaded; kept like the other pages
@@ -1770,21 +2132,28 @@ class SkyblockApp(ctk.CTk):
         self.page_frame = frame
         top_row = ctk.CTkFrame(frame, fg_color="transparent")
         top_row.pack(fill="x", padx=10, pady=(14, 0))
-        FastLabel(top_row, text="Settings", font=ctk.CTkFont(size=22, weight="bold")).pack(side="left")
+        FastLabel(top_row, text="Settings", font=ctk.CTkFont(size=24, weight="bold")).pack(side="left")
         self.settings_close_button = ctk.CTkButton(
             top_row, text="\u2715", width=30, height=30, font=ctk.CTkFont(size=15, weight="bold"),
             fg_color="#c0392b", hover_color="#e04848", command=self.close_settings,
         )
         self.settings_close_button.pack(side="right")
-        card = self.add_card("Coming soon")
-        FastLabel(card, text="Nothing to change yet. More settings will show up here.",
-                  text_color=MUTED).pack(anchor="w", padx=16, pady=(0, 14))
+        card = self.add_card("Appearance")
+        switch = ctk.CTkSwitch(card, text="Dark mode", progress_color=ACCENT,
+                               font=ctk.CTkFont(size=14, weight="bold"), text_color=TEXT,
+                               command=lambda: self.set_theme("dark" if switch.get() else "light"))
+        if THEME == "dark":
+            switch.select()
+        switch.pack(anchor="w", padx=16, pady=(0, 6))
+        self.add_note(card, "Remembered for next time. The sun / moon button at the top does the same.")
         self.place_page(frame, x=OFFSCREEN_X, y=0, width=self.get_page_width(), relheight=1)
         self.page_frames["Settings"] = frame
         return frame
 
     def get_page_builders(self):
         return {
+            "Overview": self.show_overview_page,
+            "Skills": self.show_skills_page,
             "Gear": self.show_gear_page,
             "Accessories": self.show_accessories_page,
             "Pets": self.show_pets_page,
@@ -1792,7 +2161,363 @@ class SkyblockApp(ctk.CTk):
             "Storage": self.show_storage_page,
             "Dungeons": self.show_dungeons_page,
             "Slayer": self.show_slayer_page,
+            "Forge": self.show_forge_page,
         }
+
+    # ================= forge =================
+
+    def show_forge_page(self):
+        # forge profits as cards, like SkyHelper's /forgeprofits, filling the page width
+        self.section_heading.configure(text="Forge Profits")
+        self.forge_panel = DrawnPanel(self.page_frame, self, self.draw_forge)
+        self.forge_panel.pack(fill="x")
+        self.forge_panel.draw_now(self.get_page_width())
+        if self.forge_prices is None or time.time() - self.forge_prices["fetched"] > FORGE_REFRESH_SECONDS:
+            self.load_forge_prices()
+
+    def load_forge_prices(self):
+        if self.forge_loading:
+            return
+        self.forge_loading = True
+        threading.Thread(target=self.fetch_forge_prices, daemon=True).start()
+
+    def fetch_forge_prices(self):  # background thread
+        try:
+            prices = load_forge_prices()
+            icons = self.make_forge_icons()
+            error = None
+        except (RuntimeError, httpx.RequestError, ValueError) as problem:
+            prices, icons, error = None, {}, str(problem)
+        self.after(0, self.forge_prices_loaded, prices, icons, error)
+
+    def make_forge_icons(self):  # background thread
+        items_info = (self.skyblock_data or {}).get("items_info") or {}
+        icons, pets = {}, {}
+        for recipe in load_recipes():
+            pet = get_pet_parts(recipe["id"])
+            if pet:
+                pets[recipe["id"]] = (pet[0], pet[1], None)
+        self.textures.prepare_pet_heads(set(pets.values()))
+        for recipe in load_recipes():
+            item_id = recipe["id"]
+            try:
+                if item_id in pets:
+                    icons[item_id] = self.textures.get_pet_icon(*pets[item_id])
+                elif item_id in items_info:
+                    icons[item_id] = self.textures.get_item_icon(get_resource_display(items_info[item_id]))
+            except Exception:
+                icons[item_id] = None        # a broken picture should never stop the page
+        return icons
+
+    def forge_prices_loaded(self, prices, icons, error):
+        self.forge_loading = False
+        self.forge_error = error
+        if prices is not None:
+            self.forge_prices = prices
+        self.forge_icons.update(icons)
+        self.redraw_forge()
+        threading.Thread(target=self.load_late_heads, daemon=True).start()   # heads not drawn yet
+
+    def redraw_forge(self):
+        panel = getattr(self, "forge_panel", None)
+        if panel is not None and panel.winfo_exists():
+            panel.redraw(panel.drawn_width or self.get_page_width())
+
+    def set_forge_setting(self, key, value):
+        self.forge_settings[key] = value
+        self.forge_page_index = 0
+        settings = load_settings()
+        settings["forge"] = self.forge_settings
+        try:
+            save_settings(settings)
+        except OSError:
+            pass                           # can't save: still changes, just not remembered
+        self.redraw_forge()
+
+    def turn_forge_page(self, step):
+        self.forge_page_index += step
+        self.redraw_forge()
+
+    def get_forge_rows(self):
+        profile = find_profile(self.skyblock_data["profiles"], self.profile_id)
+        member = (profile or {}).get("members", {}).get(self.skyblock_data["uuid"], {})
+        overview = self.profile_data["overview"]
+        player = get_player_forge_info(member, self.forge_prices["collections"],
+                                       overview["purse"], overview["bank"])
+        rows = get_forge_profits(player, self.forge_prices, self.forge_settings,
+                                 self.skyblock_data.get("items_info"))
+        return player, rows
+
+    def draw_forge(self, panel, width):
+        px = panel.px
+        left, right = px(8), width - px(8)
+        if self.forge_prices is None:
+            # first visit: prices still on their way (or they failed)
+            panel.outlined_box(left, 0, right, px(90), CARD, CARD_OUTLINE, radius=14, thickness=1)
+            if self.forge_error and not self.forge_loading:
+                panel.text(left + px(22), px(32), "Couldn't load prices: " + self.forge_error, RED)
+                link_width = panel.text(left + px(22), px(62), "Try again  \u203a", ACCENT, bold=True)
+                panel.link(left + px(16), px(48), left + px(28) + link_width, px(76), self.load_forge_prices)
+            else:
+                panel.text(left + px(22), px(45), "Loading bazaar and auction prices...", MUTED)
+            return px(98)
+
+        player, rows = self.get_forge_rows()
+        shown, notes = filter_and_sort(rows, self.forge_settings)
+        top = self.draw_forge_header(panel, left, right, player, rows, shown, notes)
+        top = self.draw_forge_controls(panel, left, right, top, player)
+        top = self.draw_forge_cards(panel, left, right, top, shown)
+        return top + px(8)
+
+    def draw_forge_header(self, panel, left, right, player, rows, shown, notes):
+        px = panel.px
+        forges = get_forge_count(player, self.forge_settings)
+        overview = self.profile_data["overview"]
+        sellable = len([row for row in rows if row["profit"] is not None])
+        lines = [("Showing ", MUTED), (f"{len(shown)}", TEXT), (" out of ", MUTED), (f"{sellable}", TEXT),
+                 (" items:", MUTED)]
+        height = px(132) + len(notes) * px(22)
+        panel.outlined_box(left, 0, right, height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        x = left + px(22)
+        panel.text(x, px(30), f"{self.username}'s Forge Profits on {overview['profile_name']}", ACCENT,
+                   size=18, bold=True)
+        speed = round(player["speedup"] * 100)
+        info = (f"Quick Forge: {player['quick_forge']} (-{speed}% Forge Time)    "
+                f"HOTM: {player['hotm']}    Balance: {format_money(player['balance'])}")
+        panel.text(x, px(60), info, TEXT, size=14)
+        for text, colour in lines:
+            x += panel.text(x, px(92), text, colour, size=14, bold=colour == TEXT)
+        for index, (label, text) in enumerate(notes):
+            if label == "Coins" and self.forge_settings["budget"] is not None:
+                budget = self.forge_settings["budget"]
+                plural = "forge" if forges == 1 else "forges"
+                text += f" ({format_money(budget)} over {forges} {plural} = {format_money(budget / forges)} each)"
+            y = px(118) + index * px(22)
+            label_width = panel.text(left + px(26), y, f"\u2022 {label}: ", TEXT, size=13, bold=True)
+            panel.text(left + px(26) + label_width, y, text, MUTED, size=13)
+
+        # prices age + refresh, top right
+        fetched = time.strftime("%H:%M", time.localtime(self.forge_prices["fetched"]))
+        refresh = "Refreshing..." if self.forge_loading else "Refresh prices  \u203a"
+        link_width = panel.text(right - px(22), px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
+        if not self.forge_loading:
+            panel.link(right - px(30) - link_width, px(16), right - px(14), px(44), self.load_forge_prices)
+        panel.text(right - px(22), px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
+        return height + px(16)
+
+    def draw_forge_controls(self, panel, left, right, top, player):
+        # every option as a row of chips: click one to switch
+        px = panel.px
+        settings = self.forge_settings
+        forge_chips = [(f"Mine ({player['slots']})", settings["forges"] is None,
+                        lambda: self.set_forge_setting("forges", None))]
+        for count in range(1, 8):
+            forge_chips.append((str(count), settings["forges"] == count,
+                                lambda count=count: self.set_forge_setting("forges", count)))
+        rows = [("Forges", forge_chips)] + [(label, [(text, settings[key] == value, lambda key=key, value=value: self.set_forge_setting(key, value))
+                         for value, text in choices])
+                for label, key, choices in FORGE_CHOICES]
+        rows.append(("Options", [(text, settings[key], lambda key=key: self.set_forge_setting(key, not settings[key]))
+                                 for key, text in FORGE_TOGGLES]))
+        chip_height, gap = px(28), px(8)
+        label_width = px(130)
+
+        # lay the chips out first (they wrap on narrow windows), then draw the card round them;
+        # the budget row goes first, drawn after the card
+        placed = []
+        budget_y = top + px(18)
+        y = budget_y + chip_height + gap + px(4)
+        for label, chips in rows:
+            x = left + px(22) + label_width
+            placed.append(("label", left + px(22), y, label, None, None))
+            for text, chosen, command in chips:
+                chip_width = panel.measure(text, 13, True) + px(24)
+                if x + chip_width > right - px(22) and x > left + px(22) + label_width:
+                    x = left + px(22) + label_width
+                    y += chip_height + gap
+                placed.append(("chip", x, y, text, chosen, command))
+                x += chip_width + gap
+            y += chip_height + gap + px(4)
+        bottom = y + px(10)
+
+        panel.outlined_box(left, top, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        self.draw_forge_budget(panel, left + px(22), left + px(22) + label_width, budget_y, chip_height)
+        for kind, x, y, text, chosen, command in placed:
+            if kind == "label":
+                panel.text(x, y + chip_height / 2, text, MUTED, size=13, bold=True)
+                continue
+            chip_width = panel.measure(text, 13, True) + px(24)
+            panel.box(x, y, x + chip_width, y + chip_height, SELECTED if chosen else BUTTON, radius=8)
+            panel.text(x + chip_width / 2, y + chip_height / 2, text, ACCENT if chosen else MUTED,
+                       size=13, bold=True, anchor="center")
+            panel.link(x, y, x + chip_width, y + chip_height, command)
+        return bottom + px(16)
+
+    def draw_forge_budget(self, panel, label_x, x, y, height):
+        # how much the player wants to put in: typed in, never guessed from their purse + bank
+        px = panel.px
+        panel.text(label_x, y + height / 2, "Budget", MUTED, size=13, bold=True)
+        entry = getattr(panel, "budget_entry", None)
+        if entry is None:          # made once per panel; every redraw just places it again
+            entry = tk.Entry(panel, bg=BUTTON, fg=TEXT, insertbackground=TEXT, relief="flat",
+                             font=get_font(px(13), True), highlightthickness=1,
+                             highlightbackground=CARD_OUTLINE, highlightcolor=ACCENT)
+            budget = self.forge_settings["budget"]
+            if budget is not None:
+                entry.insert(0, format_money(budget))
+            entry.bind("<Return>", lambda event: self.set_forge_budget(entry.get()))
+            panel.budget_entry = entry
+        entry_width = px(150)
+        panel.create_window(x, y, anchor="nw", window=entry, width=entry_width, height=height)
+        x += entry_width + px(8)
+        for text, command in (("Set", lambda: self.set_forge_budget(entry.get())),
+                              ("Clear", lambda: self.set_forge_budget(""))):
+            chip_width = panel.measure(text, 13, True) + px(24)
+            panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
+            panel.text(x + chip_width / 2, y + height / 2, text, ACCENT if text == "Set" else MUTED,
+                       size=13, bold=True, anchor="center")
+            panel.link(x, y, x + chip_width, y + height, command)
+            x += chip_width + px(8)
+        if getattr(self, "forge_budget_error", False):
+            hint, colour = "Type an amount like 350m or 1.2b", RED
+        else:
+            balance = self.profile_data["overview"]
+            total = (balance["purse"] or 0) + (balance["bank"] or 0)
+            hint, colour = f"e.g. 350m or 1.2b  \u00b7  purse + bank: {format_money(total)}", MUTED
+        panel.text(x + px(4), y + height / 2, hint, colour, size=12)
+
+    def set_forge_budget(self, text):
+        # empty = no budget (nothing hidden for cost)
+        self.forge_budget_error = False
+        entry = getattr(self.forge_panel, "budget_entry", None)
+        if text.strip() == "":
+            if entry is not None:
+                entry.delete(0, "end")
+            self.set_forge_setting("budget", None)
+            return
+        amount = parse_coins(text)
+        if amount is None:
+            self.forge_budget_error = True
+            self.redraw_forge()
+            return
+        if entry is not None:
+            entry.delete(0, "end")
+            entry.insert(0, format_money(amount))       # "350m" shown back as "350M"
+        self.set_forge_setting("budget", amount)
+
+    def draw_forge_cards(self, panel, left, right, top, shown):
+        px = panel.px
+        gap = px(16)
+        inner = right - left
+        columns = max(1, int((inner + gap) // (px(FORGE_CARD_WIDTH) + gap)))
+        card_width = (inner - gap * (columns - 1)) / columns
+        card_height = px(214)
+        per_page = columns * FORGE_ROWS_PER_PAGE
+        pages = max(1, -(-len(shown) // per_page))
+        self.forge_page_index = max(0, min(self.forge_page_index, pages - 1))
+        start = self.forge_page_index * per_page
+
+        if not shown:
+            panel.outlined_box(left, top, right, top + px(70), CARD, CARD_OUTLINE, radius=14, thickness=1)
+            panel.text(left + px(22), top + px(35), "Nothing matches these options.", MUTED)
+            return top + px(70)
+
+        for index, row in enumerate(shown[start:start + per_page]):
+            x = left + (index % columns) * (card_width + gap)
+            y = top + (index // columns) * (card_height + gap)
+            self.draw_forge_card(panel, x, y, card_width, card_height, row)
+        used_rows = -(-min(per_page, len(shown) - start) // columns)
+        top += used_rows * (card_height + gap)
+
+        # pager: Previous / Page x of y / Next
+        middle = (left + right) / 2
+        panel.text(middle, top + px(16), f"Page {self.forge_page_index + 1} / {pages}", TEXT,
+                   size=14, bold=True, anchor="center")
+        if self.forge_page_index > 0:
+            width = panel.text(left + px(8), top + px(16), "\u2039  Previous", ACCENT, size=14, bold=True)
+            panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_forge_page(-1))
+        if self.forge_page_index < pages - 1:
+            width = panel.text(right - px(8), top + px(16), "Next  \u203a", ACCENT, size=14, bold=True, anchor="e")
+            panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_forge_page(1))
+
+        # credits: SkyCofl asks for a link wherever their prices are shown
+        top += px(48)
+        width = panel.text(middle, top, "AH prices and sales provided by SkyCofl", MUTED, size=12, anchor="center")
+        panel.link(middle - width / 2, top - px(10), middle + width / 2, top + px(10),
+                   lambda: webbrowser.open("https://sky.coflnet.com/data"))
+        panel.text(middle, top + px(20), "Bazaar prices from Hypixel  \u00b7  Recipes from NotEnoughUpdates",
+                   MUTED, size=12, anchor="center")
+        return top + px(32)
+
+    def draw_forge_card(self, panel, x, y, width, height, row):
+        px = panel.px
+        panel.outlined_box(x, y, x + width, y + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        colour = RARITY_COLORS.get(row["rarity"], TEXT)
+
+        # picture + name (shortened if it doesn't fit)
+        icon = self.forge_icons.get(row["id"])
+        name_x = x + px(16)
+        if icon is not None:
+            panel.picture(x + px(16), y + px(28), icon, px(30), anchor="w")
+            name_x += px(40)
+        name = row["name"] + (f" x{row['count']:g}" if row["count"] > 1 else "")
+        room = x + width - px(16) - name_x
+        while len(name) > 4 and panel.measure(name, 14, True) > room:
+            name = name[:-2].rstrip() + "\u2026"
+            name = name.replace("\u2026\u2026", "\u2026")
+        panel.text(name_x, y + px(28), name, colour, size=14, bold=True)
+
+        def money(value):
+            return format_money(value) if value is not None else "?"
+
+        sales = f"{row['sales']:,}" if row["sales"] is not None else "?"
+        lines = [
+            ("Profit", money(row["profit"]), GREEN if row["profit"] >= 0 else RED),
+            ("Cost", money(row["cost"]), TEXT),
+            (f"Price ({row['sold_on']})", money(row["price"]), TEXT),
+            ("Sales (7d)", sales, TEXT),
+            ("Profit/Hour", money(row["profit_hour"]) if row["profit_hour"] >= 0 else "-" + money(-row["profit_hour"]),
+             GREEN if row["profit_hour"] >= 0 else RED),
+            ("Duration", format_duration(row["duration"]), TEXT),
+        ]
+        if row["hotm"]:
+            lines.append(("HOTM", str(row["hotm"]), RED if row["problems"] else TEXT))
+        if row["profit"] < 0:
+            lines[0] = ("Loss", "-" + money(-row["profit"]), RED)
+        for index, (label, value, value_colour) in enumerate(lines):
+            line_y = y + px(62) + index * px(21)
+            panel.text(x + px(16), line_y, label, MUTED, size=13)
+            panel.text(x + width - px(16), line_y, value, value_colour, size=13, bold=True, anchor="e")
+        panel.hover_box(x, y, x + width, y + height, self.get_forge_tooltip(row))
+
+    def get_forge_tooltip(self, row):
+        # Minecraft-style tooltip: materials, every sell option, tax, time, requirements
+        def money(value):
+            return format_money(value) if value is not None else "?"
+        code = RARITY_CODES.get(row["rarity"], "§f")
+        lore = ["§7Materials:"]
+        for material in row["materials"]:
+            where = {"bazaar": "Bazaar", "ah": "AH", "forged": "forge it", "coins": ""}.get(material["source"], "no price")
+            colour = "§c" if material["source"] is None else "§6"
+            lore.append(f" §f{material['count']:g}x {material['name']} §8- {colour}{money(material['total'])}"
+                        + (f" §8({where})" if where else ""))
+        if row["unpriced"]:
+            lore.append("§cNo price for: " + ", ".join(row["unpriced"]) + " (counted as free)")
+        lore += ["", f"§7Cost: §6{money(row['cost'])}", "§7Sell for:"]
+        options = row["options"]
+        for key, label in (("insta_sell", "Insta-sell"), ("sell_offer", "Sell offer"), ("lowest_bin", "Lowest BIN")):
+            if options[key]:
+                lore.append(f" §7{label}: §6{money(options[key])}")
+        lore.append(f"§7Tax: §c-{money(row['tax'])}")
+        sign = "§a" if row["profit"] >= 0 else "§c"
+        lore.append(f"§7Profit: {sign}{money(row['profit'])}"
+                    + (f" §8({row['profit_percent']:.1f}%)" if row["profit_percent"] is not None else ""))
+        lore += ["", f"§7Duration: §f{format_duration(row['duration'])}"]
+        if row["requires"]:
+            lore.append(f"§7Requires: §f{row['requires']}")
+        if row["problems"]:
+            lore.append("§cYou still need: " + ", ".join(row["problems"]))
+        return {"name": code + row["name"], "rarity": row["rarity"], "lore": lore}
 
     def build_page(self, page_name):
         # first time: build the section into its own frame (hidden), then keep it
@@ -1801,13 +2526,10 @@ class SkyblockApp(ctk.CTk):
 
         frame = self.new_page_frame()
         self.page_frame = frame
-        # Like SkyCrypt: the overview sits at the top of every section
-        self.show_overview(frame)
         self.section_heading = FastLabel(
-            frame, text=page_name, font=ctk.CTkFont(size=22, weight="bold")
+            frame, text=page_name, font=ctk.CTkFont(size=24, weight="bold")
         )
-        self.section_heading.pack(anchor="w", padx=10, pady=(14, 0))
-        frame.section_heading = self.section_heading     # slide_in moves this, not the overview
+        self.section_heading.pack(anchor="w", padx=10, pady=(8, 2))
         self.get_page_builders()[page_name]()
 
         # parked off to the left: Windows doesn't paint it there, slide_in moves it back
@@ -1827,7 +2549,9 @@ class SkyblockApp(ctk.CTk):
         self.after(1, self.prebuild_pages, names[1:], result_id)
 
     def new_page_frame(self):
-        return ctk.CTkScrollableFrame(self.pages_holder, fg_color="transparent")
+        return ctk.CTkScrollableFrame(self.pages_holder, fg_color="transparent",
+                                      scrollbar_button_color=CARD_OUTLINE,
+                                      scrollbar_button_hover_color=FAINT)
 
     def get_page_width(self):
         width = self.pages_holder.winfo_width()
@@ -1894,124 +2618,275 @@ class SkyblockApp(ctk.CTk):
         # a scrollable frame sits inside an outer frame: that's the one to move
         outer = frame._parent_frame
 
-        heading = getattr(frame, "section_heading", None)
-        if heading is not None:
-            # the overview stays put: only the section under it slides up
-            self.place_page(frame, x=0, y=0)
-            outer.lift()
-            self.slide_section_picture(heading, slide_id)
-            return
-
-        self.place_page(frame, x=0, y=SLIDE_STEPS[0])
+        # the page slides up as a picture: moving the real widgets left bits of the
+        # old page showing in the gap (Windows doesn't repaint it in time)
+        self.place_page(frame, x=0, y=0)
         outer.lift()
+        if not getattr(self, "quiet_rebuild", False):
+            self.slide_page_picture(slide_id)
 
-        def step(index=1):
-            if slide_id != self.slide_id or not outer.winfo_exists():
-                return   # another page was clicked meanwhile
-            self.place_page(frame, y=SLIDE_STEPS[index])
-            if index + 1 < len(SLIDE_STEPS):
-                self.after(16, step, index + 1)
-
-        self.after(16, step)
-
-    def slide_section_picture(self, heading, slide_id):
-        # Slides a PICTURE of the new page's section, over a clean background, then
-        # uncovers the real page. Moving the real widgets left bits of the old page
-        # showing in the gap (Windows doesn't repaint it in time).
+    def slide_page_picture(self, slide_id):
         holder = self.pages_holder
         holder.update()                       # new page fully drawn before the picture
         picture = grab_widget(holder)
-        split = heading.winfo_rooty() - holder.winfo_rooty() - 14    # top of the section
-        if picture is None or not 0 < split < picture.height:
+        if picture is None or picture.height < 2:
             return                            # no picture: just show the page
         width, height = picture.size
         bar = round(24 * ctk.ScalingTracker.get_widget_scaling(holder))    # page scrollbar strip
         cover = tk.Canvas(holder, bg=get_background(holder), highlightthickness=0, bd=0)
         cover.place(x=0, y=0, relwidth=1, relheight=1)
-        self.slide_photos = [ImageTk.PhotoImage(picture.crop((0, 0, width, split))),
-                             ImageTk.PhotoImage(picture.crop((0, split, width - bar, height))),
+        self.slide_photos = [ImageTk.PhotoImage(picture.crop((0, 0, width - bar, height))),
                              ImageTk.PhotoImage(picture.crop((width - bar, 0, width, height)))]
-        section = cover.create_image(0, split + SLIDE_STEPS[0], anchor="nw", image=self.slide_photos[1])
-        cover.create_image(0, 0, anchor="nw", image=self.slide_photos[0])   # overview, still
-        cover.create_image(width - bar, 0, anchor="nw", image=self.slide_photos[2])   # scrollbar, still
+        page = cover.create_image(0, SLIDE_STEPS[0], anchor="nw", image=self.slide_photos[0])
+        cover.create_image(width - bar, 0, anchor="nw", image=self.slide_photos[1])   # scrollbar, still
 
         def step(index=1):
             if slide_id != self.slide_id or index >= len(SLIDE_STEPS) or not cover.winfo_exists():
                 cover.destroy()               # done (or another page was clicked)
                 return
-            cover.coords(section, 0, split + SLIDE_STEPS[index])
+            cover.coords(page, 0, SLIDE_STEPS[index])
             self.after(16, step, index + 1)
 
         self.after(16, step)
 
-    def show_overview(self, parent):
-        overview = self.profile_data["overview"]
-        card = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=12)
-        card.pack(fill="x", padx=8, pady=(8, 0))
-        skills = self.profile_data["skills"]
-        networth = self.profile_data["networth"]
+    # ---------- overview ----------
+
+    def show_overview_page(self):
+        data = self.profile_data
+        overview, networth, skills = data["overview"], data["networth"], data["skills"]
+        accessories, dungeons, pets = data["accessories"], data["dungeons"], data["pets"]
+        stat_icons = self.item_icons.get("stats", {})
+        skill_icons = self.item_icons.get("skills", {})
+        self.section_heading.pack_forget()       # the banner already says who this is
+
+        def money(value):
+            return format_money(value) if value is not None else "Unavailable"
+
+        stats = [      # label, value, icon key, page it opens (None: no page for it)
+            ("Networth", money(networth["total"]) if networth else "Unavailable", "networth", None),
+            ("Purse", money(overview["purse"]), "purse", None),
+            ("Bank", money(overview["bank"]), "bank", None),
+            ("Magical Power", f"{accessories['magical_power']:,}" if accessories else "Unavailable",
+             "magical_power", "Accessories" if accessories else None),
+        ]
+        slayer_xp = sum(boss["xp"] for boss in data["slayer"])
+        extras = [     # label, value, colour, page it opens (None: no page for it)
+            ("Fairy Souls", overview["fairy_souls"] if overview["fairy_souls"] is not None else "?", PINK, None),
+            ("Catacombs", dungeons["catacombs"]["level"] if dungeons else "?", LILAC, "Dungeons"),
+            ("Slayer XP", format_money(slayer_xp), GOLD, "Slayer"),
+        ]
 
         def draw(panel, width):
             px = panel.px
-            left, inner = px(16), width - px(32)
-            y = px(12)
+            gap = px(16)
+            left, right = px(8), width - px(8)
+            inner = right - left
 
-            # SkyBlock level lives on the banner now
-
-            # --- skills, two per row ---
-            if skills:
-                column = (inner - px(24)) / 2
-                y += px(6)
-                for index, skill in enumerate(skills):
-                    x = left + (index % 2) * (column + px(24))
-                    bottom = self.draw_slim_level_bar(panel, x, y + (index // 2) * px(32), column, skill)
-                y = bottom
-            else:
-                panel.text(left, y + px(10), "Skills unavailable (Skills API may be disabled)", MUTED)
-                y += px(24)
-
-            # --- money and fairy souls in one line ---
-            purse, bank, souls = overview["purse"], overview["bank"], overview["fairy_souls"]
-            stats = [
-                ("Networth", format_money(networth["total"]) + " Coins" if networth else "Unavailable"),
-                ("Purse", format_money(purse) + " Coins" if purse is not None else "Unavailable"),
-                ("Bank Account", format_money(bank) + " Coins" if bank is not None else "Unavailable"),
-                ("Fairy Souls", souls if souls is not None else "Unavailable"),
-            ]
-            y += px(14)
-            x = left
-            for label, value in stats:
-                start = x
-                x += panel.text(x, y, f"{label}:", MUTED)
-                x += panel.text(x, y, f" {value}", bold=True)
-                if label == "Networth" and networth:
-                    # hover the networth for the breakdown
-                    x += panel.text(x, y, " \u24d8", MUTED) + px(4)
-                    panel.hover_box(start - px(4), y - px(11), x, y + px(11), networth,
+            # --- row 1: four stat cards (two per row when narrow) ---
+            per_row = 4 if inner > px(760) else 2
+            box_width = (inner - gap * (per_row - 1)) / per_row
+            box_height = px(96)
+            for index, (label, value, key, page) in enumerate(stats):
+                x = left + (index % per_row) * (box_width + gap)
+                y = (index // per_row) * (box_height + gap)
+                panel.outlined_box(x, y, x + box_width, y + box_height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+                label_width = panel.text(x + px(20), y + px(28), label, MUTED, size=13)
+                panel.text(x + px(20), y + px(62), str(value), size=26, bold=True)
+                if page:            # the whole card opens its page
+                    panel.text(x + px(26) + label_width, y + px(28), "\u203a", ACCENT, size=15, bold=True)
+                    panel.link(x, y, x + box_width, y + box_height, lambda page=page: self.show_page(page))
+                icon = stat_icons.get(key)
+                if icon is not None and box_width > px(200):
+                    panel.box(x + box_width - px(76), y + px(20), x + box_width - px(20), y + px(76),
+                              blend(ACCENT, CARD, 0.88), radius=28)
+                    panel.picture(x + box_width - px(48), y + px(48), icon, px(32), anchor="center")
+                if key == "networth" and networth:
+                    panel.hover_box(x, y, x + box_width, y + box_height, networth,
                                     self.tooltip.build_networth_window)
-                x += px(18)
-            return y + px(24)
+            top = ((len(stats) + per_row - 1) // per_row) * (box_height + gap)
 
-        panel = DrawnPanel(card, self, draw)
-        panel.pack(fill="x", padx=0, pady=0)
+            # --- row 2: networth donut | skill progress (stacked when narrow) ---
+            two = inner > px(980)
+            half = (inner - gap) / 2 if two else inner
+            height = px(330)
+            self.draw_networth_card(panel, left, top, half, height, networth)
+            skill_left, skill_top = (left + half + gap, top) if two else (left, top + height + gap)
+            skill_height = self.draw_skill_card(panel, skill_left, skill_top, half, height, skills, skill_icons)
+            top = skill_top + max(height, skill_height) + gap
+
+            # --- row 3: active pet | fairy souls, catacombs, slayer ---
+            small = px(96)
+            self.draw_active_pet_card(panel, left, top, half, small, pets["active"])
+            extra_left, extra_top = (left + half + gap, top) if two else (left, top + small + gap)
+            panel.outlined_box(extra_left, extra_top, extra_left + half, extra_top + small,
+                               CARD, CARD_OUTLINE, radius=14, thickness=1)
+            column = half / len(extras)
+            for index, (label, value, colour, page) in enumerate(extras):
+                x = extra_left + index * column
+                if index:
+                    panel.create_line(x, extra_top + px(22), x, extra_top + small - px(22), fill=CARD_OUTLINE)
+                label_width = panel.text(x + px(20), extra_top + px(32), label, MUTED, size=13)
+                panel.text(x + px(20), extra_top + px(64), str(value), colour, size=22, bold=True)
+                if page:            # the whole column opens its page
+                    panel.text(x + px(26) + label_width, extra_top + px(32), "\u203a", ACCENT, size=15, bold=True)
+                    panel.link(x + px(4), extra_top + px(8), x + column - px(4), extra_top + small - px(8),
+                               lambda page=page: self.show_page(page))
+            return extra_top + small + px(8)
+
+        panel = DrawnPanel(self.page_frame, self, draw)
+        panel.pack(fill="x", padx=0, pady=(8, 0))
         panel.draw_now(self.get_page_width() - 16)
 
-    def draw_slim_level_bar(self, panel, x, y, width, level_data):
-        # the compact SkyCrypt-style bar: "Farming 60 ........ 785.7M XP"
-        if level_data["level"] == level_data["max_level"]:
-            return self.draw_slim_bar(panel, x, y, width, f"{level_data['name']} {level_data['level']}",
-                                      f"MAX \u00b7 {format_money(level_data['overflow_xp'])} XP", 1, GOLD)
-        needed = level_data["xp_needed"]
-        return self.draw_slim_bar(panel, x, y, width, f"{level_data['name']} {level_data['level']}",
-                                  f"{format_money(level_data['current_xp'])} / {format_money(needed)} XP",
-                                  level_data["current_xp"] / needed if needed else 0, GREEN)
-
-    def draw_slim_bar(self, panel, x, y, width, left, right, fill, color):
+    def draw_card_title(self, panel, left, top, width, title, link=None, command=None):
         px = panel.px
-        panel.text(x, y + px(9), left, size=12, bold=True)
-        panel.text(x + width, y + px(9), right, MUTED, size=11, anchor="e")
-        panel.bar(x, y + px(18), width, px(6), fill, color)
-        return y + px(30)
+        panel.text(left + px(22), top + px(32), title, size=17, bold=True)
+        if link:
+            link_width = panel.text(left + width - px(22), top + px(32), link + "  \u203a", ACCENT,
+                                    size=13, bold=True, anchor="e")
+            panel.link(left + width - px(30) - link_width, top + px(18), left + width - px(14),
+                       top + px(46), command)
+
+    def draw_networth_card(self, panel, left, top, width, height, networth):
+        px = panel.px
+        panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        self.draw_card_title(panel, left, top, width, "Networth breakdown")
+        if not networth:
+            panel.text(left + px(22), top + px(80), "Networth unavailable", MUTED)
+            return
+        parts = [("Purse", networth["purse"]), ("Bank", networth["bank"])]
+        parts += [(name.replace("_", " ").title(), value) for name, value in networth["containers"].items()]
+        parts = sorted((part for part in parts if part[1] > 0), key=lambda part: part[1], reverse=True)
+        if len(parts) > 6:                     # biggest five, the rest as "Other"
+            parts = parts[:5] + [("Other", sum(value for _, value in parts[5:]))]
+        colors = DONUT_COLORS[:len(parts)]
+
+        size = min(px(220), height - px(90), round(width * 0.45))
+        donut_x, donut_y = left + px(24), top + px(66) + (height - px(66) - size) // 2 - px(8)
+        donut = make_donut([value for _, value in parts], colors, size, px(22))
+        panel.create_image(donut_x, donut_y, anchor="nw", image=get_photo(donut, donut.size))
+        middle_x, middle_y = donut_x + size / 2, donut_y + size / 2
+        panel.text(middle_x, middle_y - px(10), format_money(networth["total"]), size=22, bold=True, anchor="center")
+        panel.text(middle_x, middle_y + px(16), "Total coins", MUTED, size=12, anchor="center")
+        panel.hover_box(donut_x, donut_y, donut_x + size, donut_y + size, networth,
+                        self.tooltip.build_networth_window)
+
+        legend_left = donut_x + size + px(28)
+        legend_right = left + width - px(22)
+        row = px(34)
+        legend_top = middle_y - row * len(parts) / 2 + row / 2
+        for index, ((name, value), colour) in enumerate(zip(parts, colors)):
+            y = legend_top + index * row
+            dot = px(10)
+            panel.box(legend_left, y - dot / 2, legend_left + dot, y + dot / 2, colour, radius=5)
+            panel.text(legend_left + px(20), y, name, MUTED, size=13)
+            panel.text(legend_right, y, format_money(value), size=13, bold=True, anchor="e")
+
+    def draw_skill_card(self, panel, left, top, width, height, skills, icons):
+        px = panel.px
+        if not skills:
+            panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+            self.draw_card_title(panel, left, top, width, "Skill progress")
+            panel.text(left + px(22), top + px(80), "Skills unavailable (Skills API may be disabled)", MUTED)
+            return height
+        shown = skills[:8]
+        rows = (len(shown) + 1) // 2
+        needed = px(66) + rows * px(60) + px(10)
+        height = max(height, needed)
+        panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        self.draw_card_title(panel, left, top, width, "Skill progress", "All skills",
+                             lambda: self.show_page("Skills"))
+        column = (width - px(44) - px(28)) / 2
+        for index, skill in enumerate(shown):
+            x = left + px(22) + (index % 2) * (column + px(28))
+            y = top + px(66) + (index // 2) * px(60)
+            self.draw_thick_bar(panel, x, y, column, skill, icons.get(skill["name"]))
+        return height
+
+    def draw_thick_bar(self, panel, x, y, width, level_data, icon=None, level_text=None):
+        # icon, "Farming .... 60", thick bar under it; mint when maxed, blue while levelling
+        px = panel.px
+        text_x = x
+        if icon is not None:
+            panel.picture(x + px(14), y + px(18), icon, px(28), anchor="center")
+            text_x = x + px(40)
+        maxed = level_data["level"] >= level_data["max_level"]
+        needed = level_data["xp_needed"]
+        fill = 1 if maxed else (level_data["current_xp"] / needed if needed else 0)
+        colour = ACCENT if maxed else BLUE
+        panel.text(text_x, y + px(10), level_data["name"], size=14, bold=True)
+        panel.text(x + width, y + px(10), level_text or str(level_data["level"]), colour,
+                   size=14, bold=True, anchor="e")
+        panel.bar(text_x, y + px(26), x + width - text_x, px(10), fill, colour)
+
+    def draw_active_pet_card(self, panel, left, top, width, height, pet):
+        px = panel.px
+        panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        if not pet:
+            panel.text(left + px(22), top + height / 2, "No active pet", MUTED, size=14)
+            self.draw_pets_link(panel, left, top, width, height)
+            return
+        icon = self.item_icons.get("pets", {}).get((pet["type"], pet["rarity"], pet.get("skin")))
+        colour = RARITY_COLORS.get(pet["rarity_name"], MUTED)
+        tile = px(60)
+        tile_top = top + (height - tile) / 2
+        panel.box(left + px(18), tile_top, left + px(18) + tile, tile_top + tile, blend(colour, CARD, 0.78), radius=12)
+        if icon is not None:
+            panel.picture(left + px(18) + tile / 2, tile_top + tile / 2, icon, px(46), anchor="center")
+        text_x = left + px(18) + tile + px(16)
+        panel.text(text_x, top + px(32), "Active pet", MUTED, size=13)
+        self.draw_pets_link(panel, left, top, width, height)
+        panel.text(text_x, top + px(62), pet["name"], colour, size=18, bold=True)
+        level_x = text_x + panel.measure(pet["name"], 18, True) + px(12)
+        panel.text(level_x, top + px(63), f"Lvl {pet['level']}", MUTED, size=14, bold=True)
+        panel.hover_box(left, top, left + width, top + height, self.get_pet_tooltip(pet))
+
+    def draw_pets_link(self, panel, left, top, width, height):
+        px = panel.px
+        right, middle = left + width - px(22), top + height / 2
+        link_width = panel.text(right, middle, "All pets  \u203a", ACCENT, size=13, bold=True, anchor="e")
+        panel.link(right - link_width - px(8), middle - px(16), right + px(8), middle + px(16),
+                   lambda: self.show_page("Pets"))
+
+    # ---------- skills ----------
+
+    def show_skills_page(self):
+        skills = self.profile_data["skills"]
+        if not skills:
+            self.show_message("Skills unavailable (Skills API may be disabled).")
+            return
+        maxed = sum(skill["level"] >= skill["max_level"] for skill in skills)
+        self.section_heading.configure(text=f"Skills  \u00b7  {maxed} of {len(skills)} maxed")
+        icons = self.item_icons.get("skills", {})
+
+        def draw(panel, width):
+            px = panel.px
+            gap = px(16)
+            left, inner = px(8), width - px(16)
+            per_row = 3 if inner > px(900) else 2 if inner > px(560) else 1
+            card_width = (inner - gap * (per_row - 1)) / per_row
+            card_height = px(112)
+            for index, skill in enumerate(skills):
+                x = left + (index % per_row) * (card_width + gap)
+                y = px(4) + (index // per_row) * (card_height + gap)
+                panel.outlined_box(x, y, x + card_width, y + card_height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+                self.draw_thick_bar(panel, x + px(20), y + px(18), card_width - px(40), skill,
+                                    icons.get(skill["name"]), f"{skill['level']} / {skill['max_level']}")
+                if skill["level"] >= skill["max_level"]:
+                    left_text = f"{format_money(skill['overflow_xp'])} overflow XP"
+                    right_text, colour = "MAX", ACCENT
+                else:
+                    needed = skill["xp_needed"]
+                    left_text = f"{format_money(skill['current_xp'])} / {format_money(needed)} XP"
+                    right_text = f"{skill['current_xp'] / needed * 100:.1f}%" if needed else ""
+                    colour = BLUE
+                panel.text(x + px(20), y + px(84), left_text, MUTED, size=12)
+                panel.text(x + card_width - px(20), y + px(84), right_text, colour, size=12, bold=True, anchor="e")
+            rows = (len(skills) + per_row - 1) // per_row
+            return px(4) + rows * (card_height + gap)
+
+        panel = DrawnPanel(self.page_frame, self, draw)
+        panel.pack(fill="x", pady=(8, 0))
+        panel.draw_now(self.get_page_width() - 16)
 
     def add_panel(self, card, draw):
         # a drawn panel filling a card (cards are 8px in from each side of the page)
@@ -2071,7 +2946,8 @@ class SkyblockApp(ctk.CTk):
             for index, boss in enumerate(bosses):
                 left = px(8) + (index % 2) * (card_width + gap)
                 top = px(8) + (index // 2) * (card_height + gap)
-                panel.box(left, top, left + card_width, top + card_height, CARD)
+                panel.outlined_box(left, top, left + card_width, top + card_height, CARD, CARD_OUTLINE,
+                                   radius=14, thickness=1)
                 self.draw_slayer_card(panel, left, top, card_width, boss)
             rows = (len(bosses) + 1) // 2
             return px(8) + rows * (card_height + gap) - gap + px(8)
@@ -2106,9 +2982,9 @@ class SkyblockApp(ctk.CTk):
         panel.text(middle, top + px(108), f"{boss['name'].title()} Level {boss['level']}", MUTED, anchor="center")
         next_xp = boss["next_level_total_xp"]
         if next_xp is None:
-            fill, color, xp_text = 1, GOLD, f"{format_money(boss['xp'])} XP  \u00b7  MAX"
+            fill, color, xp_text = 1, ACCENT, f"{format_money(boss['xp'])} XP  \u00b7  MAX"
         else:
-            fill, color = boss["xp"] / next_xp, GREEN
+            fill, color = boss["xp"] / next_xp, BLUE
             xp_text = f"{format_money(boss['xp'])} / {format_money(next_xp)} XP"
         panel.bar(left + px(12), top + px(122), width - px(24), px(12), fill, color)
         panel.text(middle, top + px(152), xp_text, MUTED, anchor="center")
@@ -2132,7 +3008,7 @@ class SkyblockApp(ctk.CTk):
             text = ctk.CTkFrame(row, fg_color="transparent")
             text.pack(side="left", padx=(0, 12))
             FastLabel(text, text=f"{active['rarity_name']} {active['name']}",
-                      text_color=RARITY_COLORS.get(active["rarity_name"], "#ffffff"),
+                      text_color=RARITY_COLORS.get(active["rarity_name"], TEXT),
                       font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w")
             FastLabel(text, text=f"Level {active['level']}", font=ctk.CTkFont(size=14)).pack(anchor="w")
             self.tooltip.attach(row, self.get_pet_tooltip(active))
@@ -2148,25 +3024,17 @@ class SkyblockApp(ctk.CTk):
             return
 
         # --- summary ---
-        card = self.add_card("Summary")
         unique, total = accessories["unique"], accessories["total_unique"]
-        percent = round(unique / total * 100) if total else 0
         highest = accessories["highest_magical_power"]
-        lines = [
-            ("Unique Accessories", f"{unique} / {total} ({percent}%)"),
+        power = accessories["magical_power"]
+        enriched = accessories["enrichments"]
+        self.add_stat_boxes([
+            ("Magical Power" + (f"  (best {highest:,})" if highest and highest > power else ""), f"{power:,}"),
+            ("Power", accessories["selected_power"]),
+            ("Unique", f"{unique} / {total}"),
             ("Recombobulated", f"{accessories['recombobulated']} / {accessories['recomb_total']}"),
-            ("Selected Power", accessories["selected_power"]),
-            ("Magical Power", f"{accessories['magical_power']:,}"
-                              + (f"  (highest ever: {highest:,})" if highest else "")),
-            ("Enrichments", f"{accessories['enrichments']} applied  //  "
-                            f"{accessories['missing_enrichments']} missing"),
-        ]
-        for label, value in lines:
-            line = ctk.CTkFrame(card, fg_color="transparent")
-            line.pack(anchor="w", padx=16)
-            FastLabel(line, text=f"{label}:", text_color=MUTED).pack(side="left")
-            FastLabel(line, text=f" {value}", font=ctk.CTkFont(weight="bold")).pack(side="left")
-        ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
+            ("Enrichments", f"{enriched} / {enriched + accessories['missing_enrichments']}"),
+        ])
 
         # --- active is always shown ---
         if accessories["active"]:
@@ -2187,7 +3055,8 @@ class SkyblockApp(ctk.CTk):
              "Coins per magical power gained, cheapest first. "
              "\"After selling\": price minus selling the accessory it replaces."),
         ]
-        toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=12)
+        toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=14,
+                               border_width=1, border_color=CARD_OUTLINE)
         toggles.pack(fill="x", padx=8, pady=8)
         extra_area = ctk.CTkFrame(self.page_frame, fg_color="transparent")
         extra_area.pack(fill="x")
@@ -2218,7 +3087,7 @@ class SkyblockApp(ctk.CTk):
                     self.add_note(card, "Nothing here!")
 
         for key, label, *_ in sections:
-            switch = ctk.CTkSwitch(toggles, text=label, progress_color=GREEN,
+            switch = ctk.CTkSwitch(toggles, text=label, progress_color=ACCENT, text_color=TEXT,
                                    font=ctk.CTkFont(size=14, weight="bold"))
             switch.pack(side="left", padx=16, pady=12)
             if self.accessory_toggles[key]:
@@ -2237,10 +3106,11 @@ class SkyblockApp(ctk.CTk):
         for entry in entries:
             colour = RARITY_COLORS.get(entry["rarity"], MUTED)
             tiles.append({
-                # missing / inactive: dark tile with a hint of the rarity colour
-                "color": blend(colour, CARD, 0.72) if faded else colour,
+                # soft tint of the rarity colour with a ring in it; missing / inactive: fainter, no ring
+                "color": blend(colour, CARD, 0.86 if faded else 0.74),
+                "outline": None if faded else blend(colour, CARD, 0.35),
                 "icon": icons.get(id(entry)),
-                "fallback": entry["name"][:2], "fallback_color": "#ffffff" if faded else "#000000",
+                "fallback": entry["name"][:2], "fallback_color": colour,
                 # owned but only in storage: inactive AND missing
                 "badge": GOLD if entry.get("missing_too") or entry.get("stored_in") else None,
                 "tooltip": self.get_owned_tooltip(entry) if entry.get("lore") else self.get_accessory_tooltip(entry),
@@ -2330,7 +3200,7 @@ class SkyblockApp(ctk.CTk):
             x += icon_size + px(6)
 
             if entry["kind"] == "storage":  # owned, just not in the bag
-                parts = [(entry["name"], RARITY_COLORS.get(entry["rarity"], "#ffffff"), normal),
+                parts = [(entry["name"], RARITY_COLORS.get(entry["rarity"], TEXT), normal),
                          ("  -  ", MUTED, normal), ("Free", GREEN, bold),
                          (f": move it from your {entry['stored_in']} to your bag", MUTED, normal),
                          (f"  (+{entry['magical_power']} MP)", MUTED, normal)]
@@ -2340,11 +3210,11 @@ class SkyblockApp(ctk.CTk):
                 widest = max(widest, x)
                 continue
             if entry["kind"] == "recomb":
-                parts = [(f"Recombobulate {entry['count']} ", "#dce4ee", normal),
-                         (entry["rarity"], RARITY_COLORS.get(entry["rarity"], "#ffffff"), normal),
-                         (" accessories", "#dce4ee", normal)]
+                parts = [(f"Recombobulate {entry['count']} ", TEXT, normal),
+                         (entry["rarity"], RARITY_COLORS.get(entry["rarity"], TEXT), normal),
+                         (" accessories", TEXT, normal)]
             else:
-                parts = [(entry["name"], RARITY_COLORS.get(entry["rarity"], "#ffffff"), normal)]
+                parts = [(entry["name"], RARITY_COLORS.get(entry["rarity"], TEXT), normal)]
             parts += [("  -  ", MUTED, normal),
                       (format_money(entry["per_power"]), GOLD, bold),
                       (" per MP", MUTED, normal)]
@@ -2368,21 +3238,14 @@ class SkyblockApp(ctk.CTk):
             return
 
         # --- summary ---
-        card = self.add_card("Summary")
         total = pets["total_unique_pets"] or "?"
-        lines = [
+        self.add_stat_boxes([
             ("Unique Pets", f"{pets['unique_pets']} / {total}"),
-            ("Unique Pet Skins", pets["unique_skins"]),
-            ("Pet Score", f"{pets['pet_score']} (+{pets['pet_score_magic_find']} MF)"),
-            ("Total Candies Used", pets["total_candies"]),
+            ("Pet Score", f"{pets['pet_score']}  (+{pets['pet_score_magic_find']} MF)"),
+            ("Pet Skins", pets["unique_skins"]),
+            ("Candies Used", pets["total_candies"]),
             ("Total Pet XP", format_money(pets["total_exp"])),
-        ]
-        for label, value in lines:
-            line = ctk.CTkFrame(card, fg_color="transparent")
-            line.pack(anchor="w", padx=16)
-            FastLabel(line, text=f"{label}:", text_color=MUTED).pack(side="left")
-            FastLabel(line, text=f" {value}", font=ctk.CTkFont(weight="bold")).pack(side="left")
-        ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
+        ])
 
         # --- active pet ---
         active = pets["active"]
@@ -2403,7 +3266,7 @@ class SkyblockApp(ctk.CTk):
             text = ctk.CTkFrame(row, fg_color="transparent")
             text.pack(side="left", padx=(0, 12))
             FastLabel(text, text=f"{active['rarity_name']} {active['name']}",
-                         text_color=RARITY_COLORS.get(active["rarity_name"], "#ffffff"),
+                         text_color=RARITY_COLORS.get(active["rarity_name"], TEXT),
                          font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w")
             FastLabel(text, text=f"Level {active['level']}",
                          font=ctk.CTkFont(size=14)).pack(anchor="w")
@@ -2416,7 +3279,8 @@ class SkyblockApp(ctk.CTk):
         self.add_pet_grid(card, pets["pets"])
 
         # --- toggles instead of SkyCrypt's drop downs ---
-        toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=12)
+        toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=14,
+                               border_width=1, border_color=CARD_OUTLINE)
         toggles.pack(fill="x", padx=8, pady=8)
         extra_area = ctk.CTkFrame(self.page_frame, fg_color="transparent")
         extra_area.pack(fill="x")
@@ -2444,7 +3308,7 @@ class SkyblockApp(ctk.CTk):
                     self.add_note(missing_card, "Every pet collected!")
 
         for key, label in (("more", "Show More Pets"), ("missing", "Show Missing Pets")):
-            switch = ctk.CTkSwitch(toggles, text=label, progress_color=GREEN,
+            switch = ctk.CTkSwitch(toggles, text=label, progress_color=ACCENT, text_color=TEXT,
                                    font=ctk.CTkFont(size=14, weight="bold"))
             switch.pack(side="left", padx=16, pady=12)
             if self.pet_toggles[key]:
@@ -2462,14 +3326,20 @@ class SkyblockApp(ctk.CTk):
 
         # Normal / Rift toggle, Normal by default and remembered between pages
         mode = getattr(self, "inventory_mode", "Normal")
-        toggle = ctk.CTkSegmentedButton(card, values=["Normal", "Rift"],
-                                        command=self.switch_inventory)
+        toggle = ctk.CTkSegmentedButton(card, values=["Normal", "Rift"], command=self.switch_inventory,
+                                        **self.segment_colors())
         toggle.set(mode)
         toggle.pack(anchor="w", padx=16, pady=(0, 10))
 
         self.inventory_area = ctk.CTkFrame(card, fg_color="transparent")
         self.inventory_area.pack(fill="x", padx=12, pady=(0, 12))
         self.draw_inventory(mode)
+
+    def segment_colors(self):
+        return {"fg_color": BUTTON, "selected_color": SELECTED, "selected_hover_color": SELECTED,
+                "unselected_color": BUTTON, "unselected_hover_color": BUTTON_HOVER,
+                "text_color": TEXT, "height": 32,
+                "font": ctk.CTkFont(size=13, weight="bold")}
 
     def switch_inventory(self, mode):
         self.inventory_mode = mode
@@ -2495,7 +3365,7 @@ class SkyblockApp(ctk.CTk):
             tiles.append({
                 "color": slot_color(item), "icon": icon,
                 "fallback": item["name"][:2] if filled else None,   # no picture: first letters
-                "fallback_color": RARITY_COLORS.get(item["rarity"], "#ffffff"),
+                "fallback_color": RARITY_COLORS.get(item["rarity"], TEXT),
                 "count": item.get("count", 0),
                 "tooltip": item if filled else None,
             })
@@ -2514,7 +3384,8 @@ class SkyblockApp(ctk.CTk):
         mode = getattr(self, "storage_mode", "Ender Chest")
         if mode not in modes:
             mode = "Ender Chest"
-        toggle = ctk.CTkSegmentedButton(card, values=modes, command=self.switch_storage)
+        toggle = ctk.CTkSegmentedButton(card, values=modes, command=self.switch_storage,
+                                        **self.segment_colors())
         toggle.set(mode)
         toggle.pack(anchor="w", padx=16, pady=(0, 10))
         self.storage_area = ctk.CTkFrame(card, fg_color="transparent")
@@ -2543,7 +3414,7 @@ class SkyblockApp(ctk.CTk):
             tiles.append({
                 "color": slot_color(item), "icon": icons.get(id(item)),
                 "fallback": item["name"][:2] if filled else None,
-                "fallback_color": RARITY_COLORS.get(item["rarity"], "#ffffff"),
+                "fallback_color": RARITY_COLORS.get(item["rarity"], TEXT),
                 "count": item.get("count", 0),
                 "tooltip": item if filled else None,
             })
@@ -2632,7 +3503,8 @@ class SkyblockApp(ctk.CTk):
         widget = self.winfo_containing(event.x_root, event.y_root)
         while widget is not None:
             if getattr(widget, "side_scroll", False):
-                widget.xview_scroll(-1 if event.delta > 0 else 1, "units")
+                up = event.delta > 0 or event.num == 4       # Windows: delta, Linux: button 4 / 5
+                widget.xview_scroll(-1 if up else 1, "units")
                 return
             widget = widget.master
 
@@ -2667,9 +3539,9 @@ class SkyblockApp(ctk.CTk):
                 "color": blend(RARITY_COLORS.get(backpack["rarity"], MUTED), CARD, 0.72),
                 "outline": ACCENT if index == chosen else None,
                 "icon": icons.get(id(backpack["icon"])),
-                "fallback": str(backpack["number"]), "fallback_color": "#ffffff",
+                "fallback": str(backpack["number"]), "fallback_color": TEXT,
                 "caption": str(backpack["number"]),
-                "caption_color": "#ffffff" if index == chosen else MUTED,
+                "caption_color": TEXT if index == chosen else MUTED,
                 "tooltip": backpack["icon"] if backpack["icon"]["name"] != "Empty" else None,
             } for index, backpack in enumerate(backpacks)]
 
@@ -2715,11 +3587,13 @@ class SkyblockApp(ctk.CTk):
                 caption, caption_color = pet["name"], MUTED
             else:
                 caption = f"LVL {pet['level']}"
-                caption_color = GOLD if pet["level"] >= pet["max_level"] else "#ffffff"
+                caption_color = ACCENT if pet["level"] >= pet["max_level"] else TEXT
+            colour = RARITY_COLORS.get(pet["rarity_name"], MUTED)
             tiles.append({
-                "color": "#3a3a46" if missing else RARITY_COLORS.get(pet["rarity_name"], MUTED),
+                "color": EMPTY_SLOT if missing else blend(colour, CARD, 0.74),
+                "outline": None if missing else blend(colour, CARD, 0.35),
                 "icon": icons.get((pet["type"], pet["rarity"], pet.get("skin"))),
-                "fallback": pet["name"][:2], "fallback_color": "#000000",
+                "fallback": pet["name"][:2], "fallback_color": colour,
                 "caption": caption, "caption_color": caption_color,
                 "tooltip": self.get_pet_tooltip(pet, missing),
             })
@@ -2727,8 +3601,10 @@ class SkyblockApp(ctk.CTk):
                  fallback_size=16, fill=True).pack(padx=12, pady=(0, 12))
 
     def add_pet_tile(self, parent, pet, show_level=True, missing=False):
-        colour = "#3a3a46" if missing else RARITY_COLORS.get(pet["rarity_name"], MUTED)
-        tile = ctk.CTkFrame(parent, width=56, height=56, fg_color=colour, corner_radius=10)
+        colour = EMPTY_SLOT if missing else blend(RARITY_COLORS.get(pet["rarity_name"], MUTED), CARD, 0.74)
+        tile = ctk.CTkFrame(parent, width=56, height=56, fg_color=colour, corner_radius=10,
+                            border_width=0 if missing else 2,
+                            border_color=blend(RARITY_COLORS.get(pet["rarity_name"], MUTED), CARD, 0.35))
         tile.pack_propagate(False)
 
         icon = self.item_icons.get("pets", {}).get((pet["type"], pet["rarity"], pet.get("skin")))
@@ -2739,7 +3615,7 @@ class SkyblockApp(ctk.CTk):
             if icon.info.get("late"):
                 LATE_LABELS.setdefault(id(icon), []).append((label, (44, 44)))
         else:
-            FastLabel(tile, text=pet["name"][:2], text_color="#000000",
+            FastLabel(tile, text=pet["name"][:2], text_color=TEXT,
                          font=ctk.CTkFont(size=16, weight="bold")).place(relx=0.5, rely=0.5, anchor="center")
         return tile
 
@@ -2789,17 +3665,40 @@ class SkyblockApp(ctk.CTk):
     def add_card(self, title, parent=None, outline=False):  # optional outline
         # A rounded box with a bold title, like the sections on SkyCrypt
         # outline: True = grey, or a colour like "#3fbf5f"
-        card = ctk.CTkFrame(parent or self.page_frame, fg_color=CARD, corner_radius=12,
-                            border_width=2 if outline else 0,
+        # outline: a colour like the floor cards' green / red, otherwise the soft grey edge
+        card = ctk.CTkFrame(parent or self.page_frame, fg_color=CARD, corner_radius=14,
+                            border_width=2 if isinstance(outline, str) else 1,
                             border_color=outline if isinstance(outline, str) else CARD_OUTLINE)
         card.pack(fill="x", padx=8, pady=8)
         FastLabel(
-            card, text=title, font=ctk.CTkFont(size=18, weight="bold")
-        ).pack(anchor="w", padx=16, pady=(12, 6))
+            card, text=title, font=ctk.CTkFont(size=17, weight="bold")
+        ).pack(anchor="w", padx=18, pady=(14, 8))
         return card
 
+    def add_stat_boxes(self, stats):
+        # a row of cards: small grey label, big value (wraps to more rows when narrow)
+        def draw(panel, width):
+            px = panel.px
+            gap = px(16)
+            left, inner = px(8), width - px(16)
+            per_row = max(1, min(len(stats), int((inner + gap) // px(200))))
+            box_width = (inner - gap * (per_row - 1)) / per_row
+            box_height = px(84)
+            for index, (label, value) in enumerate(stats):
+                x = left + (index % per_row) * (box_width + gap)
+                y = px(4) + (index // per_row) * (box_height + gap)
+                panel.outlined_box(x, y, x + box_width, y + box_height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+                panel.text(x + px(18), y + px(26), label, MUTED, size=13)
+                panel.text(x + px(18), y + px(56), str(value), size=20, bold=True)
+            rows = (len(stats) + per_row - 1) // per_row
+            return px(4) + rows * (box_height + gap) - gap + px(8)
+
+        panel = DrawnPanel(self.page_frame, self, draw)
+        panel.pack(fill="x", pady=(8, 0))
+        panel.draw_now(self.get_page_width() - 16)
+
     def add_note(self, parent, text):
-        FastLabel(parent, text=text, text_color=MUTED).pack(anchor="w", padx=16, pady=(0, 14))
+        FastLabel(parent, text=text, text_color=MUTED).pack(anchor="w", padx=18, pady=(0, 14))
 
     def draw_stat_row(self, panel, left, top, width, stats, tooltips=None, icons=None, boxes=None):
         # a row of "small grey label / big value" pairs, spread evenly
@@ -2866,28 +3765,30 @@ class SkyblockApp(ctk.CTk):
         y = 0
         for index, level_data in enumerate(levels):
             x = left + (index % 2) * (column + px(24))
-            y = self.draw_level_bar(panel, x, (index // 2) * px(62), column, level_data)
+            y = self.draw_level_bar(panel, x, (index // 2) * px(66), column, level_data)
         return y + px(10)
 
     def draw_level_bar(self, panel, x, y, width, level_data):
         # anything with name/level/max_level/current_xp/xp_needed/overflow_xp
         px = panel.px
-        panel.text(x, y + px(10), f"{level_data['name']} {level_data['level']}", size=14, bold=True)
-        if level_data["level"] == level_data["max_level"]:
-            fill, color = 1, GOLD
+        panel.text(x, y + px(10), level_data["name"], size=14, bold=True)
+        if level_data["level"] >= level_data["max_level"]:
+            fill, color = 1, ACCENT
             xp_text = f"MAX  \u00b7  Overflow {format_money(level_data['overflow_xp'])} XP"
         else:
             needed = level_data["xp_needed"]
-            fill, color = (level_data["current_xp"] / needed if needed else 0), GREEN
+            fill, color = (level_data["current_xp"] / needed if needed else 0), BLUE
             xp_text = f"{format_money(level_data['current_xp'])} / {format_money(needed)} XP"
-        panel.bar(x, y + px(22), width, px(10), fill, color)
-        panel.text(x, y + px(44), xp_text, MUTED)
-        return y + px(56)
+        panel.text(x + width, y + px(10), str(level_data["level"]), color, size=14, bold=True, anchor="e")
+        panel.bar(x, y + px(24), width, px(12), fill, color)
+        panel.text(x, y + px(48), xp_text, MUTED, size=12)
+        return y + px(58)
 
     def draw_item_rows(self, panel, width, rows):
         # slot, picture, coloured name, stars, master stars, rarity; hover a row for the lore
         px = panel.px
         row_height = px(48)
+        ends = []
         for index, (item, icon) in enumerate(rows):
             top = index * (row_height + px(8))
             middle = top + row_height // 2
@@ -2903,12 +3804,18 @@ class SkyblockApp(ctk.CTk):
             if item["master_stars"]:
                 x += panel.text(x, middle, f" +{item['master_stars']}", RED, bold=True)
             if item["rarity"]:
-                panel.text(x, middle, f"  {item['rarity']}", MUTED)
+                x += panel.text(x, middle, f"  {item['rarity']}", MUTED)
+            ends.append(x)
+
+        # boxes end just past the longest line in the card, not at the card's edge
+        right = min(width - px(10), max(ends, default=0) + px(24))
+        for index, (item, icon) in enumerate(rows):
+            top = index * (row_height + px(8))
             if item["name"] != "Empty":  # each piece in its own box, outlined in its rarity colour
                 outline = blend(RARITY_COLORS.get(item["rarity"], MUTED), CARD, 0.35)
-                panel.outlined_box(px(10), top, width - px(10), top + row_height, None, outline)
+                panel.outlined_box(px(10), top, right, top + row_height, None, outline)
             if item["lore"]:
-                panel.hover_box(px(10), top, width - px(10), top + row_height, item)
+                panel.hover_box(px(10), top, right, top + row_height, item)
         return len(rows) * (row_height + px(8)) + px(8)
 
 
@@ -2916,6 +3823,10 @@ if __name__ == "__main__":
     if START_FLAG in sys.argv:
         # the .exe (later) launched itself as the start screen
         start_screen_main(sys.argv[sys.argv.index(START_FLAG) + 1:])
+    elif BUILD_FLAG in sys.argv:
+        build_heads_main()           # the .exe (later) launched itself as the head builder
     else:
         app = SkyblockApp()
+        app.after(5000, start_head_builder)   # first run only, after the first page is up
         app.mainloop()
+

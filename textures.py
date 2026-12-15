@@ -5,7 +5,7 @@ Where the pictures come from, best first:
      Items name the exact model they use, e.g. "hypixel_skyblock:item/.../bone_necklace".
      Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
   2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
-     then kept in heads/ for good (build_heads.py fills it ahead of time)
+     then kept in heads/ for good (build_heads.py fills it on the first run)
   3. Vanilla Minecraft - read from the user's OWN Minecraft install (never copied here)
      Old item number (276) -> modern name (diamond_sword) -> model -> texture
      Leather armour is tinted with its dye colour.
@@ -26,13 +26,25 @@ import httpx
 from PIL import Image, ImageDraw
 
 
-# Where Minecraft 26.2 lives on this PC (Prism Launcher). We'll move this to a
+# Where Minecraft 26.2 lives (Prism Launcher). We'll move this to a
 # Settings page later so other users can pick their own.
-MINECRAFT_JAR = os.path.join(
-    os.environ.get("APPDATA", ""),
-    "PrismLauncher", "libraries", "com", "mojang", "minecraft", "26.2",
-    "minecraft-26.2-client.jar",
-)
+def find_minecraft_jar():
+    home = os.path.expanduser("~")
+    launchers = [
+        os.path.join(os.environ.get("APPDATA", ""), "PrismLauncher"),                       # Windows
+        os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"),
+                     "PrismLauncher"),                                                      # Linux
+        os.path.join(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"),  # Flatpak
+        os.path.join(home, "Library", "Application Support", "PrismLauncher"),              # macOS
+    ]
+    jar = os.path.join("libraries", "com", "mojang", "minecraft", "26.2", "minecraft-26.2-client.jar")
+    for launcher in launchers:
+        if os.path.exists(os.path.join(launcher, jar)):
+            return os.path.join(launcher, jar)
+    return os.path.join(launchers[0], jar)    # not found: no vanilla pictures, names instead
+
+
+MINECRAFT_JAR = find_minecraft_jar()
 
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
 
@@ -44,7 +56,7 @@ HEAD_ICON_SIZE = 64   # 3D heads are drawn this big, the GUI shrinks them
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
-HEADS_FOLDER = os.path.join(HERE, "heads")            # finished 3D heads, kept for good (ships with the app)
+HEADS_FOLDER = os.path.join(HERE, "heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
 PET_HEADS_FILE = os.path.join(HEADS_FOLDER, "pet_heads.json")
 
 ICON_SIZE = 32
@@ -178,8 +190,7 @@ class TextureLoader:
 
     def save_pet_heads(self):
         os.makedirs(HEADS_FOLDER, exist_ok=True)
-        with open(PET_HEADS_FILE, "w", encoding="utf-8") as file:
-            json.dump(self.pet_heads, file, indent=1, sort_keys=True)
+        save_file(PET_HEADS_FILE, json.dumps(self.pet_heads, indent=1, sort_keys=True).encode("utf-8"))
 
     def fetch_pet_head(self, file_name):
         # one NEU item file -> the head's skin url (None if the file doesn't exist)
@@ -286,7 +297,9 @@ class TextureLoader:
         head = render_head(self.load_skin(skin_url))
         try:
             os.makedirs(HEADS_FOLDER, exist_ok=True)
-            head.save(head_file, optimize=True)
+            picture = io.BytesIO()
+            head.save(picture, "PNG", optimize=True)
+            save_file(head_file, picture.getvalue())
         except OSError:
             pass                        # can't save: still shown, just drawn again next time
         return head
@@ -415,8 +428,7 @@ class TextureLoader:
             try:
                 response = client.get(skin_url.replace("http://", "https://"))
                 response.raise_for_status()
-                with open(os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png"), "wb") as file:
-                    file.write(response.content)
+                save_file(os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png"), response.content)
             except (httpx.HTTPError, OSError):
                 pass                       # load_skin tries again later; worst case no picture
 
@@ -433,10 +445,22 @@ class TextureLoader:
         if not os.path.exists(cache_file):
             response = httpx.get(skin_url.replace("http://", "https://"), timeout=10)
             response.raise_for_status()
-            with open(cache_file, "wb") as file:
-                file.write(response.content)
+            save_file(cache_file, response.content)
 
         return Image.open(cache_file).convert("RGBA")
+
+
+def save_file(path, data):
+    # temp name first, then swapped in: the head builder and the app never read half a file
+    temp = f"{path}.{os.getpid()}.tmp"
+    with open(temp, "wb") as file:
+        file.write(data)
+    try:
+        os.replace(temp, path)
+    except OSError:
+        os.remove(temp)                 # the other process is reading it: its copy is the same
+        if not os.path.exists(path):
+            raise
 
 
 def get_head_file(skin_url):

@@ -4,7 +4,7 @@ It runs as its OWN PROCESS (a second little Python program). The app is busy
 building pages while it loads, and Python lets only one thread run Python code
 at a time (the GIL), so anything animated inside the app stutters or slows the
 loading down. A separate process has its own GIL: the ring spins at a steady
-60 fps and the app loads at full speed. Windows only (like the rest of the app).
+60 fps and the app loads at full speed. Works on Windows and Linux.
 
 The app talks to it through a pipe, one line per message:
     status <text>     -> shown under the ring
@@ -39,6 +39,7 @@ MIN_SECONDS = 1.5       # always shown this long: never flashes, and buys time t
 FRAME_MS = 33           # ~30 fps; 60 fps (16) made the app load ~2x slower (Windows repaint cost)
 SUPERSAMPLE = 4         # ring drawn 4x bigger then shrunk: smooth edges
 START_FLAG = "--start-screen"   # how the .exe (later) knows to be the start screen
+WINDOWS = sys.platform == "win32"
 
 
 def blend(color_a, color_b, amount):
@@ -92,7 +93,7 @@ class StartScreen:
 
     def __init__(self, app_window, scale=1.0):
         self.ready = threading.Event()
-        app_hwnd = ctypes.windll.user32.GetAncestor(app_window.winfo_id(), 2)
+        app_hwnd = ctypes.windll.user32.GetAncestor(app_window.winfo_id(), 2) if WINDOWS else 0
         x, y, width, height = self.get_area(app_window)
 
         if getattr(sys, "frozen", False):
@@ -104,7 +105,7 @@ class StartScreen:
         try:
             self.process = subprocess.Popen(
                 command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                encoding="utf-8", bufsize=1, creationflags=subprocess.CREATE_NO_WINDOW)
+                encoding="utf-8", bufsize=1, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         except OSError:
             self.process = None
             self.ready.set()               # no start screen: the app just shows straight away
@@ -155,6 +156,8 @@ class StartScreen:
 
 def load_roboto():
     # CustomTkinter's font, so the text matches the app (loaded for this process only)
+    if not WINDOWS:
+        return          # Linux: CustomTkinter already put Roboto in ~/.fonts when the app started
     spec = importlib.util.find_spec("customtkinter")
     if spec is None or spec.origin is None:
         return
@@ -202,8 +205,11 @@ class StartScreenWindow:
         self.root.deiconify()
         # stay above the app window (but not above other programs)
         self.root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2)
-        ctypes.windll.user32.SetWindowLongPtrW(hwnd, -8, app_hwnd)       # -8 = owner
+        if WINDOWS:
+            hwnd = ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2)
+            ctypes.windll.user32.SetWindowLongPtrW(hwnd, -8, app_hwnd)       # -8 = owner
+        else:
+            self.root.attributes("-topmost", True)     # no cross-program owners on Linux: just on top
 
         self.started = time.time()
         self.next_frame = self.started
@@ -225,7 +231,8 @@ class StartScreenWindow:
     def tick(self):
         # one animation frame
         try:
-            if not ctypes.windll.user32.IsWindow(self.app_hwnd):
+            # app closed while loading (Linux: the pipe closing says so instead)
+            if WINDOWS and not ctypes.windll.user32.IsWindow(self.app_hwnd):
                 self.root.destroy()            # app was closed while loading
                 return
             self.read_messages()
@@ -312,11 +319,13 @@ def main(args):
     load_roboto()
     # Windows' timer normally ticks every 15.6 ms (a 16 ms frame becomes 31 ms):
     # ask for 1 ms ticks while the start screen is up
-    ctypes.windll.winmm.timeBeginPeriod(1)
+    if WINDOWS:
+        ctypes.windll.winmm.timeBeginPeriod(1)
     try:
         StartScreenWindow(app_hwnd, area, scale).root.mainloop()
     finally:
-        ctypes.windll.winmm.timeEndPeriod(1)
+        if WINDOWS:
+            ctypes.windll.winmm.timeEndPeriod(1)
 
 
 if __name__ == "__main__":

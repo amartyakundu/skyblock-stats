@@ -18,6 +18,24 @@ BLOCK = 5            # one Minecraft block = 5x5 scene pixels
 SKY = [(0, "#151a35"), (16, "#2c2a5e"), (28, "#6b3f7e"), (38, "#d9707a"), (44, "#f29a72"),
        (50, "#5a2f5e"), (60, "#0b0912")]
 
+# one look per app theme: dark = dusk with stars, light = clear day fading into the light window
+SCENES = {
+    "dark": {
+        "sky": SKY, "stars": True,
+        "sun": (900, 33, ("#f6a27c", "#ffc58a", "#fff3b0")),
+        "clouds": ("#eaa6bd", "#f6c4d2", "#b97d9c"),       # body, top, shadow
+        "low_clouds": ("#6e4a78", "#4a3158"),
+    },
+    "light": {
+        "sky": [(0, "#4f9df5"), (18, "#7ab8fb"), (32, "#a9d3ff"), (42, "#d4e9ff"), (48, "#e6f2ff"),
+                (54, "#e9f1fb"), (60, "#eef2f8")],
+        "stars": False,
+        "sun": (1068, 17, ("#ffe98a", "#fff2b3", "#fffbe6")),   # high, between the islands
+        "clouds": ("#f7faff", "#ffffff", "#cddcf0"),
+        "low_clouds": ("#ffffff", "#dbe6f4"),
+    },
+}
+
 GRASS = ("#5f9f35", "#6cb53c", "#4f8a2b", "#78c244")
 DIRT = ("#866043", "#79553a", "#96704b", "#6b4a31")
 LOG = ("#6b5130", "#5a4326", "#7a5c37")
@@ -38,8 +56,9 @@ def darker(color, amount):
     return tuple(round(value * amount) for value in hex_rgb(color))
 
 
-@lru_cache(1)
-def skyblock_scene():
+@lru_cache(2)
+def skyblock_scene(theme="dark"):
+    look = SCENES.get(theme, SCENES["dark"])
     scene = Image.new("RGB", (SCENE_WIDTH, SCENE_HEIGHT))
     pen = ImageDraw.Draw(scene)
     rand = Random(2026)
@@ -77,34 +96,37 @@ def skyblock_scene():
         block(x + 2, y + 2, 1, 2, "#d0d0d0")
 
     # sky and void
-    for (top, a), (bottom, b) in zip(SKY, SKY[1:]):
+    for (top, a), (bottom, b) in zip(look["sky"], look["sky"][1:]):
         for y in range(top, bottom):
             block(0, y, SCENE_WIDTH, 1, mix(a, b, (y - top) / (bottom - top)))
 
-    # stars, a few bigger twinkly ones
+    # stars, a few bigger twinkly ones (random calls run either way: both looks get the same blocks)
     for _ in range(170):
-        block(rand.randint(0, SCENE_WIDTH - 1), rand.randint(0, 24), 1, 1,
-              "#c9b8ff" if rand.randint(0, 3) else "#fff4d6")
+        x, y, bright = rand.randint(0, SCENE_WIDTH - 1), rand.randint(0, 24), rand.randint(0, 3)
+        if look["stars"]:
+            block(x, y, 1, 1, "#c9b8ff" if bright else "#fff4d6")
     for _ in range(9):
         x, y = rand.randint(300, SCENE_WIDTH - 10), rand.randint(2, 16)
-        block(x - 1, y, 3, 1, "#fff4d6")
-        block(x, y - 1, 1, 3, "#fff4d6")
+        if look["stars"]:
+            block(x - 1, y, 3, 1, "#fff4d6")
+            block(x, y - 1, 1, 3, "#fff4d6")
 
-    # square Minecraft sun, low on the horizon
-    sun_x, sun_y = 900, 33
-    for size, color in ((17, "#f6a27c"), (13, "#ffc58a"), (9, "#fff3b0")):
+    # square Minecraft sun: low at dusk, high in the day
+    sun_x, sun_y, sun_colors = look["sun"]
+    for size, color in zip((17, 13, 9), sun_colors):
         block(sun_x - size // 2, sun_y - size // 2, size, size, color)
 
     # flat Minecraft clouds: high ones, and a low layer drifting under the islands
     for x, y, w in [(520, 12, 34), (610, 19, 22), (700, 8, 40), (790, 16, 26), (950, 10, 44),
                     (1060, 18, 30), (1140, 7, 36), (430, 20, 26), (1250, 14, 38), (1370, 9, 30),
                     (1440, 19, 26)]:
-        block(x, y, w, 3, "#eaa6bd")
-        block(x + 4, y - 2, w - 12, 2, "#f6c4d2")
-        block(x, y + 3, w, 1, "#b97d9c")
+        body, cloud_top, shadow = look["clouds"]
+        block(x, y, w, 3, body)
+        block(x + 4, y - 2, w - 12, 2, cloud_top)
+        block(x, y + 3, w, 1, shadow)
     for x, y, w in [(560, 52, 60), (760, 55, 48), (930, 51, 70), (1080, 56, 54), (1260, 53, 64), (1400, 56, 50)]:
-        block(x, y, w, 2, "#6e4a78")
-        block(x, y + 2, w, 1, "#4a3158")
+        block(x, y, w, 2, look["low_clouds"][0])
+        block(x, y + 2, w, 1, look["low_clouds"][1])
 
     # the classic island: L-shaped, grass on top, dirt below
     left, top = ISLAND_LEFT, 45

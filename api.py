@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 
 from networth import get_prices, get_items_info
+from forge import get_bazaar_prices, load_recipes
 
 
 # my Cloudflare Worker: holds the Hypixel key, so the app doesn't need one
@@ -14,6 +15,12 @@ SERVER_URL = "https://skyblock-stats.skyglass-sb.workers.dev"
 
 # files that are the same for every player: fetched once, then kept a while
 RESOURCE_CACHE_SECONDS = 60 * 60
+FORGE_PRICE_SECONDS = 5 * 60      # bazaar moves fast: forge prices are fetched again after 5 min
+BAZAAR_URL = "https://api.hypixel.net/v2/skyblock/bazaar"                          # no key needed
+COLLECTIONS_URL = "https://api.hypixel.net/v2/resources/skyblock/collections"      # no key needed
+COFLNET = "https://sky.coflnet.com/api/"           # auction house data, credited on the forge page
+AH_SALES_SECONDS = 60 * 60                          # sales numbers barely move: one SkyCofl ask per item per hour
+PET_RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
 resource_cache = {}     # name -&gt; (time fetched, data)
 uuid_cache = {}         # lowercase username -&gt; uuid, names hardly ever change
 
@@ -22,10 +29,10 @@ class InvalidUsernameError(Exception):
     pass
 
 
-def get_cached(name, fetch, client):
+def get_cached(name, fetch, client, seconds=RESOURCE_CACHE_SECONDS):
     # resource from this session if it's fresh, else fetch it again
     saved = resource_cache.get(name)
-    if saved and time.time() - saved[0] < RESOURCE_CACHE_SECONDS:
+    if saved and time.time() - saved[0] < seconds:
         return saved[1]
     data = fetch(client)
     resource_cache[name] = (time.time(), data)
@@ -124,6 +131,71 @@ def get_museum_data(client, profile_id):
     # museum, through my server (one call per profile)
     museum_data = get_from_server(client, f"/museum?profile={profile_id}", "Museum API")
     return museum_data.get("members") or {}
+
+
+def get_json(client, url, what):
+    response = client.get(url)
+    if response.status_code != 200:
+        raise RuntimeError(f"{what} Error: {response.status_code}")
+    return response.json()
+
+
+def get_bazaar(client):
+    return get_bazaar_prices(get_json(client, BAZAAR_URL, "Bazaar API"))
+
+
+def get_collections_resource(client):
+    return get_json(client, COLLECTIONS_URL, "Collections API")
+
+
+def get_ah_prices(client):
+    # lowest BIN of every item (SkyCofl), one request
+    return get_json(client, COFLNET + "prices/neu", "AH prices")
+
+
+def get_week_sales(client, item_id):
+    # auction sales of one item in the last 7 days (SkyCofl); pets are PET_<TYPE> + a rarity
+    path = f"item/price/{item_id}/history/week"
+    if ";" in item_id:
+        pet_type, _, number = item_id.partition(";")
+        path = f"item/price/PET_{pet_type}/history/week?Rarity={PET_RARITIES[int(number)]}"
+    try:
+        history = get_json(client, COFLNET + path, "AH sales")
+    except (RuntimeError, httpx.RequestError, ValueError):
+        return item_id, None           # no number: the page shows "?"
+    total = 0
+    for point in history:
+        total += point.get("volume", 0)
+    return item_id, total
+
+
+def get_ah_sales(client, item_ids):
+    # 4 at a time keeps well under SkyCofl's limit (100 a minute)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = pool.map(lambda item_id: get_week_sales(client, item_id), sorted(item_ids))
+    sales = {}
+    for item_id, total in results:
+        if total is not None:
+            sales[item_id] = total
+    return sales
+
+
+def load_forge_prices():
+    """Everything the forge page needs that isn't the player: bazaar, AH, sales, collections."""
+    with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=3) as pool:
+        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
+        ah_job = pool.submit(try_fetch, lambda c: get_cached("ah_prices", get_ah_prices, c, FORGE_PRICE_SECONDS), client)
+        collections_job = pool.submit(try_fetch, lambda c: get_cached("collections", get_collections_resource, c), client)
+        bazaar = bazaar_job.result()
+        ah_prices = ah_job.result() or {}
+        collections = collections_job.result()
+
+        # bazaar items have their own sales numbers; the rest come from the auction house
+        on_ah = {recipe["id"] for recipe in load_recipes() if recipe["id"] not in bazaar}
+        sales = get_cached("ah_sales", lambda c: get_ah_sales(c, on_ah), client, AH_SALES_SECONDS)
+
+    return {"bazaar": bazaar, "ah": ah_prices, "sales": sales, "collections": collections,
+            "fetched": time.time()}
 
 
 def load_skyblock_data(username):

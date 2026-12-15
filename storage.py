@@ -4,8 +4,9 @@ import json
 import os
 import time
 
-# AppData folder, not the code folder (the .exe can't always write next to itself)
-SAVE_FOLDER = os.path.join(os.getenv("APPDATA") or os.path.expanduser("~"), "SkyblockStats")
+# AppData on Windows, ~/.local/share on Linux; not the code folder (the .exe can't always write next to itself)
+SAVE_FOLDER = os.path.join(os.getenv("APPDATA") or os.getenv("XDG_DATA_HOME")
+                           or os.path.join(os.path.expanduser("~"), ".local", "share"), "SkyblockStats")
 SAVE_FILE = os.path.join(SAVE_FOLDER, "last_search.json")
 
 

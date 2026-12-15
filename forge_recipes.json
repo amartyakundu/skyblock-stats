@@ -1,0 +1,1813 @@
+[
+ {
+  "id": "AMBER_MATERIAL",
+  "name": "Amber Material",
+  "count": 1,
+  "inputs": {
+   "GOLDEN_PLATE": 1.0,
+   "FINE_AMBER_GEM": 12.0
+  },
+  "duration": 21600,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "AMBER_NECKLACE",
+  "name": "Amber Necklace",
+  "count": 1.0,
+  "inputs": {
+   "GLOSSY_GEMSTONE": 32.0,
+   "FLAWLESS_AMBER_GEM": 2.0
+  },
+  "duration": 86400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "AMBER_POLISHED_DRILL_ENGINE",
+  "name": "Amber-Polished Drill Engine",
+  "count": 1.0,
+  "inputs": {
+   "DRILL_ENGINE": 5.0,
+   "PERFECT_AMBER_GEM": 5.0,
+   "PRECURSOR_APPARATUS": 16.0,
+   "SAPPHIRE_POLISHED_DRILL_ENGINE": 1.0,
+   "PLASMA": 32.0
+  },
+  "duration": 30,
+  "hotm": 9,
+  "collections": [],
+  "requires": "Requires: HotM 9"
+ },
+ {
+  "id": "AMETHYST_GAUNTLET",
+  "name": "Amethyst Gauntlet",
+  "count": 1.0,
+  "inputs": {
+   "GLOSSY_GEMSTONE": 32.0,
+   "FLAWLESS_AMETHYST_GEM": 2.0
+  },
+  "duration": 86400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "AMMONITE;4",
+  "name": "[Lvl {LVL}] Ammonite",
+  "count": 1,
+  "inputs": {
+   "HELIX": 1.0,
+   "SKYBLOCK_COIN": 300000.0
+  },
+  "duration": 259200,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "ANKYLOSAURUS;4",
+  "name": "[Lvl {LVL}] Ankylosaurus",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_OPAL_GEM": 1.0,
+   "CLUBBED_FOSSIL": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "BASE_CAMP_TRAVEL_SCROLL",
+  "name": "Travel Scroll to the Dwarven Base Camp",
+  "count": 1.0,
+  "inputs": {
+   "SKYBLOCK_COIN": 500000.0,
+   "FLAWLESS_ONYX_GEM": 1.0,
+   "ENCHANTED_ENDER_PEARL": 16.0
+  },
+  "duration": 36000,
+  "hotm": 0,
+  "collections": [],
+  "requires": ""
+ },
+ {
+  "id": "BEACON_2",
+  "name": "Beacon II",
+  "count": 1,
+  "inputs": {
+   "REFINED_MITHRIL": 5.0,
+   "BEACON_1": 1.0
+  },
+  "duration": 72000,
+  "hotm": 2,
+  "collections": [
+   [
+    "Mithril",
+    10
+   ]
+  ],
+  "requires": "Requires: Mithril X & HotM 2"
+ },
+ {
+  "id": "BEACON_3",
+  "name": "Beacon III",
+  "count": 1,
+  "inputs": {
+   "REFINED_MITHRIL": 10.0,
+   "BEACON_2": 1.0
+  },
+  "duration": 108000,
+  "hotm": 3,
+  "collections": [
+   [
+    "Mithril",
+    10
+   ]
+  ],
+  "requires": "Requires: Mithril X & HotM 3"
+ },
+ {
+  "id": "BEACON_4",
+  "name": "Beacon IV",
+  "count": 1,
+  "inputs": {
+   "REFINED_MITHRIL": 20.0,
+   "BEACON_3": 1.0,
+   "PLASMA": 1.0
+  },
+  "duration": 144000,
+  "hotm": 4,
+  "collections": [
+   [
+    "Mithril",
+    10
+   ]
+  ],
+  "requires": "Requires: Mithril X & HotM 4"
+ },
+ {
+  "id": "BEACON_5",
+  "name": "Beacon V",
+  "count": 1,
+  "inputs": {
+   "BEACON_4": 1.0,
+   "REFINED_MITHRIL": 40.0,
+   "PLASMA": 5.0
+  },
+  "duration": 180000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Mithril",
+    10
+   ]
+  ],
+  "requires": "Requires: Mithril X & HotM 5"
+ },
+ {
+  "id": "BEJEWELED_COLLAR",
+  "name": "Bejeweled Collar",
+  "count": 1,
+  "inputs": {
+   "BEJEWELED_HANDLE": 1.0,
+   "REFINED_MITHRIL": 4.0
+  },
+  "duration": 7200,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "BEJEWELED_HANDLE",
+  "name": "Bejeweled Handle",
+  "count": 1,
+  "inputs": {
+   "GLACITE_JEWEL": 3.0
+  },
+  "duration": 30,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "CRYSTAL_HOLLOWS_TRAVEL_SCROLL",
+  "name": "Travel Scroll to the Crystal Hollows",
+  "count": 1,
+  "inputs": {
+   "FLAWED_RUBY_GEM": 48.0,
+   "SKYBLOCK_COIN": 50000.0,
+   "ENCHANTED_ENDER_PEARL": 16.0,
+   "FINE_RUBY_GEM": 80.0
+  },
+  "duration": 36000,
+  "hotm": 0,
+  "collections": [],
+  "requires": ""
+ },
+ {
+  "id": "DIAMONITE",
+  "name": "Diamonite",
+  "count": 1,
+  "inputs": {
+   "REFINED_DIAMOND": 3.0
+  },
+  "duration": 21600,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "DIVAN_BOOTS",
+  "name": "Boots of Divan",
+  "count": 1,
+  "inputs": {
+   "GEMSTONE_MIXTURE": 10.0,
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "DIVAN_FRAGMENT": 4.0
+  },
+  "duration": 86400,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "DIVAN_CHESTPLATE",
+  "name": "Chestplate of Divan",
+  "count": 1,
+  "inputs": {
+   "GEMSTONE_MIXTURE": 10.0,
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "DIVAN_FRAGMENT": 8.0
+  },
+  "duration": 86400,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "DIVAN_DRILL",
+  "name": "Divan's Drill",
+  "count": 1,
+  "inputs": {
+   "TITANIUM_DRILL_4": 1.0,
+   "SKYBLOCK_COIN": 50000000.0,
+   "DIVAN_ALLOY": 1.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "DIVAN_HELMET",
+  "name": "Helmet of Divan",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "GEMSTONE_MIXTURE": 10.0,
+   "DIVAN_FRAGMENT": 5.0
+  },
+  "duration": 86400,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "DIVAN_LEGGINGS",
+  "name": "Leggings of Divan",
+  "count": 1,
+  "inputs": {
+   "DIVAN_FRAGMENT": 7.0,
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "GEMSTONE_MIXTURE": 10.0
+  },
+  "duration": 86400,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "DIVAN_PENDANT",
+  "name": "Pendant of Divan",
+  "count": 1.0,
+  "inputs": {
+   "PERFECT_PLATE": 1.0,
+   "DIVAN_FRAGMENT": 10.0,
+   "SHATTERED_PENDANT": 1.0
+  },
+  "duration": 604800,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ },
+ {
+  "id": "DIVAN_POWDER_COATING",
+  "name": "Divan's Powder Coating",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_MINERAL": 32.0,
+   "GLOSSY_GEMSTONE": 32.0,
+   "ENCHANTED_GOLD_BLOCK": 16.0,
+   "DIVAN_FRAGMENT": 5.0
+  },
+  "duration": 129600,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "DRILL_ENGINE",
+  "name": "Drill Motor",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_IRON_BLOCK": 1.0,
+   "ENCHANTED_REDSTONE_BLOCK": 3.0,
+   "TREASURITE": 10.0,
+   "GOLDEN_PLATE": 1.0
+  },
+  "duration": 108000,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "DWARVEN_HANDWARMERS",
+  "name": "Dwarven Handwarmers",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_JADE_GEM": 1.0,
+   "UMBER_PLATE": 1.0,
+   "FLAWLESS_AMBER_GEM": 1.0,
+   "TUNGSTEN_PLATE": 1.0
+  },
+  "duration": 14400,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "DWARVEN_METAL",
+  "name": "Dwarven Metal Talisman",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_TUNGSTEN": 4.0,
+   "REFINED_UMBER": 4.0,
+   "GLACITE_AMALGAMATION": 4.0
+  },
+  "duration": 86400,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "FORGE_TRAVEL_SCROLL",
+  "name": "Travel Scroll to the Dwarven Forge",
+  "count": 1,
+  "inputs": {
+   "SKYBLOCK_COIN": 25000.0,
+   "ENCHANTED_ENDER_PEARL": 16.0,
+   "MITHRIL_ORE": 48.0,
+   "TITANIUM_ORE": 80.0
+  },
+  "duration": 18000,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "FRIGID_HUSK",
+  "name": "Frigid Husk",
+  "count": 1.0,
+  "inputs": {
+   "FLAWLESS_ONYX_GEM": 1.0,
+   "GLACITE_AMALGAMATION": 4.0
+  },
+  "duration": 21600,
+  "hotm": 7,
+  "collections": [
+   [
+    "Glacite",
+    5
+   ]
+  ],
+  "requires": "Requires: Glacite V & HotM 7"
+ },
+ {
+  "id": "FUEL_TANK",
+  "name": "Fuel Canister",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_COAL_BLOCK": 2.0
+  },
+  "duration": 36000,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "GEMSTONE_CHAMBER",
+  "name": "Gemstone Chamber",
+  "count": 1,
+  "inputs": {
+   "WORM_MEMBRANE": 100.0,
+   "GEMSTONE_MIXTURE": 1.0,
+   "SKYBLOCK_COIN": 25000.0
+  },
+  "duration": 14400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GEMSTONE_DRILL_1",
+  "name": "Ruby Drill TX-15",
+  "count": 1,
+  "inputs": {
+   "DRILL_ENGINE": 1.0,
+   "FUEL_TANK": 1.0,
+   "FINE_RUBY_GEM": 6.0
+  },
+  "duration": 14400,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "GEMSTONE_DRILL_2",
+  "name": "Gemstone Drill LT-522",
+  "count": 1,
+  "inputs": {
+   "GEMSTONE_DRILL_1": 1.0,
+   "GEMSTONE_MIXTURE": 3.0
+  },
+  "duration": 30,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "GEMSTONE_DRILL_3",
+  "name": "Topaz Drill KGR-12",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_TOPAZ_GEM": 1.0,
+   "GEMSTONE_MIXTURE": 3.0,
+   "GEMSTONE_DRILL_2": 1.0,
+   "MAGMA_CORE": 8.0
+  },
+  "duration": 30,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GEMSTONE_DRILL_4",
+  "name": "Jasper Drill X",
+  "count": 1,
+  "inputs": {
+   "TREASURITE": 100.0,
+   "FLAWLESS_JASPER_GEM": 1.0,
+   "GEMSTONE_DRILL_3": 1.0,
+   "MAGMA_CORE": 16.0
+  },
+  "duration": 30,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "GEMSTONE_FUEL_TANK",
+  "name": "Gemstone Fuel Tank",
+  "count": 1.0,
+  "inputs": {
+   "GEMSTONE_MIXTURE": 10.0,
+   "TITANIUM_FUEL_TANK": 1.0,
+   "PRECURSOR_APPARATUS": 4.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "GEMSTONE_MIXTURE",
+  "name": "Gemstone Mixture",
+  "count": 1,
+  "inputs": {
+   "FINE_JADE_GEM": 4.0,
+   "SLUDGE_JUICE": 320.0,
+   "FINE_AMBER_GEM": 4.0,
+   "FINE_SAPPHIRE_GEM": 4.0,
+   "FINE_AMETHYST_GEM": 4.0
+  },
+  "duration": 14400,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "GLACITE_AMALGAMATION",
+  "name": "Glacite Amalgamation",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_GLACITE": 256.0,
+   "FINE_PERIDOT_GEM": 4.0,
+   "FINE_AQUAMARINE_GEM": 4.0,
+   "FINE_CITRINE_GEM": 4.0,
+   "FINE_ONYX_GEM": 4.0
+  },
+  "duration": 14400,
+  "hotm": 7,
+  "collections": [
+   [
+    "Glacite",
+    3
+   ]
+  ],
+  "requires": "Requires: Glacite III & HotM 7"
+ },
+ {
+  "id": "GLACITE_CHISEL",
+  "name": "Glacite-Plated Chisel",
+  "count": 1,
+  "inputs": {
+   "REINFORCED_CHISEL": 1.0,
+   "BEJEWELED_HANDLE": 1.0,
+   "GLACITE_AMALGAMATION": 8.0,
+   "MITHRIL_PLATE": 1.0
+  },
+  "duration": 30,
+  "hotm": 9,
+  "collections": [],
+  "requires": "Requires: HotM 9"
+ },
+ {
+  "id": "GLACITE_LANTERN",
+  "name": "Glacite Lantern",
+  "count": 1,
+  "inputs": {
+   "TITANIUM_LANTERN": 1.0,
+   "GLACITE_AMALGAMATION": 4.0,
+   "ENCHANTED_EMERALD_BLOCK": 2.0
+  },
+  "duration": 43200,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "GLEAMING_CRYSTAL",
+  "name": "Gleaming Crystal",
+  "count": 1.0,
+  "inputs": {
+   "GLOSSY_GEMSTONE": 32.0,
+   "REFINED_MITHRIL": 1.0,
+   "REFINED_DIAMOND": 2.0
+  },
+  "duration": 21600,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "GOBLIN;4",
+  "name": "[Lvl {LVL}] Goblin",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_AMBER_GEM": 1.0,
+   "UGLY_FOSSIL": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "GOBLIN_OMELETTE",
+  "name": "Goblin Omelette",
+  "count": 1,
+  "inputs": {
+   "GOBLIN_EGG": 96.0
+  },
+  "duration": 64800,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "GOBLIN_OMELETTE_BLUE_CHEESE",
+  "name": "Blue Cheese Goblin Omelette",
+  "count": 1,
+  "inputs": {
+   "GOBLIN_OMELETTE": 1.0,
+   "FLAWLESS_SAPPHIRE_GEM": 1.0,
+   "GOBLIN_EGG_BLUE": 96.0
+  },
+  "duration": 64800,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GOBLIN_OMELETTE_PESTO",
+  "name": "Pesto Goblin Omelette",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_JADE_GEM": 1.0,
+   "GOBLIN_EGG_GREEN": 96.0,
+   "GOBLIN_OMELETTE": 1.0
+  },
+  "duration": 64800,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GOBLIN_OMELETTE_SPICY",
+  "name": "Spicy Goblin Omelette",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "GOBLIN_OMELETTE": 1.0,
+   "GOBLIN_EGG_RED": 96.0
+  },
+  "duration": 64800,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GOBLIN_OMELETTE_SUNNY_SIDE",
+  "name": "Sunny Side Goblin Omelette",
+  "count": 1,
+  "inputs": {
+   "GOBLIN_EGG_YELLOW": 96.0,
+   "FLAWLESS_TOPAZ_GEM": 1.0,
+   "GOBLIN_OMELETTE": 1.0
+  },
+  "duration": 64800,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "GOLDEN_PLATE",
+  "name": "Golden Plate",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_GOLD_BLOCK": 2.0,
+   "REFINED_DIAMOND": 1.0,
+   "GLACITE_JEWEL": 5.0
+  },
+  "duration": 21600,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "HOT_STUFF",
+  "name": "Scorched Topaz",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_TOPAZ_GEM": 1.0,
+   "ENCHANTED_HARD_STONE": 128.0
+  },
+  "duration": 21600,
+  "hotm": 4,
+  "collections": [
+   [
+    "Hard Stone",
+    4
+   ]
+  ],
+  "requires": "Requires: Hard Stone IV & HotM 4"
+ },
+ {
+  "id": "JADE_BELT",
+  "name": "Jade Belt",
+  "count": 1.0,
+  "inputs": {
+   "GLOSSY_GEMSTONE": 32.0,
+   "FLAWLESS_JADE_GEM": 2.0
+  },
+  "duration": 86400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "MAMMOTH;4",
+  "name": "[Lvl {LVL}] Mammoth",
+  "count": 1,
+  "inputs": {
+   "TUSK_FOSSIL": 1.0,
+   "FLAWLESS_ONYX_GEM": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "MITHRIL_BELT",
+  "name": "Mithril Belt",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_MITHRIL": 3.0
+  },
+  "duration": 3600,
+  "hotm": 1,
+  "collections": [],
+  "requires": "Requires: HotM 1"
+ },
+ {
+  "id": "MITHRIL_CLOAK",
+  "name": "Mithril Cloak",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_MITHRIL": 3.0
+  },
+  "duration": 3600,
+  "hotm": 1,
+  "collections": [],
+  "requires": "Requires: HotM 1"
+ },
+ {
+  "id": "MITHRIL_DRILL_1",
+  "name": "Mithril Drill SX-R226",
+  "count": 1,
+  "inputs": {
+   "REFINED_MITHRIL": 3.0,
+   "DRILL_ENGINE": 1.0,
+   "FUEL_TANK": 1.0
+  },
+  "duration": 14400,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "MITHRIL_DRILL_2",
+  "name": "Mithril Drill SX-R326",
+  "count": 1,
+  "inputs": {
+   "GOLDEN_PLATE": 1.0,
+   "MITHRIL_DRILL_1": 1.0,
+   "MITHRIL_PLATE": 1.0
+  },
+  "duration": 30,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "MITHRIL_DRILL_ENGINE",
+  "name": "Mithril-Plated Drill Engine",
+  "count": 1,
+  "inputs": {
+   "MITHRIL_PLATE": 1.0,
+   "DRILL_ENGINE": 2.0
+  },
+  "duration": 86400,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "MITHRIL_FUEL_TANK",
+  "name": "Mithril-Infused Fuel Tank",
+  "count": 1,
+  "inputs": {
+   "REFINED_DIAMOND": 5.0,
+   "REFINED_MITHRIL": 10.0,
+   "FUEL_TANK": 5.0
+  },
+  "duration": 86400,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "MITHRIL_GAUNTLET",
+  "name": "Mithril Gauntlet",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_MITHRIL": 3.0
+  },
+  "duration": 3600,
+  "hotm": 1,
+  "collections": [],
+  "requires": "Requires: HotM 1"
+ },
+ {
+  "id": "MITHRIL_LANTERN",
+  "name": "Mithril Lantern",
+  "count": 1,
+  "inputs": {
+   "LANTERN": 1.0,
+   "REFINED_MITHRIL": 1.0,
+   "ENCHANTED_EMERALD": 16.0
+  },
+  "duration": 1800,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "MITHRIL_NECKLACE",
+  "name": "Mithril Necklace",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_MITHRIL": 3.0
+  },
+  "duration": 3600,
+  "hotm": 1,
+  "collections": [],
+  "requires": "Requires: HotM 1"
+ },
+ {
+  "id": "MITHRIL_PLATE",
+  "name": "Mithril Plate",
+  "count": 1,
+  "inputs": {
+   "GOLDEN_PLATE": 1.0,
+   "REFINED_TITANIUM": 1.0,
+   "REFINED_MITHRIL": 5.0,
+   "ENCHANTED_IRON_BLOCK": 1.0
+  },
+  "duration": 64800,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "MOLE;4",
+  "name": "[Lvl {LVL}] Mole",
+  "count": 1.0,
+  "inputs": {
+   "SKYBLOCK_COIN": 300000.0,
+   "CLAW_FOSSIL": 1.0
+  },
+  "duration": 259200,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "PENGUIN;4",
+  "name": "[Lvl {LVL}] Penguin",
+  "count": 1,
+  "inputs": {
+   "WEBBED_FOSSIL": 1.0,
+   "FLAWLESS_AQUAMARINE_GEM": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "PERFECTLY_CUT_FUEL_TANK",
+  "name": "Perfectly-Cut Fuel Tank",
+  "count": 1.0,
+  "inputs": {
+   "GEMSTONE_FUEL_TANK": 1.0,
+   "PRECURSOR_APPARATUS": 16.0,
+   "GEMSTONE_MIXTURE": 25.0,
+   "PLASMA": 32.0
+  },
+  "duration": 30,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "PERFECT_AMBER_GEM",
+  "name": "\ue015 Perfect Amber Gemstone",
+  "count": 1,
+  "inputs": {
+   "AMBER_CRYSTAL": 1.0,
+   "FLAWLESS_AMBER_GEM": 5.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_AMETHYST_GEM",
+  "name": "\ue008 Perfect Amethyst Gemstone",
+  "count": 1,
+  "inputs": {
+   "AMETHYST_CRYSTAL": 1.0,
+   "FLAWLESS_AMETHYST_GEM": 5.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_AQUAMARINE_GEM",
+  "name": "\ue00c Perfect Aquamarine Gemstone",
+  "count": 1.0,
+  "inputs": {
+   "AQUAMARINE_CRYSTAL": 1.0,
+   "FLAWLESS_AQUAMARINE_GEM": 5.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_CHISEL",
+  "name": "Perfect Chisel",
+  "count": 1,
+  "inputs": {
+   "BEJEWELED_HANDLE": 1.0,
+   "GLACITE_CHISEL": 1.0,
+   "PERFECT_PLATE": 1.0
+  },
+  "duration": 30,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ },
+ {
+  "id": "PERFECT_CITRINE_GEM",
+  "name": "\ue054 Perfect Citrine Gemstone",
+  "count": 1.0,
+  "inputs": {
+   "FLAWLESS_CITRINE_GEM": 5.0,
+   "CITRINE_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_JADE_GEM",
+  "name": "\ue053 Perfect Jade Gemstone",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_JADE_GEM": 5.0,
+   "JADE_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_JASPER_GEM",
+  "name": "\ue00d Perfect Jasper Gemstone",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_JASPER_GEM": 5.0,
+   "JASPER_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 0,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X"
+ },
+ {
+  "id": "PERFECT_ONYX_GEM",
+  "name": "\ue007 Perfect Onyx Gemstone",
+  "count": 1.0,
+  "inputs": {
+   "FLAWLESS_ONYX_GEM": 5.0,
+   "ONYX_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_OPAL_GEM",
+  "name": "\ue027 Perfect Opal Gemstone",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_OPAL_GEM": 5.0,
+   "OPAL_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_PERIDOT_GEM",
+  "name": "\ue051 Perfect Peridot Gemstone",
+  "count": 1.0,
+  "inputs": {
+   "PERIDOT_CRYSTAL": 1.0,
+   "FLAWLESS_PERIDOT_GEM": 5.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_PLATE",
+  "name": "Perfect Plate",
+  "count": 1.0,
+  "inputs": {
+   "UMBER_PLATE": 1.0,
+   "TUNGSTEN_PLATE": 1.0,
+   "MITHRIL_PLATE": 1.0
+  },
+  "duration": 1800,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ },
+ {
+  "id": "PERFECT_RUBY_GEM",
+  "name": "\ue010 Perfect Ruby Gemstone",
+  "count": 1,
+  "inputs": {
+   "RUBY_CRYSTAL": 1.0,
+   "FLAWLESS_RUBY_GEM": 5.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_SAPPHIRE_GEM",
+  "name": "\ue003 Perfect Sapphire Gemstone",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_SAPPHIRE_GEM": 5.0,
+   "SAPPHIRE_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PERFECT_TOPAZ_GEM",
+  "name": "\ue01c Perfect Topaz Gemstone",
+  "count": 1,
+  "inputs": {
+   "FLAWLESS_TOPAZ_GEM": 5.0,
+   "TOPAZ_CRYSTAL": 1.0
+  },
+  "duration": 72000,
+  "hotm": 5,
+  "collections": [
+   [
+    "Gemstone",
+    10
+   ]
+  ],
+  "requires": "Requires: Gemstone X & HotM 5"
+ },
+ {
+  "id": "PETRIFIED_STARFALL",
+  "name": "Petrified Starfall",
+  "count": 1,
+  "inputs": {
+   "STARFALL": 512.0
+  },
+  "duration": 21600,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "POCKET_ICEBERG",
+  "name": "Pocket Iceberg",
+  "count": 1.0,
+  "inputs": {
+   "GLACITE_JEWEL": 5.0
+  },
+  "duration": 21600,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "POLISHED_TOPAZ_ROD",
+  "name": "Topaz Rod",
+  "count": 1.0,
+  "inputs": {
+   "BEJEWELED_HANDLE": 3.0,
+   "FLAWLESS_TOPAZ_GEM": 2.0
+  },
+  "duration": 43200,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "PORTABLE_CAMPFIRE",
+  "name": "Portable Campfire",
+  "count": 1,
+  "inputs": {
+   "REFINED_UMBER": 1.0,
+   "MATCH_STICKS": 16.0
+  },
+  "duration": 1800,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "POWDER_OF_ONE",
+  "name": "Powder of One",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_MITHRIL": 1.0,
+   "REFINED_TITANIUM": 1.0
+  },
+  "duration": 3600,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "POWDER_OF_THE_FEW",
+  "name": "Powder of the Few",
+  "count": 1.0,
+  "inputs": {
+   "POWDER_OF_ONE": 1.0,
+   "GEMSTONE_MIXTURE": 4.0,
+   "REFINED_MINERAL": 32.0
+  },
+  "duration": 3600,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "POWDER_OF_THE_MANY",
+  "name": "Powder of the Many",
+  "count": 1.0,
+  "inputs": {
+   "POWDER_OF_THE_FEW": 1.0,
+   "GLACITE_AMALGAMATION": 4.0,
+   "GLOSSY_GEMSTONE": 32.0
+  },
+  "duration": 21600,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "POWER_CRYSTAL",
+  "name": "Power Crystal",
+  "count": 1,
+  "inputs": {
+   "STARFALL": 256.0
+  },
+  "duration": 7200,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "POWER_RELIC",
+  "name": "Relic of Power",
+  "count": 1.0,
+  "inputs": {
+   "POWER_ARTIFACT": 1.0,
+   "PERFECT_PLATE": 1.0,
+   "GLACITE_AMALGAMATION": 32.0
+  },
+  "duration": 28800,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ },
+ {
+  "id": "PRECURSOR_DRONE;4",
+  "name": "[Lvl {LVL}] Precursor Drone",
+  "count": 1.0,
+  "inputs": {
+   "PRECURSOR_APPARATUS": 1.0,
+   "SKYBLOCK_COIN": 300000.0
+  },
+  "duration": 259200,
+  "hotm": 0,
+  "collections": [],
+  "requires": ""
+ },
+ {
+  "id": "PURE_MITHRIL",
+  "name": "Pure Mithril",
+  "count": 1,
+  "inputs": {
+   "REFINED_MITHRIL": 2.0
+  },
+  "duration": 21600,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "REFINED_DIAMOND",
+  "name": "Refined Diamond",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_DIAMOND_BLOCK": 2.0
+  },
+  "duration": 28800,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "REFINED_MITHRIL",
+  "name": "Refined Mithril",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_MITHRIL": 160.0
+  },
+  "duration": 21600,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "REFINED_TITANIUM",
+  "name": "Refined Titanium",
+  "count": 1,
+  "inputs": {
+   "ENCHANTED_TITANIUM": 16.0
+  },
+  "duration": 43200,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "REFINED_TUNGSTEN",
+  "name": "Refined Tungsten",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_TUNGSTEN": 160.0
+  },
+  "duration": 3600,
+  "hotm": 7,
+  "collections": [
+   [
+    "Tungsten",
+    3
+   ]
+  ],
+  "requires": "Requires: Tungsten III & HotM 7"
+ },
+ {
+  "id": "REFINED_UMBER",
+  "name": "Refined Umber",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_UMBER": 160.0
+  },
+  "duration": 3600,
+  "hotm": 7,
+  "collections": [
+   [
+    "Umber",
+    3
+   ]
+  ],
+  "requires": "Requires: Umber III & HotM 7"
+ },
+ {
+  "id": "REINFORCED_CHISEL",
+  "name": "Reinforced Chisel",
+  "count": 1,
+  "inputs": {
+   "REFINED_TUNGSTEN": 2.0,
+   "BEJEWELED_HANDLE": 1.0,
+   "REFINED_UMBER": 2.0,
+   "CHISEL": 1.0
+  },
+  "duration": 30,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "ROCK_GEMSTONE",
+  "name": "Dwarven Geode",
+  "count": 1,
+  "inputs": {
+   "TREASURITE": 64.0,
+   "ENCHANTED_COBBLESTONE": 128.0
+  },
+  "duration": 21600,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "RUBY_POLISHED_DRILL_ENGINE",
+  "name": "Ruby-Polished Drill Engine",
+  "count": 1.0,
+  "inputs": {
+   "PERFECT_RUBY_GEM": 1.0,
+   "PRECURSOR_APPARATUS": 4.0,
+   "TITANIUM_DRILL_ENGINE": 1.0,
+   "DRILL_ENGINE": 5.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "SAPPHIRE_CLOAK",
+  "name": "Sapphire Cloak",
+  "count": 1.0,
+  "inputs": {
+   "FLAWLESS_SAPPHIRE_GEM": 2.0,
+   "GLOSSY_GEMSTONE": 32.0
+  },
+  "duration": 86400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "SAPPHIRE_POLISHED_DRILL_ENGINE",
+  "name": "Sapphire-Polished Drill Engine",
+  "count": 1.0,
+  "inputs": {
+   "PERFECT_SAPPHIRE_GEM": 3.0,
+   "DRILL_ENGINE": 5.0,
+   "RUBY_POLISHED_DRILL_ENGINE": 1.0,
+   "PLASMA": 16.0,
+   "PRECURSOR_APPARATUS": 8.0
+  },
+  "duration": 30,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "SECRET_RAILROAD_PASS",
+  "name": "Secret Railroad Pass",
+  "count": 1,
+  "inputs": {
+   "CORLEONITE": 8.0,
+   "REFINED_MITHRIL": 2.0,
+   "FLAWLESS_RUBY_GEM": 1.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "SKELETON_KEY",
+  "name": "Skeleton Key",
+  "count": 1.0,
+  "inputs": {
+   "BEJEWELED_HANDLE": 1.0,
+   "PERFECT_PLATE": 1.0
+  },
+  "duration": 1800,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ },
+ {
+  "id": "SPINOSAURUS;4",
+  "name": "[Lvl {LVL}] Spinosaurus",
+  "count": 1.0,
+  "inputs": {
+   "SPINE_FOSSIL": 1.0,
+   "FLAWLESS_AQUAMARINE_GEM": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "STARFALL_SEASONING",
+  "name": "Starfall Seasoning",
+  "count": 1.0,
+  "inputs": {
+   "TREASURITE": 16.0,
+   "STARFALL": 64.0
+  },
+  "duration": 64800,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "TITANIUM_ARTIFACT",
+  "name": "Titanium Artifact",
+  "count": 1,
+  "inputs": {
+   "REFINED_TITANIUM": 12.0,
+   "TITANIUM_RING": 1.0
+  },
+  "duration": 129600,
+  "hotm": 4,
+  "collections": [],
+  "requires": "Requires: HotM 4"
+ },
+ {
+  "id": "TITANIUM_BELT",
+  "name": "Titanium Belt",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_TITANIUM": 1.0,
+   "REFINED_MINERAL": 16.0,
+   "MITHRIL_BELT": 1.0
+  },
+  "duration": 16200,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TITANIUM_CLOAK",
+  "name": "Titanium Cloak",
+  "count": 1.0,
+  "inputs": {
+   "MITHRIL_CLOAK": 1.0,
+   "REFINED_TITANIUM": 1.0,
+   "REFINED_MINERAL": 16.0
+  },
+  "duration": 16200,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TITANIUM_DRILL_1",
+  "name": "Titanium Drill DR-X355",
+  "count": 1,
+  "inputs": {
+   "FUEL_TANK": 1.0,
+   "DRILL_ENGINE": 1.0,
+   "REFINED_MITHRIL": 8.0,
+   "REFINED_TITANIUM": 8.0,
+   "GOLDEN_PLATE": 6.0
+  },
+  "duration": 14400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_DRILL_2",
+  "name": "Titanium Drill DR-X455",
+  "count": 1,
+  "inputs": {
+   "MITHRIL_PLATE": 5.0,
+   "REFINED_TITANIUM": 12.0,
+   "REFINED_DIAMOND": 10.0,
+   "TITANIUM_DRILL_1": 1.0
+  },
+  "duration": 30,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_DRILL_3",
+  "name": "Titanium Drill DR-X555",
+  "count": 1,
+  "inputs": {
+   "REFINED_DIAMOND": 20.0,
+   "ENCHANTED_IRON_BLOCK": 2.0,
+   "PLASMA": 20.0,
+   "TITANIUM_DRILL_2": 1.0,
+   "REFINED_TITANIUM": 16.0,
+   "MITHRIL_PLATE": 10.0
+  },
+  "duration": 30,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_DRILL_4",
+  "name": "Titanium Drill DR-X655",
+  "count": 1,
+  "inputs": {
+   "GEMSTONE_MIXTURE": 16.0,
+   "FLAWLESS_RUBY_GEM": 1.0,
+   "MITHRIL_PLATE": 10.0,
+   "REFINED_TITANIUM": 32.0,
+   "CORLEONITE": 30.0,
+   "TITANIUM_DRILL_3": 1.0,
+   "REFINED_DIAMOND": 5.0
+  },
+  "duration": 30,
+  "hotm": 6,
+  "collections": [],
+  "requires": "Requires: HotM 6"
+ },
+ {
+  "id": "TITANIUM_DRILL_ENGINE",
+  "name": "Titanium-Plated Drill Engine",
+  "count": 1,
+  "inputs": {
+   "DRILL_ENGINE": 2.0,
+   "MITHRIL_DRILL_ENGINE": 1.0,
+   "REFINED_TITANIUM": 8.0
+  },
+  "duration": 30,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_FUEL_TANK",
+  "name": "Titanium-Infused Fuel Tank",
+  "count": 1,
+  "inputs": {
+   "REFINED_DIAMOND": 5.0,
+   "REFINED_TITANIUM": 10.0,
+   "FUEL_TANK": 5.0,
+   "MITHRIL_FUEL_TANK": 1.0
+  },
+  "duration": 30,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_GAUNTLET",
+  "name": "Titanium Gauntlet",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_MINERAL": 16.0,
+   "MITHRIL_GAUNTLET": 1.0,
+   "REFINED_TITANIUM": 1.0
+  },
+  "duration": 16200,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TITANIUM_LANTERN",
+  "name": "Titanium Lantern",
+  "count": 1,
+  "inputs": {
+   "MITHRIL_LANTERN": 1.0,
+   "REFINED_TITANIUM": 2.0,
+   "ENCHANTED_EMERALD_BLOCK": 1.0
+  },
+  "duration": 14400,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_NECKLACE",
+  "name": "Titanium Necklace",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_TITANIUM": 1.0,
+   "MITHRIL_NECKLACE": 1.0,
+   "REFINED_MINERAL": 16.0
+  },
+  "duration": 16200,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TITANIUM_RELIC",
+  "name": "Titanium Relic",
+  "count": 1,
+  "inputs": {
+   "TITANIUM_ARTIFACT": 1.0,
+   "REFINED_TITANIUM": 20.0
+  },
+  "duration": 259200,
+  "hotm": 5,
+  "collections": [],
+  "requires": "Requires: HotM 5"
+ },
+ {
+  "id": "TITANIUM_RING",
+  "name": "Titanium Ring",
+  "count": 1,
+  "inputs": {
+   "TITANIUM_TALISMAN": 1.0,
+   "REFINED_TITANIUM": 6.0
+  },
+  "duration": 72000,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TITANIUM_TALISMAN",
+  "name": "Titanium Talisman",
+  "count": 1,
+  "inputs": {
+   "REFINED_TITANIUM": 2.0
+  },
+  "duration": 50400,
+  "hotm": 2,
+  "collections": [],
+  "requires": "Requires: HotM 2"
+ },
+ {
+  "id": "TITANIUM_TESSERACT",
+  "name": "Titanium Tesseract",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_LAPIS_LAZULI": 16.0,
+   "REFINED_TITANIUM": 1.0
+  },
+  "duration": 21600,
+  "hotm": 3,
+  "collections": [],
+  "requires": "Requires: HotM 3"
+ },
+ {
+  "id": "TUNGSTEN_KEY",
+  "name": "Tungsten Key",
+  "count": 1.0,
+  "inputs": {
+   "ENCHANTED_TUNGSTEN": 192.0,
+   "BEJEWELED_HANDLE": 1.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [
+   [
+    "Tungsten",
+    4
+   ]
+  ],
+  "requires": "Requires: Tungsten IV & HotM 7"
+ },
+ {
+  "id": "TUNGSTEN_KEYCHAIN",
+  "name": "Tungsten Regulator",
+  "count": 1,
+  "inputs": {
+   "PERFECT_OPAL_GEM": 1.0,
+   "FUEL_TANK": 5.0,
+   "TUNGSTEN_PLATE": 5.0
+  },
+  "duration": 64800,
+  "hotm": 8,
+  "collections": [],
+  "requires": "Requires: HotM 8"
+ },
+ {
+  "id": "TUNGSTEN_PLATE",
+  "name": "Tungsten Plate",
+  "count": 1.0,
+  "inputs": {
+   "GLACITE_AMALGAMATION": 1.0,
+   "REFINED_TUNGSTEN": 4.0
+  },
+  "duration": 10800,
+  "hotm": 7,
+  "collections": [
+   [
+    "Tungsten",
+    6
+   ]
+  ],
+  "requires": "Requires: Tungsten VI & HotM 7"
+ },
+ {
+  "id": "TYRANNOSAURUS;4",
+  "name": "[Lvl {LVL}] T-Rex",
+  "count": 1,
+  "inputs": {
+   "FOOTPRINT_FOSSIL": 1.0,
+   "FLAWLESS_ONYX_GEM": 1.0
+  },
+  "duration": 604800,
+  "hotm": 7,
+  "collections": [],
+  "requires": "Requires: HotM 7"
+ },
+ {
+  "id": "UMBER_KEY",
+  "name": "Umber Key",
+  "count": 1.0,
+  "inputs": {
+   "BEJEWELED_HANDLE": 1.0,
+   "ENCHANTED_UMBER": 192.0
+  },
+  "duration": 30,
+  "hotm": 7,
+  "collections": [
+   [
+    "Umber",
+    4
+   ]
+  ],
+  "requires": "Requires: Umber IV & HotM 7"
+ },
+ {
+  "id": "UMBER_PLATE",
+  "name": "Umber Plate",
+  "count": 1.0,
+  "inputs": {
+   "REFINED_UMBER": 4.0,
+   "GLACITE_AMALGAMATION": 1.0
+  },
+  "duration": 10800,
+  "hotm": 7,
+  "collections": [
+   [
+    "Umber",
+    6
+   ]
+  ],
+  "requires": "Requires: Umber VI & HotM 7"
+ },
+ {
+  "id": "WILL_O_WISP",
+  "name": "Will-o'-wisp",
+  "count": 1,
+  "inputs": {
+   "GLACITE_LANTERN": 1.0,
+   "CAGED_WISP": 1.0,
+   "PERFECT_PLATE": 1.0,
+   "EVERBURNING_FLAME": 1.0,
+   "ENCHANTED_EMERALD_BLOCK": 8.0
+  },
+  "duration": 86400,
+  "hotm": 10,
+  "collections": [],
+  "requires": "Requires: HotM 10"
+ }
+]
