@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import sys
 import zipfile
 
 import httpx
@@ -149,11 +150,29 @@ def get_skin_url(item):
         return None
 
 
+# NEU items have no category field.
+MINION_GROUPS = {
+    "Farming": "CACTUS CARROT CHICKEN COCOA COW FLOWER MELON MUSHROOM NETHER_WARTS PIG POTATO "
+               "PUMPKIN RABBIT SHEEP SUGAR_CANE SUNFLOWER WHEAT",
+    "Mining": "COAL COBBLESTONE COPPER DIAMOND EMERALD ENDER_STONE GLOWSTONE GOLD GRAVEL HARD_STONE "
+              "ICE IRON LAPIS MITHRIL MYCELIUM OBSIDIAN QUARTZ REDSTONE RED_SAND SAND SNOW",
+    "Combat": "BLAZE CAVESPIDER CREEPER ENDERMAN GHAST INFERNO MAGMA_CUBE REVENANT SKELETON SLIME "
+              "SPIDER SVEN TARANTULA VAMPIRE VOIDLING ZOMBIE",
+    "Foraging": "ACACIA BIRCH DARK_OAK JUNGLE OAK SPRUCE",
+    "Fishing": "CLAY COD FISHING LILY_PAD PUFFERFISH SALMON SPONGE SQUID TROPICAL_FISH",
+}
+
+
 def main():
-    print("downloading NEU repo...")
-    data = httpx.get(REPO_ZIP, timeout=120, follow_redirects=True).content
+    if len(sys.argv) > 1:
+        source = sys.argv[1]
+    else:
+        print("downloading NEU repo...")
+        source = io.BytesIO(httpx.get(REPO_ZIP, timeout=120, follow_redirects=True).content)
+    categories = {key: group for group, keys in MINION_GROUPS.items() for key in keys.split()}
+    minions = {}
     forge, crafts, shop_item, enrichments, all_skins = [], {}, None, [], {}
-    with zipfile.ZipFile(io.BytesIO(data)) as repo:
+    with zipfile.ZipFile(source) as repo:
         for path in repo.namelist():
             if "/items/" not in path or not path.endswith(".json"):
                 continue
@@ -166,6 +185,14 @@ def main():
             if item_id.startswith("TALISMAN_ENRICHMENT_") and item_id != "TALISMAN_ENRICHMENT_SWAPPER":
                 enrichments.append(item_id)
             skin_url = get_skin_url(item)
+            match = re.fullmatch(r"(.+)_GENERATOR_([0-9]+)", item_id)
+            if match:
+                key, tier = match.groups()
+                entry = minions.setdefault(key, {"category": categories.get(key, "Other"), "max_tier": 0})
+                entry["max_tier"] = max(entry["max_tier"], int(tier))
+                if tier == "1":
+                    entry["name"] = clean_name(item["displayname"]).removesuffix(" I")
+                    entry["skin_url"] = skin_url
             if skin_url:
                 all_skins[item_id] = skin_url
     enrichments.sort()
@@ -175,6 +202,9 @@ def main():
     skins = {}
     for item_id in sorted(all_skins):
         skins[item_id] = all_skins[item_id].replace("http://textures.minecraft.net/texture/", "")
+
+    with open(os.path.join(HERE, "minions.json"), "w", encoding="utf-8") as file:
+        json.dump(dict(sorted(minions.items())), file, indent=1)
 
     forge.sort(key=lambda recipe: recipe["id"])
     with open(FORGE_FILE, "w", encoding="utf-8") as file:

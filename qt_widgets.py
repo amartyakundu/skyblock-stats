@@ -286,12 +286,20 @@ class Reveal(QWidget):
 
     def fit(self):
         child = self.content
+        for group in getattr(child, "groups", ()):
+            group.setDirection(group.Direction.TopToBottom if self.width() < 860 else group.Direction.LeftToRight)
         child.resize(self.width(), child.height())
-        child.layout().activate()
-        for grid in child.findChildren(QWidget):
+        widgets = child.findChildren(QWidget)
+        for widget in [child] + widgets:
+            if widget.layout():
+                widget.layout().activate()
+        for grid in widgets:
             if hasattr(grid, "measure_tiles"):
                 grid.measure_tiles(grid.width())
-        child.layout().activate()
+        for widget in reversed([child] + widgets):
+            if widget.layout():
+                widget.layout().invalidate()
+                widget.layout().activate()
         least = 0
         if self.least is not None:
             self.least.ensurePolished()

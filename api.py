@@ -216,6 +216,7 @@ def load_skyblock_data(username):
 
         # everything below only needs the uuid, so it all runs at once
         hypixel_job = pool.submit(get_hypixel_data, client, uuid)
+        collections_job = pool.submit(try_fetch, lambda c: get_cached("collections", get_collections_resource, c), client)
         skills_job = pool.submit(get_cached, "skills", get_skills_resource, client)
         # prices + item list are a bonus: if GitHub is down, everything else still works
         prices_job = pool.submit(try_fetch, get_prices, client)
@@ -248,6 +249,7 @@ def load_skyblock_data(username):
     return {
         "uuid": uuid,
         "hypixel_data": hypixel_data,
+        "collections_resource": collections_job.result(),
         "skills_resource": skills_data,
         "prices": prices,
         "items_info": items_info,

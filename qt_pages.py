@@ -1,3 +1,5 @@
+from collection_tiers import get_collections
+from minions import get_minions, load_minions
 from inventory import get_slots
 from loadouts import get_loadouts
 import os
@@ -219,7 +221,7 @@ INVENTORY_SECTIONS = [
 ]
 
 # the player's pages are sections of one long page; the menu jumps to them
-SCROLL_PAGES = ["Overview", "Loadouts", "Inventory", "Accessories", "Pets", "Dungeons", "Slayer"]
+SCROLL_PAGES = ["Overview", "Loadouts", "Inventory", "Accessories", "Pets", "Dungeons", "Slayer", "Collections", "Minions"]
 
 # The menu: (group title, [(page name, is it ready yet?)])
 MENU = [
@@ -227,7 +229,7 @@ MENU = [
     ("ITEMS", [("Inventory", True), ("Accessories", True), ("Pets", True)]),
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
     ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True)]),
-    ("PROGRESS", [("Collections", False), ("Minions", False)]),
+    ("PROGRESS", [("Collections", True), ("Minions", True)]),
 ]
 
 
@@ -373,6 +375,15 @@ def wardrobe(member, storage, equipped):
     storage["wardrobe"] = sets
 
 
+# Legacy material numbers for collection items without a modern model.
+COLLECTION_MATERIALS = {
+    "INK_SACK": 351, "RED_ROSE": 38, "DOUBLE_PLANT": 175, "CARROT_ITEM": 391,
+    "RAW_CHICKEN": 365, "SEEDS": 295, "NETHER_STALK": 372, "POTATO_ITEM": 392,
+    "PORK": 319, "MYCEL": 110, "ENDER_STONE": 121, "SULPHUR": 289, "LOG": 17,
+    "LOG_2": 162, "WATER_LILY": 111, "RAW_FISH": 349,
+}
+
+
 class Pages:
     def make_background(self, width, height):
         # scene blown up with NEAREST (crisp pixels)
@@ -405,6 +416,21 @@ class Pages:
     def build_result(self, skyblock_data, profile_id=None):
         # raw API data -> ("ok", (profile_data, icons, skyblock_data, profile id)) or ("error", text)
         try:
+            def head(texture):
+                return self.textures.get_item_icon({
+                    "item_model": None, "item_id": 397, "damage": 3, "leather_color": None,
+                    "skin_url": f"http://textures.minecraft.net/texture/{texture}",
+                })
+
+            def boss_head(kind, value):
+                if kind == "entity":
+                    # a mob texture: its head sits where a player skin's head is
+                    data = self.textures.read_file(value, "textures", "png")
+                    if data is None:
+                        return None
+                    return render_head(Image.open(io.BytesIO(data)))
+                return head(value)
+
             if profile_id:  # a profile picked in the menu
                 selected_profile = find_profile(skyblock_data["profiles"], profile_id)
             else:
@@ -480,6 +506,31 @@ class Pages:
 
                 # sack items and the Inventory page's list come from Hypixel's item list
                 items_info = skyblock_data["items_info"] or {}
+                collections = get_collections(selected_profile, skyblock_data["uuid"],
+                                              skyblock_data.get("collections_resource"))
+                minions = get_minions(selected_profile, load_minions())
+                profile_data["collections"] = collections
+                profile_data["minions"] = minions
+                icons["progress"] = {}
+                for group in collections["categories"]:
+                    for item in group["items"]:
+                        if "texture" in item:
+                            icon = head(item["texture"])
+                            if icon is None and item["name"] == "Necron":
+                                icon = boss_head(*DUNGEON_BOSS_HEADS[-1])
+                            icons["progress"][id(item)] = icon
+                            continue
+                        display = self.get_id_display(item["id"], items_info)
+                        if display:
+                            material = items_info.get(item["id"], {}).get("material")
+                            display["item_id"] = COLLECTION_MATERIALS.get(material, 0)
+                        icons["progress"][id(item)] = self.get_id_icon(display)
+                for entries in minions["categories"].values():
+                    for item in entries:
+                        display = {"item_id": 0, "damage": 0, "skin_url": item.get("skin_url"),
+                                   "item_model": None, "leather_color": None}
+                        icons["progress"][id(item)] = self.get_id_icon(display)
+
                 icons["sack_items"] = {sack["id"]: self.get_id_display(sack["id"], items_info)
                                        for sack in storage["sacks"]}
                 icons["sacks"] = {item_id: self.get_id_icon(display)
@@ -489,21 +540,7 @@ class Pages:
                     for _, item_id in INVENTORY_SECTIONS
                 }
 
-                # slayer boss heads
-            def head(texture):
-                return self.textures.get_item_icon({
-                    "item_model": None, "item_id": 397, "damage": 3, "leather_color": None,
-                    "skin_url": f"http://textures.minecraft.net/texture/{texture}",
-                })
             icons["slayer"] = {boss: head(texture) for boss, texture in SLAYER_HEADS.items()}
-            def boss_head(kind, value):
-                if kind == "entity":
-                    # a mob texture: its head sits where a player skin's head is
-                    data = self.textures.read_file(value, "textures", "png")
-                    if data is None:
-                        return None
-                    return render_head(Image.open(io.BytesIO(data)))
-                return head(value)
             bosses = [boss_head(*entry) for entry in DUNGEON_BOSS_HEADS]
             icons["dungeons"] = {"normal_floors": bosses, "master_floors": bosses[1:]}  # boss heads
 
@@ -594,7 +631,8 @@ class Pages:
         sellable = len([row for row in rows if row["profit"] is not None])
         lines = [("Showing ", MUTED), (f"{len(shown)}", TEXT), (" out of ", MUTED), (f"{sellable}", TEXT),
                  (" items:", MUTED)]
-        height = px(132) + len(notes) * px(22)
+        extra = px(58) if right - left < px(680) else 0
+        height = extra + px(132) + len(notes) * px(22)
         panel.outlined_box(left, 0, right, height, CARD, CARD_OUTLINE, radius=14, thickness=1)
         x = left + px(22)
         panel.text(x, px(30), f"{self.username}'s Forge Profits on {overview['profile_name']}", ACCENT,
@@ -615,12 +653,13 @@ class Pages:
             panel.text(left + px(26) + label_width, y, text, MUTED, size=13)
 
         # prices age + refresh, top right
+        shift = height - px(76) if extra else 0
         fetched = time.strftime("%H:%M", time.localtime(self.forge_prices["fetched"]))
         refresh = "Refreshing..." if self.forge_loading else "Refresh prices  \u203a"
-        link_width = panel.text(right - px(22), px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
+        link_width = panel.text(right - px(22), shift + px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
         if not self.forge_loading:
-            panel.link(right - px(30) - link_width, px(16), right - px(14), px(44), self.load_forge_prices)
-        panel.text(right - px(22), px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
+            panel.link(right - px(30) - link_width, shift + px(16), right - px(14), shift + px(44), self.load_forge_prices)
+        panel.text(right - px(22), shift + px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
         return height + px(16)
 
     def draw_forge_controls(self, panel, left, right, top, player):
@@ -644,7 +683,8 @@ class Pages:
         # the budget row goes first, drawn after the card
         placed = []
         budget_y = top + px(18)
-        y = budget_y + chip_height + gap + px(4)
+        compact = right - left < px(740)
+        y = budget_y + chip_height + gap + px(4 if not compact else 30)
         for label, chips in rows:
             x = left + px(22) + label_width
             placed.append(("label", left + px(22), y, label, None, None))
@@ -659,7 +699,7 @@ class Pages:
         bottom = y + px(10)
 
         panel.outlined_box(left, top, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        self.draw_forge_budget(panel, left + px(22), left + px(22) + label_width, budget_y, chip_height)
+        self.draw_forge_budget(panel, left + px(22), left + px(22) + label_width, budget_y, chip_height, compact)
         for kind, x, y, text, chosen, command in placed:
             if kind == "label":
                 panel.text(x, y + chip_height / 2, text, MUTED, size=13, bold=True)
@@ -671,7 +711,7 @@ class Pages:
             panel.link(x, y, x + chip_width, y + chip_height, command)
         return bottom + px(16)
 
-    def draw_forge_budget(self, panel, label_x, x, y, height):
+    def draw_forge_budget(self, panel, label_x, x, y, height, compact):
         # how much the player wants to put in: typed in, never guessed from their purse + bank
         px = panel.px
         panel.text(label_x, y + height / 2, "Budget", MUTED, size=13, bold=True)
@@ -700,6 +740,8 @@ class Pages:
             balance = self.profile_data["overview"]
             total = (balance["purse"] or 0) + (balance["bank"] or 0)
             hint, colour = f"e.g. 350m or 1.2b  \u00b7  purse + bank: {format_money(total)}", MUTED
+        if compact:
+            x, y = label_x, y + height
         panel.text(x + px(4), y + height / 2, hint, colour, size=12)
 
     def set_forge_budget(self, text):
@@ -1003,12 +1045,18 @@ class Pages:
         # search box + matches to pick from
         px = panel.px
         height = px(28)
-        lines = 0
-        if self.craft_matches:
-            lines = 1
-        if self.craft_message:
-            lines = 1
-        bottom = px(110) + lines * px(44)
+        bottom = px(110)
+        matches = []
+        if self.craft_message or self.craft_matches:
+            bottom += px(44)
+        x = left + px(32) + panel.measure("Did you mean:")
+        for item_id, name in self.craft_matches:
+            chip_width = panel.measure(name, 13, True) + px(24)
+            if x + chip_width > right - px(22):
+                x = left + px(22)
+                bottom += px(36)
+            matches.append((item_id, name, x, bottom - px(48), chip_width))
+            x += chip_width + px(8)
         panel.outlined_box(left, 0, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
         panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=18, bold=True)
         self.draw_market_refresh(panel, right, 0)
@@ -1026,21 +1074,18 @@ class Pages:
         panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
         panel.text(x + chip_width / 2, y + height / 2, "Look up", ACCENT, size=13, bold=True, anchor="center")
         panel.link(x, y, x + chip_width, y + height, lambda: self.craft_lookup(entry.text()))
-        panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Hyperion, Null Blade", MUTED, size=12)
+        if right - x - chip_width > px(240):
+            panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Hyperion, Null Blade", MUTED, size=12)
 
         y += height + px(16)
         if self.craft_message:
             panel.text(left + px(22), y + height / 2, self.craft_message, RED, size=13)
         elif self.craft_matches:
-            x = left + px(22) + panel.text(left + px(22), y + height / 2, "Did you mean:", MUTED, size=13) + px(10)
-            for item_id, name in self.craft_matches:
-                chip_width = panel.measure(name, 13, True) + px(24)
-                if x + chip_width > right - px(22):
-                    break                  # only what fits on one line
+            panel.text(left + px(22), y + height / 2, "Did you mean:", MUTED, size=13)
+            for item_id, name, x, y, chip_width in matches:
                 panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
                 panel.text(x + chip_width / 2, y + height / 2, name, ACCENT, size=13, bold=True, anchor="center")
                 panel.link(x, y, x + chip_width, y + height, lambda item_id=item_id: self.pick_craft_item(item_id))
-                x += chip_width + px(8)
         return bottom + px(16)
 
     def draw_craft_result(self, panel, left, right, top, result):
@@ -1065,7 +1110,8 @@ class Pages:
             if not self.offline and self.textures.late_heads:
                 self.late_heads()
 
-        row_height = px(30)
+        compact = right - left < px(800)
+        row_height = px(56 if compact else 30)
         height = px(150) + len(rows) * row_height + (px(40) if rows else px(10))
         if craft is not None and craft["unpriced"]:
             height += px(26)
@@ -1115,18 +1161,18 @@ class Pages:
         for row in rows:
             x = left + px(22) + row["depth"] * px(28)
             if row["depth"]:
-                panel.text(x - px(16), y + row_height / 2, "└", FAINT, size=13)
+                panel.text(x - px(16), y + px(15), "└", FAINT, size=13)
             icon = self.market_icons.get(row["id"])
             if icon is not None:
-                panel.picture(x, y + row_height / 2, icon, px(24), anchor="w")
+                panel.picture(x, y + px(15), icon, px(24), anchor="w")
             x += px(32)
-            panel.text(x, y + row_height / 2, f"{row['count']:g}x {row['name']}", TEXT, size=13,
+            panel.text(x, y + px(15), f"{row['count']:g}x {row['name']}", TEXT, size=13,
                        bold=row["depth"] == 0)
             source = sources.get(row["source"], "no price")
-            panel.text(right - px(300), y + row_height / 2, source, RED if row["source"] is None else MUTED,
+            panel.text(right - px(300), y + row_height - px(15), source, RED if row["source"] is None else MUTED,
                        size=13, anchor="e")
-            panel.text(right - px(160), y + row_height / 2, money(row["price"]), TEXT, size=13, anchor="e")
-            panel.text(right - px(22), y + row_height / 2, money(row["total"]), GOLD, size=13, bold=True, anchor="e")
+            panel.text(right - px(160), y + row_height - px(15), money(row["price"]), TEXT, size=13, anchor="e")
+            panel.text(right - px(22), y + row_height - px(15), money(row["total"]), GOLD, size=13, bold=True, anchor="e")
             y += row_height
         if craft is not None and craft["unpriced"]:
             panel.text(left + px(22), y + px(14), "No price for: " + ", ".join(craft["unpriced"])
@@ -1303,7 +1349,7 @@ class Pages:
             inner = right - left
 
             # --- row 1: four stat cards (two per row when narrow) ---
-            per_row = 4 if inner > px(760) else 2
+            per_row = 4 if inner >= px(800) else 2 if inner >= px(540) else 1
             box_width = (inner - gap * (per_row - 1)) / per_row
             box_height = px(96)
             for index, (label, value, key, page) in enumerate(stats):
@@ -1316,7 +1362,7 @@ class Pages:
                     panel.text(x + px(26) + label_width, y + px(28), "\u203a", ACCENT, size=15, bold=True)
                     panel.link(x, y, x + box_width, y + box_height, lambda page=page: self.show_page(page))
                 icon = stat_icons.get(key)
-                if icon is not None and box_width > px(200):
+                if icon is not None and box_width > px(240):
                     panel.box(x + box_width - px(76), y + px(20), x + box_width - px(20), y + px(76),
                               blend(ACCENT, CARD, 0.88), radius=28)
                     panel.picture(x + box_width - px(48), y + px(48), icon, px(32), anchor="center")
@@ -1597,15 +1643,16 @@ class Pages:
             # two boss cards per row, drawn as rounded boxes
             px = panel.px
             gap = px(16)
-            card_width = (width - px(16) - gap) / 2
+            columns = 2 if width >= px(940) else 1
+            card_width = (width - px(16) - gap * (columns - 1)) / columns
             card_height = px(178)
             for index, boss in enumerate(bosses):
-                left = px(8) + (index % 2) * (card_width + gap)
-                top = px(8) + (index // 2) * (card_height + gap)
+                left = px(8) + (index % columns) * (card_width + gap)
+                top = px(8) + (index // columns) * (card_height + gap)
                 panel.outlined_box(left, top, left + card_width, top + card_height, CARD, CARD_OUTLINE,
                                    radius=14, thickness=1)
                 self.draw_slayer_card(panel, left, top, card_width, boss)
-            rows = (len(bosses) + 1) // 2
+            rows = -(-len(bosses) // columns)
             return px(8) + rows * (card_height + gap) - gap + px(8)
 
         self.add_panel(self.page_frame, draw)
@@ -1761,10 +1808,13 @@ class Pages:
         # tooltips: one hover box per pair (e.g. dungeon floors); icons: a picture before each pair
         # boxes: an outline colour -> each pair sits in its own outlined box
         px = panel.px
-        column = width / max(1, len(stats))
+        columns = max(1, min(len(stats), int(width // px(150))))
+        column = width / columns
+        first = top
         inset = px(10) if boxes else 0          # content starts this far inside its box
         for index, (label, value) in enumerate(stats):
-            start = left + index * column
+            start = left + index % columns * column
+            top = first + index // columns * px(72 if boxes else 56)
             if boxes:
                 panel.outlined_box(start, top + px(2), start + column - px(10), top + px(66), None, boxes)
             x, y = start + inset, top + (px(6) if boxes else 0)
@@ -1817,11 +1867,12 @@ class Pages:
         # skills and dungeon classes: two progress bars per row
         px = panel.px
         left, inner = px(16), width - px(32)
-        column = (inner - px(24)) / 2
+        columns = 2 if inner >= px(760) else 1
+        column = (inner - px(24)) / 2 if columns == 2 else inner
         y = 0
         for index, level_data in enumerate(levels):
-            x = left + (index % 2) * (column + px(24))
-            y = self.draw_level_bar(panel, x, (index // 2) * px(66), column, level_data)
+            x = left + (index % columns) * (column + px(24))
+            y = self.draw_level_bar(panel, x, (index // columns) * px(66), column, level_data)
         return y + px(10)
 
     def draw_level_bar(self, panel, x, y, width, level_data):

@@ -8,14 +8,14 @@ from PySide6.QtCore import Qt, QRect, QPoint, QEvent, QPropertyAnimation, QEasin
 from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QToolTip, QScrollArea,
-    QVBoxLayout, QHBoxLayout, QProgressBar, QSizePolicy,
+    QVBoxLayout, QHBoxLayout, QGridLayout, QProgressBar, QSizePolicy,
     QLayout
 )
 import time
 import startscreen
 import qt_pages as ui
 from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, QRectF
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QStackedWidget, QComboBox, QLineEdit, QMenu
 from build_heads import start_in_background
@@ -67,6 +67,48 @@ def tint(item):
     return ui.RARITY_COLORS.get(item.get("rarity_name") or item.get("rarity"), ui.MUTED)
 
 
+class Grid(QFrame):
+    def __init__(self, parent, cell, limit=0):
+        super().__init__()
+        self.cell = cell
+        self.limit = limit
+        self.columns = 0
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(8)
+        self.grid.setSizeConstraint(QLayout.SetNoConstraint)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        parent.addWidget(self)
+
+    def resizeEvent(self, event):
+        count = self.grid.count()
+        columns = max(1, min(self.limit or count, (self.width() + 8) // (self.cell + 8)))
+        if columns != self.columns:
+            widgets = [self.grid.takeAt(0).widget() for _ in range(count)]
+            for i, widget in enumerate(widgets):
+                self.grid.addWidget(widget, i // columns, i % columns)
+            self.columns = columns
+        height = self.grid.totalHeightForWidth(self.width())
+        self.setFixedHeight(max(height, self.grid.sizeHint().height()))
+
+
+def boss_lore(item):
+    amount = item["amount"]
+    tier = item["tier"]
+    note = "Basic to Infernal x1-x5" if item["name"] == "Kuudra" else "Master x2"
+    lines = [f"Tier §e{tier} / {item['max_tier']}", f"Completions §a{amount:,} §7({note})"]
+    if item["maxed"]:
+        lines.append("§6Maxed")
+    else:
+        reward, target = item["rewards"][tier]
+        lines.append(f"Next §e{reward} §7({target - amount:,} more)")
+    lines.append("Rewards")
+    for reward, required in item["rewards"]:
+        color = "§a" if amount >= required else "§7"
+        lines.append(f"{color}{required:,}  {reward}")
+    return lines
+
+
 class LoadoutPills(QWidget):
     def __init__(self, entries, select):
         super().__init__()
@@ -100,13 +142,14 @@ class LoadoutPills(QWidget):
 
 
 class Tiles(QWidget):
-    def __init__(self, window, items, columns=0, pets=False):
+    def __init__(self, window, items, columns=0, pets=False, collections=False):
         super().__init__()
         self.items = items
         self.icons = window.icons
         self.fixed = columns
-        self.step = 78 if pets else 62
-        self.pets = pets
+        self.collections = collections
+        self.step = 78 if pets or collections else 62
+        self.pets = pets or collections
         self.show_recomb = False
         self.hover = -1
         self.setMouseTracking(True)
@@ -117,7 +160,10 @@ class Tiles(QWidget):
     def measure_tiles(self, width):
         self.cols = self.fixed or max(1, width // self.step)
         self.pitch = min(self.step, width // self.cols)
-        self.height_step = self.pitch + (16 if self.pets else 0)
+        if self.collections:
+            self.cols = min(self.cols, len(self.items))
+            self.pitch = width // self.cols
+        self.height_step = min(self.step, self.pitch) + (16 if self.pets else 0)
         rows = (len(self.items) + self.cols - 1) // self.cols
         self.setFixedHeight(rows * self.height_step)
 
@@ -152,13 +198,15 @@ class Tiles(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
-        size = self.pitch - 6
+        size = min(self.step, self.pitch) - 6
         first = event.rect().top() // max(1, self.height_step) * self.cols
         last = (event.rect().bottom() // max(1, self.height_step) + 1) * self.cols
         for i in range(first, min(last, len(self.items))):
             item = self.items[i]
             y, x = divmod(i, self.cols)
             rect = QRect(x * self.pitch + 2, y * self.height_step + 2, size, size)
+            if self.collections:
+                rect.setWidth(self.pitch - 6)
             if self.pets:
                 rect.setHeight(size + 16)
             if not rect.intersects(event.rect()):
@@ -178,7 +226,7 @@ class Tiles(QWidget):
                 painter.setBrush(QColor(ui.GOLD))
                 painter.drawPolygon([corner + QPoint(-size // 4, 2), corner + QPoint(-3, 2),
                                      corner + QPoint(-3, size // 4)])
-            art = QRect(rect.x(), rect.y(), size, size)
+            art = QRect(rect.x(), rect.y(), rect.width(), size)
             art_image = self.icons.get(id(item))
             if "type" in item:
                 art_image = self.host.item_icons["pets"].get((item["type"], item["rarity"], item.get("skin")))
@@ -196,7 +244,10 @@ class Tiles(QWidget):
             else:
                 painter.drawText(art, Qt.AlignCenter, item["name"][:2].upper())
             if self.pets:
-                if "level" in item:
+                if "maxed" in item:
+                    caption = f"Tier {item['tier']}"
+                    painter.setPen(QColor(ui.GOLD if item["maxed"] else ui.TEXT))
+                elif "level" in item:
                     caption = f"LVL {item['level']}"
                     painter.setPen(QColor(ui.ACCENT if item["level"] >= item["max_level"] else ui.TEXT))
                 else:
@@ -212,6 +263,83 @@ class Tiles(QWidget):
             if item.get("missing_too") or item.get("stored_in"):
                 painter.setBrush(QColor(ui.GOLD))
                 painter.drawEllipse(rect.topRight() + QPoint(-5, 5), 4, 4)
+
+
+class MinionGrid(QWidget):
+    def __init__(self, window, entries, name_width):
+        super().__init__()
+        self.host = window
+        self.entries = entries
+        self.name_width = name_width
+        self.setMouseTracking(True)
+        self.measure(600)
+
+    def measure(self, width):
+        self.columns = min(3, max(1, width // (self.name_width + 332)))
+        self.rows = (len(self.entries) + self.columns - 1) // self.columns
+        self.setFixedHeight(40 * self.rows)
+
+    def resizeEvent(self, event):
+        self.measure(self.width())
+
+    def mouseMoveEvent(self, event):
+        x, y = event.position().toPoint().toTuple()
+        index = x // max(1, self.width() // self.columns) * self.rows + y // 40
+        if index >= len(self.entries):
+            self.host.tip(None)
+            return
+        item = self.entries[index]
+        tiers = ", ".join(map(str, sorted(item["crafted"]))) or "None"
+        self.host.tip({"name": item["name"], "lore": ["Crafted tiers  §a" + tiers]}, event)
+
+    def leaveEvent(self, event):
+        self.host.tip(None)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        width = self.width() // self.columns
+        name_width = min(self.name_width, max(0, width - 200))
+        offset = 52 + name_width
+        step = min(26, max(6, (width - offset - 16) // 12))
+
+        # Snap the origin and pitch separately so every pip has the same edges.
+        device = painter.deviceTransform()
+        logical, _ = device.inverted()
+        scale = device.m11()
+        pitch = round(step * scale)
+        pip_width = pitch - round(3 * scale)
+        pip_height = round(20 * scale)
+        for index, item in enumerate(self.entries):
+            col, row = divmod(index, self.rows)
+            x, y = col * width, row * 40
+            if not event.rect().intersects(QRect(x, y, width, 40)):
+                continue
+            image = self.host.icons.get(id(item))
+            if image:
+                if id(image) not in self.host.pixmaps:
+                    self.host.pixmaps[id(image)] = pix(image)
+                painter.drawPixmap(QRect(x, y + 4, 32, 32), self.host.pixmaps[id(image)])
+            else:
+                painter.setPen(QColor(ui.MUTED))
+                painter.drawText(QRect(x, y, 32, 40), Qt.AlignCenter, item["name"][:2].upper())
+            left, top = device.map(float(x + offset), float(y + 10))
+            painter.setPen(QColor(ui.TEXT if item["crafted"] else ui.MUTED))
+            name = item["name"].removesuffix(" Minion")
+            name = painter.fontMetrics().elidedText(name, Qt.ElideRight, name_width)
+            painter.drawText(x + 40, y + 25, name)
+            for tier in range(1, item["max_tier"] + 1):
+                px = round(left) + (tier - 1) * pitch
+                rect = logical.mapRect(QRectF(px, round(top), pip_width, pip_height))
+                filled = tier in item["crafted"]
+                color = QColor(ui.ACCENT if filled else ui.MUTED)
+                color.setAlpha(255 if filled else 38)
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(color)
+                painter.drawRoundedRect(rect, 4, 4)
+                if step >= 22:
+                    painter.setPen(QColor(ui.ACCENT_TEXT if filled else ui.MUTED))
+                    painter.drawText(rect, Qt.AlignCenter, str(tier))
 
 
 def animation(widget, prop):
@@ -359,7 +487,11 @@ class Window(QWidget, ui.Pages):
         self.forge_settings = {**ui.FORGE_DEFAULTS, **settings.get("forge", {})}
         self.bits_settings = {**ui.BITS_DEFAULTS, **settings.get("bits", {})}
         self.craft_settings = {**ui.CRAFT_DEFAULTS, **settings.get("craft", {})}
-        self.setMinimumSize(990, 620)
+        self.setMinimumSize(720, 405)
+        self.anchor = None
+        self.settle = QTimer(self)
+        self.settle.setSingleShot(True)
+        self.settle.timeout.connect(self.finish_resize)
         self.popup = QLabel(self)
         self.popup.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.popup.setTextFormat(Qt.RichText)
@@ -368,9 +500,14 @@ class Window(QWidget, ui.Pages):
         self.pinned = False
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        side = box(root, name="side", margin=12)
+        self.sidebar = QScrollArea()
+        self.sidebar.setWidgetResizable(True)
+        self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        root.addWidget(self.sidebar)
+        side = box(None, name="side", margin=8)
+        self.sidebar.setWidget(side.frame)
         side.setSpacing(3)
-        side.parentWidget().setFixedWidth(195)
+        self.sidebar.setFixedWidth(195)
         title = label(side, "✦  Skyglass", 24, ui.ACCENT, True)
         title.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         side.addSpacing(8)
@@ -397,7 +534,9 @@ class Window(QWidget, ui.Pages):
         side.addWidget(self.skin, 1)
         self.nav["Settings"] = action(side, "⚙  Settings", lambda: self.show_page("Settings"))
         body = box(root)
+        self.body = body
         top = box(body, True)
+        self.toolbar = top
         self.input = QLineEdit()
         self.input.setMinimumWidth(200)
         self.input.setPlaceholderText("Minecraft username")
@@ -406,6 +545,8 @@ class Window(QWidget, ui.Pages):
         action(top, "Search", self.search)
         action(top, "Refresh", lambda: self.search(self.username))
         self.note = label(top, "Enter a username", 13, ui.MUTED)
+        self.note.setWordWrap(True)
+        self.note.setMaximumHeight(42)
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         top.addWidget(self.note, 1)
         action(top, "☀ / ☾", self.toggle_theme)
@@ -422,7 +563,8 @@ class Window(QWidget, ui.Pages):
         self.profiles = QComboBox()
         self.profiles.activated.connect(self.choose)
         self.rank.addWidget(self.profiles)
-        self.rank.parentWidget().setFixedWidth(345)
+        self.rank.frame.setMaximumWidth(345)
+        row.setStretch(1, 1)
         row.addStretch()
         self.deck = QStackedWidget()
         body.addWidget(self.deck, 1)
@@ -439,6 +581,7 @@ class Window(QWidget, ui.Pages):
         self.target = 0
         self.bar.valueChanged.connect(self.highlight)
         self.bar.sliderPressed.connect(self.scroll.stop)
+        self.bar.sliderPressed.connect(self.cancel_anchor)
         self.scroll.finished.connect(self.track_section)
         self.bar.sliderReleased.connect(self.track_section)
         self.viewport = self.area.viewport()
@@ -460,7 +603,7 @@ class Window(QWidget, ui.Pages):
         self.dark = Switch("Dark mode")
         self.dark.clicked.connect(self.toggle_theme)
         appearance.addWidget(self.dark)
-        label(appearance, "Remembered for next time. You can also switch themes at the top.", 14, ui.MUTED)
+        label(appearance, "Remembered for next time. You can also switch themes at the top.", 14, ui.MUTED, wrap=True)
         settings_page.addStretch()
         self.deck.addWidget(settings_page.parentWidget())
         self.apply_style()
@@ -468,6 +611,42 @@ class Window(QWidget, ui.Pages):
         QApplication.instance().aboutToQuit.connect(self.stop)
         if saved:
             self.search(saved["username"], saved)
+
+    def resizeEvent(self, event):
+        if self.sections and not self.deck.currentIndex():
+            if self.anchor is None:
+                self.scroll.stop()
+                self.anchor = self.reading
+            self.settle.start(150)
+        narrow = self.width() < 900
+        if narrow != (self.body.indexOf(self.note) >= 0):
+            if narrow:
+                self.body.insertWidget(1, self.note)
+            else:
+                self.toolbar.insertWidget(3, self.note, 1)
+            self.note.show()
+        self.sidebar.setFixedWidth(162 if self.width() < 1000 else 195)
+        self.skin.setMaximumHeight(90 if self.width() < 1000 else 160)
+
+    def finish_resize(self):
+        if not self.sections:
+            return
+        self.reflow_inventory()
+        for section in self.sections:
+            section.layout().invalidate()
+            section.layout().activate()
+        self.stack.invalidate()
+        self.stack.activate()
+        QTimer.singleShot(20, self.restore_section)
+
+    def restore_section(self):
+        if self.anchor and not self.settle.isActive():
+            index, offset = self.anchor
+            self.anchor = None
+            self.stack.activate()
+            section = self.sections[index]
+            self.bar.setValue(section.y() + min(offset, section.height() - 1))
+            self.highlight()
 
     def stop(self):
         for task in self.jobs:
@@ -570,7 +749,7 @@ class Window(QWidget, ui.Pages):
         self.icons.clear()
         self.pixmaps.clear()
         icons = self.item_icons
-        for key in ("storage", "accessories"):
+        for key in ("storage", "accessories", "progress"):
             self.icons.update(icons[key])
         for mode, grid in self.p["inventory"].items():
             if grid:
@@ -597,6 +776,8 @@ class Window(QWidget, ui.Pages):
         if old:
             old.hide()
             old.deleteLater()
+        self.anchor = None
+        self.reading = (0, 0)
         self.sections.clear()
         self.page = QWidget()
         self.page.setObjectName("page")
@@ -606,7 +787,7 @@ class Window(QWidget, ui.Pages):
         self.stack.setSizeConstraint(QLayout.SetMinAndMaxSize)
 
         builders = (self.show_overview_page, self.loadouts, self.inventory, self.accessories, self.pets,
-                    self.show_dungeons_page, self.show_slayer_page)
+                    self.show_dungeons_page, self.show_slayer_page, self.collections, self.minions)
         for name, build in zip(ui.SCROLL_PAGES, builders):
             self.page_frame = box(self.stack)
             self.page_frame.setContentsMargins(0, 12, 0, 0)
@@ -667,7 +848,7 @@ class Window(QWidget, ui.Pages):
                     image = getattr(button, "icon_image", None)
                     if image:
                         button.setIcon(QIcon(pix(image)))
-                for grid in self.findChildren(Tiles):
+                for grid in self.findChildren(Tiles) + self.findChildren(MinionGrid):
                     grid.update()
                 for panel in self.findChildren(Panel):
                     if panel.isVisible():
@@ -891,7 +1072,7 @@ class Window(QWidget, ui.Pages):
             return True
         if kind == QEvent.Resize and obj is getattr(self, "viewer", None):
             if event.size().width() != event.oldSize().width():
-                QTimer.singleShot(0, self.reflow_inventory)
+                self.settle.start(150)
         if obj is not self.viewport or not self.sections:
             return False
         if event.type() == QEvent.Wheel:
@@ -906,9 +1087,13 @@ class Window(QWidget, ui.Pages):
             self.sections[-1].setMinimumHeight(event.size().height())
         return super().eventFilter(obj, event)
 
+    def cancel_anchor(self):
+        self.anchor = None
+
     def move_to(self, value):
         self.tip(None)
         QToolTip.hideText()
+        self.anchor = None
         self.target = max(0, min(value, self.bar.maximum()))
         play(self.scroll, self.bar.value(), self.target)
 
@@ -929,6 +1114,8 @@ class Window(QWidget, ui.Pages):
             return
         current = max([0] + [i for i, section in enumerate(self.sections)
                              if section.y() <= self.bar.value() + 2])
+        if self.sections and self.anchor is None:
+            self.reading = current, self.bar.value() - self.sections[current].y()
         for i, button in enumerate(self.buttons):
             button.setChecked(i == current)
 
@@ -989,7 +1176,7 @@ class Window(QWidget, ui.Pages):
         turn(0)
 
     def options(self, parent, data, choices, pets=False):
-        switches = box(parent, True)
+        switches = Grid(parent, 215).grid
         for key, title in choices:
             switch = Switch("Show " + title)
             switches.addWidget(switch)
@@ -1003,7 +1190,7 @@ class Window(QWidget, ui.Pages):
                      "missing_upgrades": "Next tiers sorted by cost per MP.",
                      "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories."}
             if key in notes:
-                label(content, notes[key], 13, ui.MUTED)
+                label(content, notes[key], 13, ui.MUTED, wrap=True)
             if not entries:
                 label(content, "No prices loaded" if key == "cheapest" else "Nothing here")
             elif key == "cheapest":
@@ -1011,10 +1198,10 @@ class Window(QWidget, ui.Pages):
             else:
                 content.addWidget(Tiles(self, entries, pets=pets))
             switch.toggled.connect(lambda on, r=panel, c=content: r.change(c.parentWidget(), on))
-        switches.addStretch()
+
 
     def stats(self, entries):
-        row = box(self.page_frame, True)
+        row = Grid(self.page_frame, 160).grid
         for name, value in entries:
             panel = card(row)
             label(panel, name, 13, ui.MUTED, wrap=True)
@@ -1052,6 +1239,56 @@ class Window(QWidget, ui.Pages):
         self.options(parent, pets, [("more_pets", "More Pets"), ("missing_pets", "Missing Pets")], True)
 
 
+    def collections(self):
+        data = self.p["collections"]
+        groups = data["categories"]
+        if not groups:
+            label(self.page_frame, "Collections unavailable", 15, ui.MUTED)
+            return
+        stats = [("Collections maxed", f"{data['maxed']} / {data['total']}")]
+        for group in groups:
+            stats.append((group["name"], f"{group['maxed']} / {group['total']}"))
+        self.stats(stats)
+
+        def select(group, fade=True):
+            panel = card(None, group["name"])
+            for item in group["items"]:
+                item["rarity"] = "Legendary" if item["maxed"] else "Rare"
+                if "rewards" in item:
+                    item["lore"] = boss_lore(item)
+                    continue
+                target = item["next_amount"]
+                lines = [f"Tier §e{item['tier']} / {item['max_tier']}",
+                         f"Co-op  §a{item['amount']:,}", f"You  §b{item['your_amount']:,}"]
+                if target:
+                    lines.append(f"Next tier at §e{target:,}")
+                elif item["maxed"]:
+                    lines.append("§6Maxed")
+                filled = 16 if item["maxed"] else int(16 * item["amount"] / target) if target else 0
+                lines.append("§a" + "▰" * filled + "§8" + "▰" * (16 - filled))
+                item["lore"] = lines
+            panel.addWidget(Tiles(self, group["items"], collections=True))
+            viewer.change(panel.frame, fade=fade)
+
+        self.page_frame.addWidget(LoadoutPills(groups, select))
+        viewer = Reveal(self.page_frame)
+        viewer.drawer = False
+        select(groups[0], False)
+
+    def minions(self):
+        data = self.p["minions"]
+        if not data["categories"]:
+            label(self.page_frame, "Minions unavailable", 15, ui.MUTED)
+            return
+        self.stats([("Unique crafted", f"{data['unique']} / {data['possible']}"),
+                    ("Minion slots", f"{data['slots']}  (includes +{data['bonus']})"),
+                    ("Crafts to next slot", data["needed"] or "Maxed")])
+        metrics = self.fontMetrics()
+        name_width = max(metrics.horizontalAdvance(item["name"].removesuffix(" Minion"))
+                         for entries in data["categories"].values() for item in entries)
+        for name, entries in sorted(data["categories"].items()):
+            card(self.page_frame, name).addWidget(MinionGrid(self, entries, name_width))
+
     def loadouts(self):
         entries = self.p["loadouts"]
         if not entries:
@@ -1067,13 +1304,10 @@ class Window(QWidget, ui.Pages):
         panel.change(self.loadout_card(entries[0]), fade=False)
 
     def loadout_card(self, entry):
-        def divider(layout, vertical=False):
+        def divider(layout):
             line = QFrame()
             line.setStyleSheet(f"background:{ui.CARD_OUTLINE}")
-            if vertical:
-                line.setFixedWidth(1)
-            else:
-                line.setFixedHeight(1)
+            line.setFixedHeight(1)
             layout.addWidget(line)
 
         outer = box(None, True)
@@ -1086,8 +1320,7 @@ class Window(QWidget, ui.Pages):
         gear.setSpacing(16)
         for title, items in (("Armor", entry["armor"]), ("Equip.", entry["equipment"]),
                              ("Pet", [entry["pet"]])):
-            if gear.count():
-                divider(gear, True)
+
             group = box(gear)
             gear.setStretch(gear.count() - 1, len(items))
             label(group, title, 16, ui.TEXT, True)
@@ -1121,6 +1354,7 @@ class Window(QWidget, ui.Pages):
                 label(pair, stat["value"], 15, ui.TEXT, True)
             if len(entry["tuning"]) % 2:
                 row.addWidget(QWidget(), 1)
+        outer.frame.groups = (gear, presets)
         return outer.frame
 
     def inventory(self):
@@ -1151,8 +1385,11 @@ class Window(QWidget, ui.Pages):
             self.pages["Sacks"].append(("Sacks Bag   " + self.get_section_note("Sacks Bag"), self.pages["Sacks Bag"][0][1]))
         self.pages["Sacks"].append(("In your sacks", sacks))
         row = box(parent, True)
-        menu = box(row)
-        menu.parentWidget().setFixedWidth(175)
+        self.inventory_row = row
+        menu = Grid(row, 166, 1)
+        row.setAlignment(menu, Qt.AlignTop)
+        menu.setFixedWidth(175)
+        self.menu = menu
         right = box(row)
         self.viewer = Reveal(right)
         self.viewer.drawer = False
@@ -1172,13 +1409,20 @@ class Window(QWidget, ui.Pages):
             button.setEnabled(any(slots for title, slots in self.pages.get(name, [])))
             button.clicked.connect(lambda checked, n=name: self.select(n))
             self.choices[name] = button
-            menu.addWidget(button)
-        menu.addStretch()
-        self.viewer.least = menu.parentWidget()      # card at least as tall as this list
+            menu.grid.addWidget(button)
+        self.viewer.least = menu      # card at least as tall as this list
         self.select("Inventory", False)
 
 
     def reflow_inventory(self):
+        narrow = self.inventory_row.frame.width() < 770
+        if narrow != (self.menu.limit == 0):
+            self.menu.limit = 0 if narrow else 1
+            self.menu.setMinimumWidth(0 if narrow else 175)
+            self.menu.setMaximumWidth(16777215 if narrow else 175)
+            self.inventory_row.setDirection(QHBoxLayout.TopToBottom if narrow else QHBoxLayout.LeftToRight)
+            self.viewer.least = None if narrow else self.menu
+            self.inventory_row.activate()
         if self.viewer.width() != self.inventory_width:
             self.select(self.inventory_name, False, self.bag_index)
 
@@ -1225,7 +1469,7 @@ class Window(QWidget, ui.Pages):
         content = card(None, name, owner=self.viewer)
         note = self.get_section_note(name)
         if note:
-            label(content, note, 13, ui.MUTED)
+            label(content, note, 13, ui.MUTED, wrap=True)
         pages = self.pages.get(name, [])
         count = 1
         columns = 9
@@ -1238,7 +1482,6 @@ class Window(QWidget, ui.Pages):
         elif name == "Backpack" or name.endswith("Ender Chest"):
             count = max(1, (width + 10) // 568)
             if name == "Backpack" and pages:
-                count = max(3, count)
                 pages = self.bag_controls(content, pages, count, width)
         elif name in ("Accessory Bag", "Sacks", "Sacks Bag"):
             columns = max(1, width // 62)
