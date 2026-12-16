@@ -96,7 +96,7 @@ There's also a command-line version: `python Main.py`.
 
 - **No API key needed.** Player lookups go through a small backend I run on Cloudflare Workers (the `server/` folder), which holds the Hypixel key, caches results for a few minutes and limits how many lookups each user can make.
 - **The first launch is slower.** The app downloads Hypixel's SkyBlock texture pack and builds its item pictures and heads the first time. After that it starts quickly.
-- **Vanilla item pictures (optional):** these come from your own Minecraft 26.2 game file, found automatically if you use Prism Launcher. Without it, some plain Minecraft items show their name instead of a picture. Everything else still works.
+- **Vanilla item pictures:** if you have Minecraft 26.2 installed through Prism Launcher, the app uses that. If not, on the first launch it downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB, in `texture_cache/`) and throws the rest away. The game itself is never stored or shared, and none of it is in this repository.
 - **Some stats show 0 or "Unavailable"?** That player has turned off their API settings in SkyBlock (Settings → API Settings), so Hypixel doesn't share that data.
 - **Prices** on the money pages and networth come from the Hypixel bazaar and auction data, so they need an internet connection.
 - The app is still in development, so you might hit the odd bug. Please open an issue if you do!
@@ -188,7 +188,7 @@ Through the backend of this project, I'm getting practical experience with:
 - [NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (MIT) for pet numbers, accessory data, and pet, dungeon and slayer boss heads.
 - [SkyCrypt](https://github.com/SkyCryptWebsite) for the inspiration.
 - [PrismarineJS minecraft-data](https://github.com/PrismarineJS/minecraft-data) (MIT) for the legacy item names.
-- Mojang for player skins.
+- Mojang for player skins and the vanilla item pictures (downloaded from Mojang's servers on your PC).
 
 ## Licence
 

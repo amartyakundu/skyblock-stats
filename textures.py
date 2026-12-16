@@ -6,12 +6,14 @@
 #      Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
 #   2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
 #      then kept in heads/ for good (build_heads.py fills it on the first run)
-#   3. Vanilla Minecraft - read from the user's OWN Minecraft install (never copied here)
+#   3. Vanilla Minecraft - read from the user's own Minecraft install, or if there isn't one,
+#      the item and block pictures are pulled once from Mojang's official download (never in git)
 #      Old item number (276) -> modern name (diamond_sword) -> model -> texture
 #      Leather armour is tinted with its dye colour.
 # If anything is missing we return None and the GUI just shows the name.
 
 import base64
+import hashlib
 import io
 import json
 import math
@@ -47,6 +49,10 @@ MINECRAFT_JAR = find_minecraft_jar()
 
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
 
+# No Minecraft install? Get the same version's pictures from Mojang's own servers
+MINECRAFT_VERSION = "26.2"
+VERSION_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+
 # Pet heads: NEU's item files hold each pet's head skin (MIT licence)
 NEU_ITEMS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/items/"
 PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
@@ -57,6 +63,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
 HEADS_FOLDER = os.path.join(HERE, "heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
 PET_HEADS_FILE = os.path.join(HEADS_FOLDER, "pet_heads.json")
+VANILLA_FILE = os.path.join(CACHE_FOLDER, f"minecraft_{MINECRAFT_VERSION}_pictures.zip")   # only the picture files
 
 ICON_SIZE = 32
 DEFAULT_LEATHER_COLOR = 0xA06540   # undyed leather brown
@@ -97,7 +104,11 @@ def open_slim_zip(path):
 class TextureLoader:
 
     def __init__(self, jar_path=MINECRAFT_JAR):
-        self.minecraft = open_slim_zip(jar_path) if os.path.exists(jar_path) else None
+        self.minecraft = None
+        if os.path.exists(jar_path):
+            self.minecraft = open_slim_zip(jar_path)
+        elif os.path.exists(VANILLA_FILE):
+            self.minecraft = open_slim_zip(VANILLA_FILE)     # downloaded on an earlier run
         self.hypixel_pack = None
         self.tried_hypixel_pack = False
         self.icons = {}   # already-made icons, so each item is only built once
@@ -121,6 +132,35 @@ class TextureLoader:
                 self.hypixel_pack = open_slim_zip(pack_file)
         except Exception:
             self.hypixel_pack = None    # no pack: we still have vanilla + heads
+        if self.minecraft is None:
+            try:
+                vanilla_file = self.download_vanilla_pictures(on_status)
+                if vanilla_file:
+                    self.minecraft = open_slim_zip(vanilla_file)
+            except Exception:
+                self.minecraft = None   # offline: plain items show their name
+
+    def download_vanilla_pictures(self, on_status):
+        # Download the Minecraft client from Mojang once and keep only the
+        # picture files (models + textures), not the game itself
+        manifest = httpx.get(VERSION_MANIFEST_URL, timeout=15).json()
+        version = next(v for v in manifest["versions"] if v["id"] == MINECRAFT_VERSION)
+        client = httpx.get(version["url"], timeout=15).json()["downloads"]["client"]
+        if on_status:
+            on_status("Downloading Minecraft's item pictures (first time only)...")
+        download = httpx.get(client["url"], timeout=180)
+        download.raise_for_status()
+        if hashlib.sha1(download.content).hexdigest() != client["sha1"]:
+            return None     # broken download: try again next launch
+
+        os.makedirs(CACHE_FOLDER, exist_ok=True)
+        jar = open_slim_zip(io.BytesIO(download.content))
+        temp_file = VANILLA_FILE + ".tmp"
+        with zipfile.ZipFile(temp_file, "w", zipfile.ZIP_DEFLATED) as pictures:
+            for info in jar.filelist:
+                pictures.writestr(info.filename, jar.read(info.filename))
+        os.replace(temp_file, VANILLA_FILE)     # only a finished file gets the real name
+        return VANILLA_FILE
 
     def get_hypixel_pack_file(self, on_status):
         os.makedirs(CACHE_FOLDER, exist_ok=True)
