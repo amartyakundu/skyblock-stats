@@ -28,7 +28,11 @@ import httpx
 from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageTk
 
 from accessories import get_resource_display
-from api import InvalidUsernameError, load_forge_prices, load_skyblock_data
+from api import InvalidUsernameError, load_forge_prices, load_market_prices, load_skyblock_data
+from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
+                  load_shop as load_bits_shop)
+from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_bazaar_id, get_skin_url,
+                      search_items)
 from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
                    get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
 from formatting import format_money, format_level
@@ -215,13 +219,43 @@ FORGE_CARD_WIDTH = 250        # cards are at least this wide; as many columns as
 FORGE_ROWS_PER_PAGE = 4       # rows of cards per page, then Next
 FORGE_REFRESH_SECONDS = 5 * 60
 
+# Bits page: the "Ignore ..." options (setting, chip text)
+BITS_TOGGLES = [("ignore_enrichments", "Enrichments"), ("ignore_abicases", "Abicases"),
+                ("ignore_dyes", "Dyes"), ("ignore_enchantments", "Enchantments")]
+
+# gear bonus line: "Mining Fortune" -> "MngFrt" (anything not here shows its full name)
+STAT_SHORT = {
+    "Health": "HP", "Defense": "Def", "Strength": "Str", "Speed": "Spd", "Crit Chance": "CC",
+    "Crit Damage": "CD", "Intelligence": "Int", "Bonus Attack Speed": "Atk Spd",
+    "Ferocity": "Fero", "Ability Damage": "AD", "True Defense": "TDef", "Magic Find": "MF",
+    "Pet Luck": "PL", "Sea Creature Chance": "SCC", "Fishing Speed": "FshSpd",
+    "Health Regen": "HReg", "Heat Resistance": "HRes", "Cold Resistance": "CRes",
+    "Vitality": "Vit", "Mending": "Mend", "Mining Speed": "MngSpd", "Mining Fortune": "MngFrt",
+    "Farming Fortune": "FrmFrt", "Foraging Fortune": "FrgFrt", "Pristine": "Prs",
+    "Swing Range": "Range", "Combat Wisdom": "CW", "Mining Wisdom": "MW",
+}
+STAT_ORDER = ["Defense", "Health", "Heat Resistance", "Cold Resistance", "True Defense", "Strength",
+              "Crit Chance", "Crit Damage", "Intelligence", "Speed", "Ferocity",
+              "Mining Fortune", "Mining Speed"]
+
+# Inventory page list: section name -> SkyBlock id its picture comes from
+INVENTORY_SECTIONS = [
+    ("Inventory", "CHEST"), ("Backpack", "JUMBO_BACKPACK"), ("Ender Chest", "ENDER_CHEST"),
+    ("Personal Vault", "IRON_CHEST"), ("Accessory Bag", "BAG_OF_GOLD"),
+    ("Potion Bag", "GOD_POTION_2"), ("Fishing Bag", "LARGE_BAIT_SACK"), ("Quiver", "ARROW"),
+    ("Sacks", "LARGE_ENCHANTED_MINING_SACK"), ("Wardrobe", "ARMOR_STAND"),
+    ("Rift Inventory", "RIFT_PRISM"), ("Rift Ender Chest", "ENDER_CHEST"),
+]
+
+# the player's pages are sections of one long page; the menu jumps to them
+SCROLL_PAGES = ["Overview", "Accessories", "Pets", "Inventory", "Dungeons", "Slayer"]
+
 # The menu: (group title, [(page name, is it ready yet?)])
 MENU = [
-    ("PROFILE", [("Overview", True), ("Skills", True)]),
-    ("ITEMS", [("Gear", True), ("Accessories", True), ("Pets", True), ("Inventory", True),
-               ("Storage", True)]),  # ender chest, backpacks, vault, bags
+    ("PROFILE", [("Overview", True)]),
+    ("ITEMS", [("Accessories", True), ("Pets", True), ("Inventory", True)]),
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
-    ("MONEY", [("Forge", True)]),
+    ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True)]),
     ("PROGRESS", [("Collections", False), ("Minions", False)]),
 ]
 
@@ -682,6 +716,19 @@ def rounded_tile(width, height, radius, color):
     return TILE_PICTURES[key]
 
 
+def make_gear_tile(size, radius, color, flag=None):
+    key = ("gear_tile", size, radius, color, flag)
+    if key not in TILE_PICTURES:
+        tile = rounded_tile(size, size, radius, color).copy()
+        if flag:
+            corner = Image.new("RGBA", tile.size, (0, 0, 0, 0))
+            ImageDraw.Draw(corner).polygon([(size - size // 4, 0), (size, 0), (size, size // 4)], fill=flag)
+            corner.putalpha(ImageChops.multiply(corner.getchannel("A"), tile.getchannel("A")))
+            tile.alpha_composite(corner)
+        TILE_PICTURES[key] = tile
+    return TILE_PICTURES[key]
+
+
 def get_photo(picture, size, key=None):
     # PIL picture -> tkinter image at this size, made once and reused
     key = key or (id(picture), size)
@@ -839,9 +886,10 @@ class TileGrid(tk.Canvas):
                                  fill=tile.get("fallback_color", TEXT),
                                  font=("Roboto", -px(fallback_size), "bold"))
 
-            if tile.get("count", 0) > 1:     # stack size, bottom-right of the square
+            count_text = tile.get("count_text") or (str(tile["count"]) if tile.get("count", 0) > 1 else None)
+            if count_text:                   # stack size, bottom-right of the square
                 self.create_text(left + px(inner_pad + tile_size - 4), top + px(inner_pad + tile_size - 2),
-                                 text=str(tile["count"]), anchor="se", fill=TEXT,
+                                 text=count_text, anchor="se", fill=TEXT,
                                  font=("Roboto", -px(12), "bold"))
 
             if tile.get("badge"):            # small dot, top-right corner
@@ -916,6 +964,174 @@ def get_bar_photo(width, height, color):
         picture = rounded_tile(width, height, height // 2, color)
         BAR_PHOTOS[key] = (picture, ImageTk.PhotoImage(picture))
     return BAR_PHOTOS[key][1]
+
+
+def repaint_now(widget):
+    # Windows only repaints the bits a scroll uncovered once the app goes idle; mid-glide it never
+    # does, so old pictures get dragged along (ghost copies). This makes it repaint straight away.
+    if WINDOWS:
+        # RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
+        ctypes.windll.user32.RedrawWindow(widget.winfo_id(), None, None, 0x0001 | 0x0080 | 0x0100)
+    widget.update()                          # Tk draws what Windows asked for
+
+
+class SmoothScroll:
+    # A page's wheel scrolling and menu jumps glide there instead of snapping.
+    # CustomTkinter's wheel handler calls canvas.yview("scroll", n, "units"): that call is
+    # caught here and turned into a target; every frame moves part of the way to it.
+
+    WHEEL_SPEED = 3          # Windows scrolls 20px a notch by default: 60 feels like a browser
+
+    def __init__(self, frame):
+        self.canvas = frame._parent_canvas
+        self.real_yview = self.canvas.yview
+        self.canvas.yview = self.yview
+        self.canvas.yview_scroll = self.yview_scroll         # Linux wheel
+        frame._scrollbar.configure(command=self.from_scrollbar)
+        self.position = 0
+        self.target = 0
+        self.start = 0                       # where this glide began, and when
+        self.began = 0
+        self.duration = 0
+        self.job = None
+        self.jumping = False                 # a menu jump is still on its way
+
+    def yview(self, *args):
+        if len(args) == 3 and args[0] == "scroll" and args[2] == "units":
+            self.yview_scroll(int(args[1]), "units")
+            return None
+        return self.real_yview(*args)
+
+    def yview_scroll(self, number, what):
+        if what != "units":
+            self.stop()
+            self.real_yview("scroll", number, what)
+            return
+        step = int(self.canvas.cget("yscrollincrement") or 1)
+        if step == 1:
+            step = self.WHEEL_SPEED
+        start = self.target if self.job else self.get_position()
+        self.glide_to(start + number * step)
+
+    def from_scrollbar(self, *args):
+        self.stop()                          # dragging the bar: follow the mouse exactly
+        result = self.real_yview(*args)
+        repaint_now(self.canvas)
+        return result
+
+    def get_sizes(self):
+        # (height of everything, height of the window onto it), in pixels
+        region = str(self.canvas.cget("scrollregion")).split()
+        total = float(region[3]) if len(region) == 4 else float(self.canvas.winfo_height())
+        return max(total, 1), self.canvas.winfo_height()
+
+    def get_position(self):
+        total, _ = self.get_sizes()
+        return self.real_yview()[0] * total
+
+    def glide_to(self, pixels, jump=False):
+        # timed, not counted in frames: a slow frame just skips ahead, it never drags on
+        total, view = self.get_sizes()
+        if self.job is None:
+            self.position = self.get_position()
+        self.target = max(0, min(pixels, total - view))
+        self.start, self.began = self.position, time.perf_counter()
+        distance = abs(self.target - self.start)
+        self.duration = min(0.45, 0.16 + distance / 12000)    # longer trips take a bit longer
+        self.jumping = jump
+        if self.job is None:
+            self.step()
+
+    def step(self):
+        done = min(1, (time.perf_counter() - self.began) / max(self.duration, 0.001))
+        eased = 1 - (1 - done) ** 3          # fast then slow
+        self.position = self.start + (self.target - self.start) * eased
+        self.move()
+        if done >= 1:
+            self.job = None
+            self.jumping = False
+            return
+        self.job = self.canvas.after(8, self.step)    # a little gap: Windows gets a breather too
+
+    def move(self):
+        total, _ = self.get_sizes()
+        self.real_yview("moveto", self.position / total)
+        repaint_now(self.canvas)
+
+    def stop(self):
+        if self.job is not None:
+            self.canvas.after_cancel(self.job)
+            self.job = None
+        self.jumping = False
+
+    def jump_now(self, pixels):
+        # straight there, no gliding (a page that isn't on screen yet)
+        self.stop()
+        total, _ = self.get_sizes()
+        self.target = self.position = pixels
+        self.real_yview("moveto", pixels / total)
+
+
+class GrowArea:
+    # A strip of the page whose contents get swapped (toggles, inventory sections).
+    # Its height glides from the old size to the new one instead of jumping.
+
+    DURATION = 0.22          # seconds
+
+    def __init__(self, parent, **pack_options):
+        self.clip = tk.Frame(parent, bg=get_background(parent), height=1, bd=0, highlightthickness=0)
+        self.clip.pack(**(pack_options or {"fill": "x"}))
+        self.clip.pack_propagate(False)
+        self.inner = None
+        self.job = None
+
+    def show(self, build):
+        # build(frame) fills a new frame; it replaces the old one with a glide
+        new = ctk.CTkFrame(self.clip, fg_color="transparent", height=1)   # empty: 1px, not 200
+        new.place(x=0, y=0, relwidth=1)
+        if self.inner is not None:
+            new.lower(self.inner)            # hidden under the old contents while it's built
+        build(new)
+        new.update()                         # sized fully (some parts size themselves a moment later)
+        old, self.inner = self.inner, new
+        start = self.clip.winfo_height() if old is not None else 0
+        end = new.winfo_reqheight()
+        new.bind("<Configure>", self.follow, add="+")
+        if old is None or not self.clip.winfo_ismapped():
+            # first time, or not on screen: no glide
+            if old is not None:
+                old.destroy()
+            self.set_height(end)
+            return
+        if end >= start:
+            old.destroy()                    # growing: new contents show while it opens up
+        self.glide(start, end, old if end < start else None)
+
+    def glide(self, start, end, old):
+        if self.job is not None:
+            self.clip.after_cancel(self.job)
+        began = time.time()
+
+        def step():
+            done = min(1, (time.time() - began) / self.DURATION)
+            eased = 1 - (1 - done) ** 3      # fast then slow
+            self.set_height(start + (end - start) * eased)
+            if done < 1:
+                self.job = self.clip.after(12, step)
+                return
+            self.job = None
+            if old is not None and old.winfo_exists():
+                old.destroy()
+            self.follow()
+        step()
+
+    def set_height(self, height):
+        self.clip.configure(height=max(1, round(height)))
+
+    def follow(self, event=None):
+        # contents changed size on their own (window resized): keep fitting them
+        if self.job is None and self.inner is not None and self.inner.winfo_exists():
+            self.set_height(self.inner.winfo_reqheight())
 
 
 class DrawnPanel(tk.Canvas):
@@ -1486,6 +1702,15 @@ class SkyblockApp(ctk.CTk):
         self.forge_icons = {}
         self.forge_page_index = 0
         self.forge_settings = {**FORGE_DEFAULTS, **load_settings().get("forge", {})}
+        self.market_prices = None      # bazaar + lowest BINs for the craft and bits pages
+        self.market_loading = False
+        self.market_error = None
+        self.market_icons = {}
+        self.bits_page_index = 0
+        self.bits_settings = {**BITS_DEFAULTS, **load_settings().get("bits", {})}
+        self.craft_settings = {**CRAFT_DEFAULTS, **load_settings().get("craft", {})}
+        self.craft_matches = []        # search results to pick from
+        self.craft_message = None      # "no item called ..." under the search box
         self.slide_id = 0              # bumps on every page switch (stops old animations)
         self.visible_page = None       # the page on top right now
         self.resize_job = None         # pending "drag stopped" check
@@ -1899,8 +2124,20 @@ class SkyblockApp(ctk.CTk):
                 for bag in storage["bags"]:
                     stored += bag["slots"]
                 stored += (storage["personal_vault"] or []) + (storage["wardrobe"] or [])
+                stored += [slot for page in storage["rift_ender_chest"] for slot in page]
                 stored = [slot for slot in stored if slot["name"] != "Empty"]
                 icons["storage"] = {id(slot): self.textures.get_item_icon(slot) for slot in stored}
+
+                # sack items and the Inventory page's list come from Hypixel's item list
+                items_info = skyblock_data["items_info"] or {}
+                icons["sack_items"] = {sack["id"]: self.get_id_display(sack["id"], items_info)
+                                       for sack in storage["sacks"]}
+                icons["sacks"] = {item_id: self.get_id_icon(display)
+                                  for item_id, display in icons["sack_items"].items()}
+                icons["inventory_menu"] = {
+                    item_id: self.get_id_icon(self.get_id_display(item_id, items_info))
+                    for _, item_id in INVENTORY_SECTIONS
+                }
 
                 # slayer boss heads
             def head(texture):
@@ -2072,15 +2309,7 @@ class SkyblockApp(ctk.CTk):
             self.back_pages.append(self.current_page)
             self.forward_pages.clear()        # new path: nothing to go forward to
         self.current_page = page_name
-
-        # highlight the chosen menu item
-        for name, button in self.menu_buttons.items():
-            if button.cget("state") == "disabled":
-                continue
-            chosen = name == page_name
-            button.configure(fg_color=SELECTED if chosen else "transparent",
-                             text_color=ACCENT if chosen else MUTED)
-
+        self.highlight_menu(page_name)
         self.tooltip.close()
         if page_name == "Settings":
             self.slide_in(self.build_settings_page())
@@ -2097,10 +2326,55 @@ class SkyblockApp(ctk.CTk):
 
         # build the section the first time (or reuse it); it slides in on top of the old one
         frame = self.build_page(page_name)
+        if page_name in SCROLL_PAGES:
+            self.jump_to_section(frame, page_name)
+            if self.visible_page is not frame:
+                self.slide_in(frame)
+            return
 
         # start each section scrolled to the top
-        frame._parent_canvas.yview_moveto(0)
+        frame.smooth.jump_now(0)
         self.slide_in(frame)
+
+    def highlight_menu(self, page_name):
+        for name, button in self.menu_buttons.items():
+            if button.cget("state") == "disabled":
+                continue
+            chosen = name == page_name
+            button.configure(fg_color=SELECTED if chosen else "transparent",
+                             text_color=ACCENT if chosen else MUTED)
+
+    def jump_to_section(self, frame, page_name):
+        # scroll the long page so this section starts at the top
+        frame.update_idletasks()
+        canvas = frame._parent_canvas
+        canvas.configure(scrollregion=canvas.bbox("all"))
+        top = self.profile_sections[page_name]["frame"].winfo_y()
+        if self.visible_page is frame:
+            frame.smooth.glide_to(top, jump=True)
+        else:
+            frame.smooth.jump_now(top)          # it's about to slide in: start there
+
+    def follow_scroll(self):
+        # scrolling the long page lights up the section at the top in the menu
+        frame = self.page_frames.get("(profile)")
+        if frame is None or self.visible_page is not frame:
+            return
+        if frame.smooth.jumping:
+            return                             # a menu click is moving it: keep that one lit
+        canvas = frame._parent_canvas
+        view_top = canvas.canvasy(0)
+        line = view_top + 120 * ctk.ScalingTracker.get_widget_scaling(frame)
+        built = [name for name in SCROLL_PAGES if self.profile_sections[name]["built"]]
+        current = built[0] if built else self.current_page
+        for name in built:
+            if self.profile_sections[name]["frame"].winfo_y() <= line:
+                current = name
+        if built and view_top + canvas.winfo_height() >= frame.winfo_height() - 4:
+            current = built[-1]                # scrolled to the bottom: the last one
+        if current != self.current_page:
+            self.current_page = current
+            self.highlight_menu(current)
 
     def go_back(self):
         if self.back_pages:
@@ -2150,15 +2424,14 @@ class SkyblockApp(ctk.CTk):
     def get_page_builders(self):
         return {
             "Overview": self.show_overview_page,
-            "Skills": self.show_skills_page,
-            "Gear": self.show_gear_page,
             "Accessories": self.show_accessories_page,
             "Pets": self.show_pets_page,
             "Inventory": self.show_inventory_page,
-            "Storage": self.show_storage_page,
             "Dungeons": self.show_dungeons_page,
             "Slayer": self.show_slayer_page,
             "Forge": self.show_forge_page,
+            "Craft": self.show_craft_page,
+            "Bits": self.show_bits_page,
         }
 
     # ================= forge =================
@@ -2516,8 +2789,494 @@ class SkyblockApp(ctk.CTk):
             lore.append("§cYou still need: " + ", ".join(row["problems"]))
         return {"name": code + row["name"], "rarity": row["rarity"], "lore": lore}
 
+    # ================= craft vs buy + bits (shared prices) =================
+
+    def load_market_prices(self):
+        if self.market_loading:
+            return
+        self.market_loading = True
+        threading.Thread(target=self.fetch_market_prices, daemon=True).start()
+
+    def fetch_market_prices(self):  # background thread
+        try:
+            prices = load_market_prices()
+            icons = self.make_market_icons([entry["id"] for entry in load_bits_shop()])
+            error = None
+        except (RuntimeError, httpx.RequestError, ValueError) as problem:
+            prices, icons, error = None, {}, str(problem)
+        self.after(0, self.market_prices_loaded, prices, icons, error)
+
+    def market_prices_loaded(self, prices, icons, error):
+        self.market_loading = False
+        self.market_error = error
+        if prices is not None:
+            self.market_prices = prices
+        self.market_icons.update(icons)
+        self.redraw_market()
+        threading.Thread(target=self.load_late_heads, daemon=True).start()   # heads not drawn yet
+
+    def redraw_market(self):
+        for name in ("craft_panel", "bits_panel"):
+            panel = getattr(self, name, None)
+            if panel is not None and panel.winfo_exists():
+                panel.redraw(panel.drawn_width or self.get_page_width())
+
+    def make_market_icons(self, item_ids):
+        # pictures for shop items and materials; books share the enchanted book picture
+        items_info = (self.skyblock_data or {}).get("items_info") or {}
+        icons = {}
+        for item_id in item_ids:
+            if item_id in self.market_icons:
+                continue
+            picture_id = get_bazaar_id(item_id)
+            if ";" in item_id:
+                picture_id = "ENCHANTED_BOOK"
+            skin_url = get_skin_url(item_id)
+            try:
+                if picture_id in items_info:
+                    display = get_resource_display(items_info[picture_id])
+                    if skin_url and not display["skin_url"]:
+                        display["skin_url"] = skin_url
+                        display["item_model"] = None
+                    icons[item_id] = self.textures.get_item_icon(display)
+                elif skin_url:
+                    # not in Hypixel's list (dyes, abicases): a head from NEU's skin
+                    display = {"slot": "", "name": item_id, "rarity": "Common", "stars": 0, "master_stars": 0,
+                               "item_id": 0, "damage": 0, "skin_url": skin_url, "leather_color": None,
+                               "item_model": None, "lore": []}
+                    icons[item_id] = self.textures.get_item_icon(display)
+                else:
+                    icons[item_id] = None
+            except Exception:
+                icons[item_id] = None        # a broken picture should never stop the page
+        return icons
+
+    def market_prices_old(self):
+        prices = self.market_prices
+        return prices is None or time.time() - prices["fetched"] > FORGE_REFRESH_SECONDS
+
+    def save_market_setting(self, page, settings):
+        saved = load_settings()
+        saved[page] = settings
+        try:
+            save_settings(saved)
+        except OSError:
+            pass                           # can't save: still changes, just not remembered
+
+    def draw_market_waiting(self, panel, left, right):
+        # first visit: prices still on their way (or they failed)
+        px = panel.px
+        panel.outlined_box(left, 0, right, px(90), CARD, CARD_OUTLINE, radius=14, thickness=1)
+        if self.market_error and not self.market_loading:
+            panel.text(left + px(22), px(32), "Couldn't load prices: " + self.market_error, RED)
+            link_width = panel.text(left + px(22), px(62), "Try again  ›", ACCENT, bold=True)
+            panel.link(left + px(16), px(48), left + px(28) + link_width, px(76), self.load_market_prices)
+        else:
+            panel.text(left + px(22), px(45), "Loading bazaar and auction prices...", MUTED)
+        return px(98)
+
+    def draw_market_refresh(self, panel, right, top):
+        # prices age + refresh link, top right of a header card
+        px = panel.px
+        fetched = time.strftime("%H:%M", time.localtime(self.market_prices["fetched"]))
+        refresh = "Refreshing..." if self.market_loading else "Refresh prices  ›"
+        link_width = panel.text(right - px(22), top + px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
+        if not self.market_loading:
+            panel.link(right - px(30) - link_width, top + px(16), right - px(14), top + px(44),
+                       self.load_market_prices)
+        panel.text(right - px(22), top + px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
+
+    def draw_chip_rows(self, panel, left, right, top, rows, first_row_height=0):
+        # option rows as chips inside one card: [(label, [(text, chosen, command)])]
+        # first_row_height leaves room at the top for something drawn by the caller
+        px = panel.px
+        chip_height, gap = px(28), px(8)
+        label_width = px(130)
+        placed = []
+        y = top + px(18) + first_row_height
+        for label, chips in rows:
+            x = left + px(22) + label_width
+            placed.append(("label", left + px(22), y, label, None, None))
+            for text, chosen, command in chips:
+                chip_width = panel.measure(text, 13, True) + px(24)
+                if x + chip_width > right - px(22) and x > left + px(22) + label_width:
+                    x = left + px(22) + label_width
+                    y += chip_height + gap
+                placed.append(("chip", x, y, text, chosen, command))
+                x += chip_width + gap
+            y += chip_height + gap + px(4)
+        bottom = y + px(10)
+        panel.outlined_box(left, top, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        for kind, x, y, text, chosen, command in placed:
+            if kind == "label":
+                panel.text(x, y + chip_height / 2, text, MUTED, size=13, bold=True)
+                continue
+            chip_width = panel.measure(text, 13, True) + px(24)
+            panel.box(x, y, x + chip_width, y + chip_height, SELECTED if chosen else BUTTON, radius=8)
+            panel.text(x + chip_width / 2, y + chip_height / 2, text, ACCENT if chosen else MUTED,
+                       size=13, bold=True, anchor="center")
+            panel.link(x, y, x + chip_width, y + chip_height, command)
+        return bottom
+
+    def draw_market_credits(self, panel, left, right, top, recipes):
+        px = panel.px
+        middle = (left + right) / 2
+        width = panel.text(middle, top, "AH prices provided by SkyCofl", MUTED, size=12, anchor="center")
+        panel.link(middle - width / 2, top - px(10), middle + width / 2, top + px(10),
+                   lambda: webbrowser.open("https://sky.coflnet.com/data"))
+        source = "Bazaar prices from Hypixel"
+        if recipes:
+            source += "  ·  Recipes from NotEnoughUpdates"
+        panel.text(middle, top + px(20), source, MUTED, size=12, anchor="center")
+        return top + px(32)
+
+    # ----- craft vs buy -----
+
+    def show_craft_page(self):
+        # look up one item: cheaper to craft it or to buy it?
+        self.section_heading.configure(text="Craft or Buy")
+        self.craft_panel = DrawnPanel(self.page_frame, self, self.draw_craft)
+        self.craft_panel.pack(fill="x")
+        self.craft_panel.draw_now(self.get_page_width())
+        if self.market_prices_old():
+            self.load_market_prices()
+
+    def set_craft_setting(self, key, value):
+        self.craft_settings[key] = value
+        self.save_market_setting("craft", self.craft_settings)
+        self.redraw_market()
+
+    def craft_lookup(self, text):
+        # Enter / Look up: one clear match opens it, several show as choices
+        items_info = (self.skyblock_data or {}).get("items_info") or {}
+        matches = search_items(text, items_info)
+        self.craft_matches = []
+        self.craft_message = None
+        if text.strip() == "":
+            self.craft_message = "Type an item name, like Terminator."
+        elif not matches:
+            self.craft_message = f"No craftable item called \"{text.strip()}\"."
+        elif len(matches) == 1 or matches[0][1].lower() == text.strip().lower():
+            self.pick_craft_item(matches[0][0])
+            return
+        else:
+            self.craft_matches = matches
+        self.redraw_market()
+
+    def pick_craft_item(self, item_id):
+        self.craft_matches = []
+        self.craft_message = None
+        entry = getattr(self.craft_panel, "craft_entry", None)
+        if entry is not None:
+            entry.delete(0, "end")
+        self.set_craft_setting("item", item_id)
+
+    def draw_craft(self, panel, width):
+        px = panel.px
+        left, right = px(8), width - px(8)
+        if self.market_prices is None:
+            return self.draw_market_waiting(panel, left, right)
+
+        top = self.draw_craft_search(panel, left, right)
+        settings = self.craft_settings
+        rows = [
+            ("Buy with", [(text, settings["buy"] == value, lambda value=value: self.set_craft_setting("buy", value))
+                          for value, text in (("insta_buy", "Insta-buy"), ("buy_order", "Buy order"))]),
+            ("Options", [("Craft parts myself", settings["chains"],
+                          lambda: self.set_craft_setting("chains", not settings["chains"]))]),
+        ]
+        top = self.draw_chip_rows(panel, left, right, top, rows) + px(16)
+        if settings["item"] is not None:
+            items_info = (self.skyblock_data or {}).get("items_info") or {}
+            result = compare_craft_and_buy(settings["item"], self.market_prices, settings, items_info)
+            top = self.draw_craft_result(panel, left, right, top, result)
+        return self.draw_market_credits(panel, left, right, top + px(24), True) + px(8)
+
+    def draw_craft_search(self, panel, left, right):
+        # search box + matches to pick from
+        px = panel.px
+        height = px(28)
+        lines = 0
+        if self.craft_matches:
+            lines = 1
+        if self.craft_message:
+            lines = 1
+        bottom = px(110) + lines * px(44)
+        panel.outlined_box(left, 0, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=18, bold=True)
+        self.draw_market_refresh(panel, right, 0)
+
+        entry = getattr(panel, "craft_entry", None)
+        if entry is None:          # made once per panel; every redraw just places it again
+            entry = tk.Entry(panel, bg=BUTTON, fg=TEXT, insertbackground=TEXT, relief="flat",
+                             font=get_font(px(13), True), highlightthickness=1,
+                             highlightbackground=CARD_OUTLINE, highlightcolor=ACCENT)
+            entry.bind("<Return>", lambda event: self.craft_lookup(entry.get()))
+            panel.craft_entry = entry
+        y = px(62)
+        entry_width = px(280)
+        panel.create_window(left + px(22), y, anchor="nw", window=entry, width=entry_width, height=height)
+        x = left + px(22) + entry_width + px(8)
+        chip_width = panel.measure("Look up", 13, True) + px(24)
+        panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
+        panel.text(x + chip_width / 2, y + height / 2, "Look up", ACCENT, size=13, bold=True, anchor="center")
+        panel.link(x, y, x + chip_width, y + height, lambda: self.craft_lookup(entry.get()))
+        panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Hyperion, Null Blade", MUTED, size=12)
+
+        y += height + px(16)
+        if self.craft_message:
+            panel.text(left + px(22), y + height / 2, self.craft_message, RED, size=13)
+        elif self.craft_matches:
+            x = left + px(22) + panel.text(left + px(22), y + height / 2, "Did you mean:", MUTED, size=13) + px(10)
+            for item_id, name in self.craft_matches:
+                chip_width = panel.measure(name, 13, True) + px(24)
+                if x + chip_width > right - px(22):
+                    break                  # only what fits on one line
+                panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
+                panel.text(x + chip_width / 2, y + height / 2, name, ACCENT, size=13, bold=True, anchor="center")
+                panel.link(x, y, x + chip_width, y + height, lambda item_id=item_id: self.pick_craft_item(item_id))
+                x += chip_width + px(8)
+        return bottom + px(16)
+
+    def draw_craft_result(self, panel, left, right, top, result):
+        px = panel.px
+        craft = result["craft"]
+
+        def money(value):
+            return format_money(value) if value is not None else "no price"
+
+        # the materials as rows (parts made yourself are indented under what they're for)
+        rows = []
+        if craft is not None:
+            self.add_craft_rows(rows, craft["materials"], 0)
+        missing = []
+        for row in rows:
+            if row["id"] not in self.market_icons:
+                missing.append(row["id"])
+        if result["id"] not in self.market_icons:
+            missing.append(result["id"])
+        if missing:
+            self.market_icons.update(self.make_market_icons(missing))
+            threading.Thread(target=self.load_late_heads, daemon=True).start()   # heads not drawn yet
+
+        row_height = px(30)
+        height = px(150) + len(rows) * row_height + (px(40) if rows else px(10))
+        if craft is not None and craft["unpriced"]:
+            height += px(26)
+        panel.outlined_box(left, top, right, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+
+        # name + verdict
+        x = left + px(22)
+        icon = self.market_icons.get(result["id"])
+        if icon is not None:
+            panel.picture(x, top + px(32), icon, px(34), anchor="w")
+            x += px(46)
+        panel.text(x, top + px(32), result["name"], RARITY_COLORS.get(result["rarity"], TEXT), size=18, bold=True)
+        if result["verdict"] == "craft" and result["difference"] is not None:
+            verdict, colour = f"Craft it: saves {format_money(result['difference'])}", GREEN
+        elif result["verdict"] == "craft":
+            verdict, colour = "Craft it: nobody is selling one right now", GREEN
+        elif result["verdict"] == "buy" and result["difference"] is not None:
+            verdict, colour = f"Buy it: {format_money(-result['difference'])} cheaper than crafting", BLUE
+        elif result["verdict"] == "buy":
+            verdict, colour = "Buy it: no recipe to craft it", BLUE
+        else:
+            verdict, colour = "No prices for this item or its materials", RED
+        panel.text(left + px(22), top + px(72), verdict, colour, size=16, bold=True)
+
+        where = {"bazaar": "Bazaar", "ah": "Lowest BIN"}.get(result["buy_source"], "")
+        buy_text = money(result["buy_price"]) + (f"  ({where})" if where else "")
+        craft_text = money(craft["cost"]) if craft is not None else "no recipe"
+        if craft is not None and craft["batch"] > 1:
+            craft_text += f"  (recipe makes {craft['batch']}, this is per item)"
+        if craft is not None and craft["how"] == "forge":
+            craft_text += "  (forged)"
+        label_width = px(110)
+        panel.text(left + px(22), top + px(104), "Buy price", MUTED, size=13)
+        panel.text(left + px(22) + label_width, top + px(104), buy_text, TEXT, size=13, bold=True)
+        panel.text(left + px(22), top + px(128), "Craft cost", MUTED, size=13)
+        panel.text(left + px(22) + label_width, top + px(128), craft_text, TEXT, size=13, bold=True)
+
+        # materials table
+        y = top + px(150)
+        if rows:
+            panel.text(left + px(22), y + px(14), "Materials", MUTED, size=13, bold=True)
+            panel.text(right - px(22), y + px(14), "Total", MUTED, size=13, bold=True, anchor="e")
+            panel.text(right - px(160), y + px(14), "Each", MUTED, size=13, bold=True, anchor="e")
+            panel.text(right - px(300), y + px(14), "From", MUTED, size=13, bold=True, anchor="e")
+            y += px(34)
+        sources = {"bazaar": "Bazaar", "ah": "Lowest BIN", "craft": "Craft it", "forge": "Forge it", "coins": "Coins"}
+        for row in rows:
+            x = left + px(22) + row["depth"] * px(28)
+            if row["depth"]:
+                panel.text(x - px(16), y + row_height / 2, "└", FAINT, size=13)
+            icon = self.market_icons.get(row["id"])
+            if icon is not None:
+                panel.picture(x, y + row_height / 2, icon, px(24), anchor="w")
+            x += px(32)
+            panel.text(x, y + row_height / 2, f"{row['count']:g}x {row['name']}", TEXT, size=13,
+                       bold=row["depth"] == 0)
+            source = sources.get(row["source"], "no price")
+            panel.text(right - px(300), y + row_height / 2, source, RED if row["source"] is None else MUTED,
+                       size=13, anchor="e")
+            panel.text(right - px(160), y + row_height / 2, money(row["price"]), TEXT, size=13, anchor="e")
+            panel.text(right - px(22), y + row_height / 2, money(row["total"]), GOLD, size=13, bold=True, anchor="e")
+            y += row_height
+        if craft is not None and craft["unpriced"]:
+            panel.text(left + px(22), y + px(14), "No price for: " + ", ".join(craft["unpriced"])
+                       + " (left out of the craft cost)", RED, size=13)
+        return top + height
+
+    def add_craft_rows(self, rows, materials, depth):
+        # flattens the material tree: each part made yourself is followed by its own parts
+        for material in materials:
+            rows.append({**material, "depth": depth})
+            if material["parts"] is not None:
+                self.add_craft_rows(rows, material["parts"]["materials"], depth + 1)
+
+    # ----- bits -----
+
+    def show_bits_page(self):
+        # coins per bit for everything Elizabeth sells, like SkyHelper's /bits
+        self.section_heading.configure(text="Bits Shop")
+        self.bits_panel = DrawnPanel(self.page_frame, self, self.draw_bits)
+        self.bits_panel.pack(fill="x")
+        self.bits_panel.draw_now(self.get_page_width())
+        if self.market_prices_old():
+            self.load_market_prices()
+
+    def set_bits_setting(self, key, value):
+        self.bits_settings[key] = value
+        self.bits_page_index = 0
+        self.save_market_setting("bits", self.bits_settings)
+        self.redraw_market()
+
+    def turn_bits_page(self, step):
+        self.bits_page_index += step
+        self.redraw_market()
+
+    def draw_bits(self, panel, width):
+        px = panel.px
+        left, right = px(8), width - px(8)
+        if self.market_prices is None:
+            return self.draw_market_waiting(panel, left, right)
+
+        items_info = (self.skyblock_data or {}).get("items_info") or {}
+        rows = get_bits_rows(self.market_prices, self.bits_settings, items_info)
+        shown, notes = filter_bits(rows, self.bits_settings)
+
+        # header
+        priced = len([row for row in rows if row["coins"] is not None])
+        height = px(100) + len(notes) * px(22)
+        panel.outlined_box(left, 0, right, height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        panel.text(left + px(22), px(30), "Best things to buy with bits", ACCENT, size=18, bold=True)
+        x = left + px(22)
+        for text, colour in (("Showing ", MUTED), (str(len(shown)), TEXT), (" out of ", MUTED),
+                             (str(priced), TEXT), (" items, sorted by what you get after tax", MUTED)):
+            x += panel.text(x, px(64), text, colour, size=14, bold=colour == TEXT)
+        for index, (label, text) in enumerate(notes):
+            y = px(92) + index * px(22)
+            label_width = panel.text(left + px(26), y, f"• {label}: ", TEXT, size=13, bold=True)
+            panel.text(left + px(26) + label_width, y, text, MUTED, size=13)
+        self.draw_market_refresh(panel, right, 0)
+        top = height + px(16)
+
+        # options
+        settings = self.bits_settings
+        choices = [
+            ("Bazaar sale", "sell", (("insta_sell", "Insta-sell"), ("sell_offer", "Sell offer"))),
+            ("Sort by", "sort", (("coins_per_bit", "Coins/bit"), ("profit", "Coins"),
+                                 ("bits_up", "Bits ↑"), ("bits_down", "Bits ↓"))),
+        ]
+        option_rows = []
+        for label, key, values in choices:
+            chips = []
+            for value, text in values:
+                chips.append((text, settings[key] == value, lambda key=key, value=value: self.set_bits_setting(key, value)))
+            option_rows.append((label, chips))
+        ignore_chips = []
+        for key, text in BITS_TOGGLES:
+            ignore_chips.append((text, settings[key], lambda key=key: self.set_bits_setting(key, not settings[key])))
+        option_rows.append(("Ignore", ignore_chips))
+        top = self.draw_chip_rows(panel, left, right, top, option_rows) + px(16)
+
+        # cards
+        gap = px(16)
+        inner = right - left
+        columns = max(1, int((inner + gap) // (px(FORGE_CARD_WIDTH) + gap)))
+        card_width = (inner - gap * (columns - 1)) / columns
+        card_height = px(150)
+        per_page = columns * FORGE_ROWS_PER_PAGE
+        pages = max(1, -(-len(shown) // per_page))
+        self.bits_page_index = max(0, min(self.bits_page_index, pages - 1))
+        start = self.bits_page_index * per_page
+        if not shown:
+            panel.outlined_box(left, top, right, top + px(70), CARD, CARD_OUTLINE, radius=14, thickness=1)
+            panel.text(left + px(22), top + px(35), "Nothing matches these options.", MUTED)
+            return self.draw_market_credits(panel, left, right, top + px(100), False) + px(8)
+        page_rows = shown[start:start + per_page]
+        for index in range(len(page_rows)):
+            x = left + (index % columns) * (card_width + gap)
+            y = top + (index // columns) * (card_height + gap)
+            self.draw_bits_card(panel, x, y, card_width, card_height, page_rows[index], start + index + 1)
+        used_rows = -(-len(page_rows) // columns)
+        top += used_rows * (card_height + gap)
+
+        # pager
+        middle = (left + right) / 2
+        panel.text(middle, top + px(16), f"Page {self.bits_page_index + 1} / {pages}", TEXT,
+                   size=14, bold=True, anchor="center")
+        if self.bits_page_index > 0:
+            width = panel.text(left + px(8), top + px(16), "‹  Previous", ACCENT, size=14, bold=True)
+            panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_bits_page(-1))
+        if self.bits_page_index < pages - 1:
+            width = panel.text(right - px(8), top + px(16), "Next  ›", ACCENT, size=14, bold=True, anchor="e")
+            panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_bits_page(1))
+        return self.draw_market_credits(panel, left, right, top + px(48), True) + px(8)
+
+    def draw_bits_card(self, panel, x, y, width, height, row, place):
+        px = panel.px
+        panel.outlined_box(x, y, x + width, y + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        colour = RARITY_COLORS.get(row["rarity"], TEXT)
+        icon = self.market_icons.get(row["id"])
+        name_x = x + px(16)
+        if icon is not None:
+            panel.picture(x + px(16), y + px(28), icon, px(30), anchor="w")
+            name_x += px(40)
+        name = f"{place}. {row['name']}"
+        room = x + width - px(16) - name_x
+        while len(name) > 4 and panel.measure(name, 14, True) > room:
+            name = name[:-2].rstrip() + "…"
+            name = name.replace("……", "…")
+        panel.text(name_x, y + px(28), name, colour, size=14, bold=True)
+        lines = [
+            ("Coins/bit", f"{row['coins_per_bit']:,.1f}", GREEN),
+            ("Bits", f"{row['bits']:,}", TEXT),
+            (f"Price ({row['sold_on']})", format_money(row["price"]), TEXT),
+            ("After tax", format_money(row["coins"]), TEXT),
+        ]
+        for index, (label, value, value_colour) in enumerate(lines):
+            line_y = y + px(62) + index * px(21)
+            panel.text(x + px(16), line_y, label, MUTED, size=13)
+            panel.text(x + width - px(16), line_y, value, value_colour, size=13, bold=True, anchor="e")
+        panel.hover_box(x, y, x + width, y + height, self.get_bits_tooltip(row))
+
+    def get_bits_tooltip(self, row):
+        code = RARITY_CODES.get(row["rarity"], "§f")
+        lore = [
+            f"§7Costs: §b{row['bits']:,} Bits",
+            f"§7Sells for: §6{format_money(row['price'])} §8({row['sold_on']})",
+            f"§7Tax: §c-{format_money(row['tax'])}",
+        ]
+        if row["extra_names"]:
+            lore.append(f"§7Also needs: §f{', '.join(row['extra_names'])} §8(-{format_money(row['extra_cost'])})")
+        lore += ["", f"§7You get: §6{format_money(row['coins'])}", f"§7Per bit: §a{row['coins_per_bit']:,.1f} coins"]
+        return {"name": code + row["name"], "rarity": row["rarity"], "lore": lore}
+
     def build_page(self, page_name):
         # first time: build the section into its own frame (hidden), then keep it
+        if page_name in SCROLL_PAGES:
+            return self.build_profile_section(page_name)
         if page_name in self.page_frames:
             return self.page_frames[page_name]
 
@@ -2534,6 +3293,35 @@ class SkyblockApp(ctk.CTk):
         self.page_frames[page_name] = frame
         return frame
 
+    def build_profile_section(self, page_name):
+        # the long page: an empty slot per section, filled the first time it's needed.
+        # Every section above is built too, so nothing above grows and pushes the view.
+        frame = self.page_frames.get("(profile)")
+        if frame is None:
+            frame = self.new_page_frame()
+            self.profile_sections = {}
+            for name in SCROLL_PAGES:
+                slot = ctk.CTkFrame(frame, fg_color="transparent", height=1)
+                slot.pack(fill="x")
+                self.profile_sections[name] = {"frame": slot, "built": False}
+            scrollbar, canvas = frame._scrollbar, frame._parent_canvas
+            canvas.configure(yscrollcommand=lambda first, last: (scrollbar.set(first, last), self.follow_scroll()))
+            self.place_page(frame, x=OFFSCREEN_X, y=0, width=self.get_page_width(), relheight=1)
+            self.page_frames["(profile)"] = frame
+
+        for name in SCROLL_PAGES[:SCROLL_PAGES.index(page_name) + 1]:
+            section = self.profile_sections[name]
+            if section["built"]:
+                continue
+            section["built"] = True
+            self.page_frame = section["frame"]
+            self.section_heading = FastLabel(
+                section["frame"], text=name, font=ctk.CTkFont(size=24, weight="bold")
+            )
+            self.section_heading.pack(anchor="w", padx=10, pady=(8 if name == SCROLL_PAGES[0] else 32, 2))
+            self.get_page_builders()[name]()
+        return frame
+
     def prebuild_pages(self, names, result_id):
         # one section per tick so the window never freezes
         if result_id != self.result_id:
@@ -2546,9 +3334,11 @@ class SkyblockApp(ctk.CTk):
         self.after(1, self.prebuild_pages, names[1:], result_id)
 
     def new_page_frame(self):
-        return ctk.CTkScrollableFrame(self.pages_holder, fg_color="transparent",
-                                      scrollbar_button_color=CARD_OUTLINE,
-                                      scrollbar_button_hover_color=FAINT)
+        frame = ctk.CTkScrollableFrame(self.pages_holder, fg_color="transparent",
+                                       scrollbar_button_color=CARD_OUTLINE,
+                                       scrollbar_button_hover_color=FAINT)
+        frame.smooth = SmoothScroll(frame)
+        return frame
 
     def get_page_width(self):
         width = self.pages_holder.winfo_width()
@@ -2654,6 +3444,7 @@ class SkyblockApp(ctk.CTk):
         accessories, dungeons, pets = data["accessories"], data["dungeons"], data["pets"]
         stat_icons = self.item_icons.get("stats", {})
         skill_icons = self.item_icons.get("skills", {})
+        gear = data["armor_and_equipment"]
         self.section_heading.pack_forget()       # the banner already says who this is
 
         def money(value):
@@ -2705,11 +3496,12 @@ class SkyblockApp(ctk.CTk):
             # --- row 2: networth donut | skill progress (stacked when narrow) ---
             two = inner > px(980)
             half = (inner - gap) / 2 if two else inner
-            height = px(330)
+            skill_height = max(px(330), self.get_skill_card_height(panel, skills))
+            height = skill_height if two else px(330)       # side by side: same height
             self.draw_networth_card(panel, left, top, half, height, networth)
             skill_left, skill_top = (left + half + gap, top) if two else (left, top + height + gap)
-            skill_height = self.draw_skill_card(panel, skill_left, skill_top, half, height, skills, skill_icons)
-            top = skill_top + max(height, skill_height) + gap
+            self.draw_skill_card(panel, skill_left, skill_top, half, skill_height, skills, skill_icons)
+            top = skill_top + skill_height + gap
 
             # --- row 3: active pet | fairy souls, catacombs, slayer ---
             small = px(96)
@@ -2728,7 +3520,17 @@ class SkyblockApp(ctk.CTk):
                     panel.text(x + px(26) + label_width, extra_top + px(32), "\u203a", ACCENT, size=15, bold=True)
                     panel.link(x + px(4), extra_top + px(8), x + column - px(4), extra_top + small - px(8),
                                lambda page=page: self.show_page(page))
-            return extra_top + small + px(8)
+            top = extra_top + small + gap
+
+            # --- row 4: armour | equipment ---
+            cards = [("Armour", "armor", gear.get("armor_set")), ("Equipment", "equipment", None)]
+            gear_height = max(self.get_gear_card_height(panel, half, gear, key, armor_set)
+                              for _, key, armor_set in cards)
+            for index, (title, key, armor_set) in enumerate(cards):
+                x, y = (left + index * (half + gap), top) if two else (left, top + index * (gear_height + gap))
+                self.draw_gear_card(panel, x, y, half, gear_height, title, gear, key, armor_set)
+            bottom = top + gear_height if two else top + 2 * gear_height + gap
+            return bottom + px(8)
 
         panel = DrawnPanel(self.page_frame, self, draw)
         panel.pack(fill="x", padx=0, pady=(8, 0))
@@ -2778,26 +3580,101 @@ class SkyblockApp(ctk.CTk):
             panel.text(legend_left + px(20), y, name, MUTED, size=13)
             panel.text(legend_right, y, format_money(value), size=13, bold=True, anchor="e")
 
+    def get_skill_card_height(self, panel, skills):
+        px = panel.px
+        rows = (len(skills) + 1) // 2
+        return px(66) + rows * px(60) + px(10)
+
     def draw_skill_card(self, panel, left, top, width, height, skills, icons):
         px = panel.px
-        if not skills:
-            panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-            self.draw_card_title(panel, left, top, width, "Skill progress")
-            panel.text(left + px(22), top + px(80), "Skills unavailable (Skills API may be disabled)", MUTED)
-            return height
-        shown = skills[:8]
-        rows = (len(shown) + 1) // 2
-        needed = px(66) + rows * px(60) + px(10)
-        height = max(height, needed)
         panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        self.draw_card_title(panel, left, top, width, "Skill progress", "All skills",
-                             lambda: self.show_page("Skills"))
+        self.draw_card_title(panel, left, top, width, "Skills")
+        if not skills:
+            panel.text(left + px(22), top + px(80), "Skills unavailable (Skills API may be disabled)", MUTED)
+            return
+        maxed = sum(skill["level"] >= skill["max_level"] for skill in skills)
+        panel.text(left + width - px(22), top + px(32), f"{maxed} of {len(skills)} maxed", MUTED,
+                   size=13, bold=True, anchor="e")
         column = (width - px(44) - px(28)) / 2
-        for index, skill in enumerate(shown):
+        for index, skill in enumerate(skills):
             x = left + px(22) + (index % 2) * (column + px(28))
             y = top + px(66) + (index // 2) * px(60)
             self.draw_thick_bar(panel, x, y, column, skill, icons.get(skill["name"]))
-        return height
+            panel.hover_box(x - px(8), y - px(6), x + column + px(8), y + px(44), self.get_skill_tooltip(skill))
+
+    def get_skill_tooltip(self, skill):
+        lore = [f"§7Level: §a{skill['level']}§7/§a{skill['max_level']}", ""]
+        if skill["level"] >= skill["max_level"]:
+            lore += ["§b§lMAX LEVEL", f"§7Overflow XP: §e{format_money(skill['overflow_xp'])}"]
+        else:
+            needed = skill["xp_needed"]
+            lore.append(f"§7Progress: §e{format_money(skill['current_xp'])}§7/§e{format_money(needed)} XP")
+            if needed:
+                lore.append(f"§7To Level {skill['level'] + 1}: §e{skill['current_xp'] / needed * 100:.1f}%")
+        return {"name": skill["name"], "rarity": None, "lore": lore}
+
+    # ---------- gear (on the overview) ----------
+
+    def get_bonus_lines(self, panel, width, bonus):
+        # "Bonus: 580 Def // 660 HP // ..." split into lines that fit the card
+        stats = sorted(bonus, key=lambda stat: STAT_ORDER.index(stat["name"])
+                       if stat["name"] in STAT_ORDER else len(STAT_ORDER))
+        parts = [(f"{stat['total']:,.0f} {STAT_SHORT.get(stat['name'], stat['name'])}",
+                  MINECRAFT_COLORS.get(stat["colour"], TEXT)) for stat in stats]
+        lines, line, used = [], [], panel.measure("Bonus: ", 13, True)
+        for text, colour in parts:
+            needed = panel.measure(" // " + text, 13, True)
+            if line and used + needed > width:
+                lines.append(line)
+                line, used = [], 0
+            line.append((text, colour))
+            used += needed
+        if line:
+            lines.append(line)
+        return lines
+
+    def get_gear_card_height(self, panel, width, gear, key, armor_set):
+        px = panel.px
+        lines = len(self.get_bonus_lines(panel, width - px(44), gear.get(key + "_bonus") or []))
+        text_lines = (1 if armor_set else 0) + lines
+        return px(52) + text_lines * px(24) + px(12) + px(64) + px(20)
+
+    def draw_gear_card(self, panel, left, top, width, height, title, gear, key, armor_set):
+        px = panel.px
+        panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        self.draw_card_title(panel, left, top, width, title)
+        x, y = left + px(22), top + px(64)
+        if armor_set:
+            label = panel.text(x, y, "Set: ", MUTED, size=13, bold=True)
+            panel.text(x + label, y, armor_set["name"], RARITY_COLORS.get(armor_set["rarity"], TEXT),
+                       size=13, bold=True)
+            y += px(24)
+        for index, line in enumerate(self.get_bonus_lines(panel, width - px(44), gear.get(key + "_bonus") or [])):
+            line_x = x + (panel.text(x, y, "Bonus: ", MUTED, size=13, bold=True) if index == 0 else 0)
+            for number, (text, colour) in enumerate(line):
+                if number or index:
+                    line_x += panel.text(line_x, y, " // " if number else "// ", FAINT, size=13, bold=True)
+                line_x += panel.text(line_x, y, text, colour, size=13, bold=True)
+            y += px(24)
+
+        # one rarity-coloured tile per slot; hover for the lore
+        tile, tile_gap = px(64), px(12)
+        tile_top = top + height - px(20) - tile
+        icons = self.item_icons.get(key) or [None] * len(gear[key])
+        for index, (item, icon) in enumerate(zip(gear[key], icons)):
+            tile_left = x + index * (tile + tile_gap)
+            if item["name"] == "Empty":
+                picture = make_gear_tile(tile, px(12), blend(MUTED, CARD, 0.85))
+            else:
+                recombobulated = any("§k" in line for line in item["lore"][-2:])
+                picture = make_gear_tile(tile, px(12), RARITY_COLORS.get(item["rarity"], MUTED),
+                                         GOLD if recombobulated else None)
+            panel.create_image(tile_left, tile_top, anchor="nw",
+                               image=get_photo(picture, picture.size, ("gear", picture.size, id(picture))))
+            if icon is not None:
+                panel.picture(tile_left + tile / 2, tile_top + tile / 2, icon, px(44), anchor="center")
+            if item["lore"]:
+                panel.hover_box(tile_left, tile_top, tile_left + tile, tile_top + tile, item)
 
     def draw_thick_bar(self, panel, x, y, width, level_data, icon=None, level_text=None):
         # icon, "Farming .... 60", thick bar under it; mint when maxed, blue while levelling
@@ -2843,47 +3720,6 @@ class SkyblockApp(ctk.CTk):
         link_width = panel.text(right, middle, "All pets  \u203a", ACCENT, size=13, bold=True, anchor="e")
         panel.link(right - link_width - px(8), middle - px(16), right + px(8), middle + px(16),
                    lambda: self.show_page("Pets"))
-
-    # ---------- skills ----------
-
-    def show_skills_page(self):
-        skills = self.profile_data["skills"]
-        if not skills:
-            self.show_message("Skills unavailable (Skills API may be disabled).")
-            return
-        maxed = sum(skill["level"] >= skill["max_level"] for skill in skills)
-        self.section_heading.configure(text=f"Skills  \u00b7  {maxed} of {len(skills)} maxed")
-        icons = self.item_icons.get("skills", {})
-
-        def draw(panel, width):
-            px = panel.px
-            gap = px(16)
-            left, inner = px(8), width - px(16)
-            per_row = 3 if inner > px(900) else 2 if inner > px(560) else 1
-            card_width = (inner - gap * (per_row - 1)) / per_row
-            card_height = px(112)
-            for index, skill in enumerate(skills):
-                x = left + (index % per_row) * (card_width + gap)
-                y = px(4) + (index // per_row) * (card_height + gap)
-                panel.outlined_box(x, y, x + card_width, y + card_height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-                self.draw_thick_bar(panel, x + px(20), y + px(18), card_width - px(40), skill,
-                                    icons.get(skill["name"]), f"{skill['level']} / {skill['max_level']}")
-                if skill["level"] >= skill["max_level"]:
-                    left_text = f"{format_money(skill['overflow_xp'])} overflow XP"
-                    right_text, colour = "MAX", ACCENT
-                else:
-                    needed = skill["xp_needed"]
-                    left_text = f"{format_money(skill['current_xp'])} / {format_money(needed)} XP"
-                    right_text = f"{skill['current_xp'] / needed * 100:.1f}%" if needed else ""
-                    colour = BLUE
-                panel.text(x + px(20), y + px(84), left_text, MUTED, size=12)
-                panel.text(x + card_width - px(20), y + px(84), right_text, colour, size=12, bold=True, anchor="e")
-            rows = (len(skills) + per_row - 1) // per_row
-            return px(4) + rows * (card_height + gap)
-
-        panel = DrawnPanel(self.page_frame, self, draw)
-        panel.pack(fill="x", pady=(8, 0))
-        panel.draw_now(self.get_page_width() - 16)
 
     def add_panel(self, card, draw):
         # a drawn panel filling a card (cards are 8px in from each side of the page)
@@ -2986,32 +3822,6 @@ class SkyblockApp(ctk.CTk):
         panel.bar(left + px(12), top + px(122), width - px(24), px(12), fill, color)
         panel.text(middle, top + px(152), xp_text, MUTED, anchor="center")
 
-    def show_gear_page(self):  # item rows drawn on one panel per card
-        gear = self.profile_data["armor_and_equipment"]
-
-        for title, key in (("Armour", "armor"), ("Equipment", "equipment")):
-            icons = self.item_icons.get(key) or [None] * len(gear[key])
-            rows = list(zip(gear[key], icons))
-            self.add_panel(self.add_card(title, outline=True),
-                           lambda panel, width, rows=rows: self.draw_item_rows(panel, width, rows))
-
-        # active pet with its picture, like the Pets page
-        active = self.profile_data["pets"]["active"]
-        card = self.add_card("Active Pet", outline=True)
-        if active:
-            row = ctk.CTkFrame(card, fg_color="transparent", corner_radius=8)
-            row.pack(anchor="w", padx=10, pady=(0, 12))
-            self.add_pet_tile(row, active, show_level=False).pack(side="left", padx=(6, 12), pady=6)
-            text = ctk.CTkFrame(row, fg_color="transparent")
-            text.pack(side="left", padx=(0, 12))
-            FastLabel(text, text=f"{active['rarity_name']} {active['name']}",
-                      text_color=RARITY_COLORS.get(active["rarity_name"], TEXT),
-                      font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w")
-            FastLabel(text, text=f"Level {active['level']}", font=ctk.CTkFont(size=14)).pack(anchor="w")
-            self.tooltip.attach(row, self.get_pet_tooltip(active))
-        else:
-            self.add_note(card, "No active pet")
-
     # ---------- accessories ----------
 
     def show_accessories_page(self):
@@ -3055,28 +3865,28 @@ class SkyblockApp(ctk.CTk):
         toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=14,
                                border_width=1, border_color=CARD_OUTLINE)
         toggles.pack(fill="x", padx=8, pady=8)
-        extra_area = ctk.CTkFrame(self.page_frame, fg_color="transparent")
-        extra_area.pack(fill="x")
+        extra_area = GrowArea(self.page_frame)    # opens and closes smoothly
 
         if not hasattr(self, "accessory_toggles"):
             self.accessory_toggles = {key: False for key, *_ in sections}
 
         def refresh_extra():
             self.tooltip.close()
-            for widget in extra_area.winfo_children():
-                widget.destroy()
+            extra_area.show(build_extra)
+
+        def build_extra(area):
             for key, _, title, entries, note in sections:
                 if not self.accessory_toggles[key]:
                     continue
                 if key == "cheapest":
-                    card = self.add_card(title, parent=extra_area)
+                    card = self.add_card(title, parent=area)
                     if entries:
                         self.add_note(card, note)
                         self.add_cheapest_pages(card, entries)
                     else:
                         self.add_note(card, "No prices loaded.")
                     continue
-                card = self.add_card(f"{title} ({len(entries)})", parent=extra_area)
+                card = self.add_card(f"{title} ({len(entries)})", parent=area)
                 if entries:
                     self.add_note(card, note)
                     self.add_accessory_grid(card, entries, True)
@@ -3279,24 +4089,24 @@ class SkyblockApp(ctk.CTk):
         toggles = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=14,
                                border_width=1, border_color=CARD_OUTLINE)
         toggles.pack(fill="x", padx=8, pady=8)
-        extra_area = ctk.CTkFrame(self.page_frame, fg_color="transparent")
-        extra_area.pack(fill="x")
+        extra_area = GrowArea(self.page_frame)    # opens and closes smoothly
 
         if not hasattr(self, "pet_toggles"):
             self.pet_toggles = {"more": False, "missing": False}
 
         def refresh_extra():
             self.tooltip.close()
-            for widget in extra_area.winfo_children():
-                widget.destroy()
+            extra_area.show(build_extra)
+
+        def build_extra(area):
             if self.pet_toggles["more"]:
-                more_card = self.add_card(f"More Pets ({len(pets['more_pets'])})", parent=extra_area)
+                more_card = self.add_card(f"More Pets ({len(pets['more_pets'])})", parent=area)
                 if pets["more_pets"]:
                     self.add_pet_grid(more_card, pets["more_pets"])
                 else:
                     self.add_note(more_card, "No duplicate pets")
             if self.pet_toggles["missing"]:
-                missing_card = self.add_card(f"Missing Pets ({len(pets['missing_pets'])})", parent=extra_area)
+                missing_card = self.add_card(f"Missing Pets ({len(pets['missing_pets'])})", parent=area)
                 if pets["missing_pets"]:
                     self.add_pet_grid(missing_card, pets["missing_pets"], missing=True)
                 elif pets["total_unique_pets"] is None:
@@ -3318,41 +4128,173 @@ class SkyblockApp(ctk.CTk):
 
         refresh_extra()
 
+    # ---------- inventory (inventory, storage, bags, sacks and rift on one page) ----------
+
+    def get_id_display(self, item_id, items_info):
+        # SkyBlock id -> display data like gear.py makes (None: nothing to draw it from)
+        info = items_info.get(item_id)
+        skin_id = item_id
+        if item_id.startswith("RUNE_"):
+            kind, level = item_id[5:].rsplit("_", 1)
+            skin_id = f"{kind}_RUNE;{level}"          # NEU's name: "RUNE_LAVA_1" -> "LAVA_RUNE;1"
+        skin_url = get_skin_url(skin_id)            # NEU's skin: some heads lack one in Hypixel's list
+        if info:
+            display = get_resource_display(info)
+            if skin_url and not display["skin_url"]:
+                display["skin_url"], display["item_model"] = skin_url, None
+            return display
+        if skin_url:
+            return {"slot": "", "name": item_id, "rarity": None, "stars": 0, "master_stars": 0,
+                    "item_id": 0, "damage": 0, "skin_url": skin_url, "leather_color": None,
+                    "item_model": None, "lore": []}
+        return None
+
+    def get_sack_name(self, item_id, display):
+        # "RUNE_BLOOD_2_1" -> "Blood 2 Rune I"; anything else: its name, or the id tidied up
+        if item_id.startswith("RUNE_"):
+            kind, level = item_id[5:].rsplit("_", 1)
+            roman = ROMAN_TIERS[int(level) - 1] if level.isdigit() and 0 < int(level) <= 5 else level
+            return f"{kind.replace('_', ' ').title()} Rune {roman}"
+        if display and display["name"] != item_id:
+            return display["name"]
+        return item_id.replace("_", " ").title()
+
+    def get_id_icon(self, display):
+        if display is None:
+            return None
+        try:
+            return self.textures.get_item_icon(display)
+        except Exception:
+            return None                    # a broken picture should never stop the page
+
+    def get_inventory_sections(self):
+        # [(name, has it got anything to show?)] in the list's order
+        inventory, storage = self.profile_data["inventory"], self.profile_data["storage"]
+        bags = {bag["name"] for bag in storage["bags"]}
+        ready = {
+            "Inventory": inventory["normal"] is not None,
+            "Backpack": bool(storage["backpacks"]),
+            "Ender Chest": bool(storage["ender_chest"]),
+            "Personal Vault": storage["personal_vault"] is not None,
+            "Accessory Bag": "Accessory Bag" in bags,
+            "Potion Bag": "Potion Bag" in bags,
+            "Fishing Bag": "Fishing Bag" in bags,
+            "Quiver": "Quiver" in bags,
+            "Sacks": bool(storage["sacks"]) or "Sacks Bag" in bags,
+            "Wardrobe": storage["wardrobe"] is not None,
+            "Rift Inventory": inventory["rift"] is not None,
+            "Rift Ender Chest": bool(storage["rift_ender_chest"]),
+        }
+        sections = [(name, ready[name]) for name, _ in INVENTORY_SECTIONS]
+        # wardrobe only when the API sends it
+        return [(name, is_ready) for name, is_ready in sections if name != "Wardrobe" or is_ready]
+
     def show_inventory_page(self):
-        card = self.add_card("Inventory")
+        sections = self.get_inventory_sections()
+        chosen = getattr(self, "inventory_section", "Inventory")
+        ready = [name for name, is_ready in sections if is_ready]
+        if chosen not in ready:
+            chosen = ready[0] if ready else "Inventory"
 
-        # Normal / Rift toggle, Normal by default and remembered between pages
-        mode = getattr(self, "inventory_mode", "Normal")
-        toggle = ctk.CTkSegmentedButton(card, values=["Normal", "Rift"], command=self.switch_inventory,
-                                        **self.segment_colors())
-        toggle.set(mode)
-        toggle.pack(anchor="w", padx=16, pady=(0, 10))
+        # list on the left, a line, the chosen section on the right
+        card = ctk.CTkFrame(self.page_frame, fg_color=CARD, corner_radius=14,
+                            border_width=1, border_color=CARD_OUTLINE)
+        card.pack(fill="x", padx=8, pady=8)
+        menu = ctk.CTkFrame(card, fg_color="transparent")
+        menu.pack(side="left", fill="y", padx=(12, 0), pady=12)
+        ctk.CTkFrame(card, width=2, fg_color=CARD_OUTLINE, corner_radius=1).pack(side="left", fill="y", padx=12, pady=16)
+        self.inventory_area = GrowArea(card, side="left", fill="x", expand=True, anchor="n",
+                                       padx=(0, 12), pady=12)
 
-        self.inventory_area = ctk.CTkFrame(card, fg_color="transparent")
-        self.inventory_area.pack(fill="x", padx=12, pady=(0, 12))
-        self.draw_inventory(mode)
+        icons = self.item_icons.get("inventory_menu", {})
+        pictures = dict(INVENTORY_SECTIONS)
+        self.inventory_buttons = {}
+        for name, is_ready in sections:
+            icon = icons.get(pictures[name])
+            button = ctk.CTkButton(
+                menu, text=name, anchor="w", compound="left", width=200, height=42, corner_radius=21,
+                image=ctk.CTkImage(icon, size=(26, 26)) if icon is not None else None,
+                fg_color="transparent", hover_color=BUTTON_HOVER, text_color=MUTED,
+                text_color_disabled=FAINT, font=ctk.CTkFont(size=14, weight="bold"),
+                state="normal" if is_ready else "disabled",
+                command=lambda name=name: self.switch_inventory(name))
+            button.pack(anchor="w", pady=2)
+            self.inventory_buttons[name] = button
+        self.switch_inventory(chosen)
 
-    def segment_colors(self):
-        return {"fg_color": BUTTON, "selected_color": SELECTED, "selected_hover_color": SELECTED,
-                "unselected_color": BUTTON, "unselected_hover_color": BUTTON_HOVER,
-                "text_color": TEXT, "height": 32,
-                "font": ctk.CTkFont(size=13, weight="bold")}
-
-    def switch_inventory(self, mode):
-        self.inventory_mode = mode
+    def switch_inventory(self, name):
+        self.inventory_section = name
         self.tooltip.close()
-        for child in self.inventory_area.winfo_children():
-            child.destroy()
-        self.draw_inventory(mode)
+        for other, button in self.inventory_buttons.items():
+            if button.cget("state") == "disabled":
+                continue
+            chosen = other == name
+            button.configure(fg_color=SELECTED if chosen else "transparent",
+                             text_color=ACCENT if chosen else MUTED)
+        self.inventory_area.show(lambda area: self.build_inventory_section(area, name))
 
-    def draw_inventory(self, mode):
-        key = mode.lower()
-        grid = self.profile_data["inventory"][key]
-        if grid is None:
-            self.add_note(self.inventory_area, f"{mode} inventory is empty or the Inventory API is off.")
-            return
+    def build_inventory_section(self, area, name):
+        heading = ctk.CTkFrame(area, fg_color="transparent")
+        heading.pack(anchor="w", padx=8, pady=(0, 4))
+        FastLabel(heading, text=name, font=ctk.CTkFont(size=17, weight="bold")).pack(side="left")
+        note = self.get_section_note(name)
+        if note:
+            FastLabel(heading, text="   " + note, text_color=MUTED,
+                      font=ctk.CTkFont(size=13, weight="bold")).pack(side="left")
+        self.draw_inventory_section(area, name)
 
+    def get_section_note(self, name):
+        # small grey text next to a section's name
+        storage = self.profile_data["storage"]
+        bags = {bag["name"]: bag for bag in storage["bags"]}
+        if name == "Backpack":
+            return f"{len(storage['backpacks'])} backpacks"
+        if name in ("Ender Chest", "Rift Ender Chest"):
+            pages = storage["rift_ender_chest" if name.startswith("Rift") else "ender_chest"]
+            return f"{len(pages)} pages"
+        if name == "Sacks":
+            return f"{len(storage['sacks'])} items"
+        if name in bags:
+            return f"{bags[name]['used']} / {len(bags[name]['slots'])}"
+        return None
+
+    def draw_inventory_section(self, parent, name):
+        storage = self.profile_data["storage"]
+        area = self.side_scroller(parent)
+        bags = {bag["name"]: bag for bag in storage["bags"]}
+
+        if name in ("Inventory", "Rift Inventory"):
+            self.add_inventory_grid(area, "rift" if name == "Rift Inventory" else "normal")
+
+        elif name in ("Ender Chest", "Rift Ender Chest"):
+            pages = storage["rift_ender_chest" if name == "Rift Ender Chest" else "ender_chest"]
+            holder, blocks = self.new_flow(area), []
+            for number, page in enumerate(pages, start=1):
+                used = sum(slot["name"] != "Empty" for slot in page)
+                blocks.append(self.add_slot_grid(holder, page, f"Page {number}  ({used} / {len(page)})", pack=False))
+            self.flow_blocks(holder, blocks)
+
+        elif name == "Backpack":
+            self.draw_backpacks(area, storage["backpacks"])
+
+        elif name == "Personal Vault":
+            self.add_slot_grid(area, storage["personal_vault"])
+
+        elif name == "Wardrobe":
+            self.add_slot_grid(area, storage["wardrobe"])
+
+        elif name == "Sacks":
+            if "Sacks Bag" in bags:
+                bag = bags["Sacks Bag"]
+                self.add_slot_grid(area, bag["slots"], f"Sacks Bag  ({bag['used']} / {len(bag['slots'])})")
+            self.draw_sacks(area, storage["sacks"])
+
+        else:  # one of the bags
+            self.add_slot_grid(area, bags[name]["slots"])
+
+    def add_inventory_grid(self, area, key):
         # 3 rows of 9, a line, then the hotbar (like SkyCrypt), all on one canvas
+        grid = self.profile_data["inventory"][key]
         icons = self.item_icons.get("inventory", {}).get(key, {})
         items = grid["main"] + grid["hotbar"]
         pictures = (icons.get("main") or [None] * 27) + (icons.get("hotbar") or [None] * 9)
@@ -3366,35 +4308,63 @@ class SkyblockApp(ctk.CTk):
                 "count": item.get("count", 0),
                 "tooltip": item if filled else None,
             })
-        area = self.side_scroller(self.inventory_area)
         TileGrid(area, self, tiles, columns=9, tile_size=SLOT_SIZE, icon_size=SLOT_ICON,
                  radius=8, inner_pad=3, gap=0, breaks={3: (44, "Hotbar")}).pack()
 
-    # ---------- storage ----------
+    def draw_backpacks(self, area, backpacks):
+        chosen = getattr(self, "storage_backpack", 0)
+        chosen = chosen if chosen < len(backpacks) else 0
+        # picker: every backpack as a tile with its number, click one to open it
+        icons = self.item_icons.get("storage", {})
+        tiles = [{
+            "color": blend(RARITY_COLORS.get(backpack["rarity"], MUTED), CARD, 0.72),
+            "outline": ACCENT if index == chosen else None,
+            "icon": icons.get(id(backpack["icon"])),
+            "fallback": str(backpack["number"]), "fallback_color": TEXT,
+            "caption": str(backpack["number"]),
+            "caption_color": TEXT if index == chosen else MUTED,
+            "tooltip": backpack["icon"] if backpack["icon"]["name"] != "Empty" else None,
+        } for index, backpack in enumerate(backpacks)]
 
-    def show_storage_page(self):
-        storage = self.profile_data["storage"]
-        card = self.add_card("Storage")
-        modes = ["Ender Chest", "Backpacks", "Personal Vault", "Bags"]
-        if storage["wardrobe"]:
-            modes.append("Wardrobe")
-        mode = getattr(self, "storage_mode", "Ender Chest")
-        if mode not in modes:
-            mode = "Ender Chest"
-        toggle = ctk.CTkSegmentedButton(card, values=modes, command=self.switch_storage,
-                                        **self.segment_colors())
-        toggle.set(mode)
-        toggle.pack(anchor="w", padx=16, pady=(0, 10))
-        self.storage_area = ctk.CTkFrame(card, fg_color="transparent")
-        self.storage_area.pack(fill="x", padx=12, pady=(0, 12))
-        self.draw_storage(mode)
+        def open_backpack(index):
+            # only this section is redrawn, so the page stays where it is
+            self.storage_backpack = index
+            self.tooltip.close()
+            for child in area.winfo_children():
+                child.destroy()
+            self.draw_backpacks(area, backpacks)
 
-    def switch_storage(self, mode):
-        self.storage_mode = mode
-        self.tooltip.close()
-        for child in self.storage_area.winfo_children():
-            child.destroy()
-        self.draw_storage(mode)
+        TileGrid(area, self, tiles, columns=min(len(tiles), 9), tile_size=SLOT_SIZE, icon_size=SLOT_ICON - 6,
+                 radius=8, inner_pad=3, gap=4, on_click=open_backpack).pack(pady=(0, 6))
+        backpack = backpacks[chosen]
+        self.add_slot_grid(area, backpack["slots"],
+                           f"Backpack {backpack['number']}  \u00b7  {backpack['name']}  "
+                           f"({backpack['used']} / {len(backpack['slots'])})")
+
+    def draw_sacks(self, area, sacks):
+        # every item in the sacks, biggest pile first; hover for the exact amount
+        if not sacks:
+            return
+        icons = self.item_icons.get("sacks", {})
+        displays = self.item_icons.get("sack_items", {})
+        tiles = []
+        for sack in sacks:
+            display = displays.get(sack["id"])
+            name = self.get_sack_name(sack["id"], display)
+            rarity = display["rarity"] if display and not sack["id"].startswith("RUNE_") else None
+            count = sack["count"]
+            tiles.append({
+                "color": slot_color({"name": name, "rarity": rarity}), "icon": icons.get(sack["id"]),
+                "fallback": name[:2], "fallback_color": RARITY_COLORS.get(rarity, TEXT),
+                "count_text": f"{count:,}" if count < 10_000 else format_money(count),
+                "tooltip": {"name": name, "rarity": rarity, "lore": [f"§7In sacks: §e{count:,}"]},
+            })
+        block = ctk.CTkFrame(area, fg_color="transparent")
+        block.pack()
+        FastLabel(block, text="In your sacks", text_color=MUTED,
+                  font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w", padx=4, pady=(8, 2))
+        TileGrid(block, self, tiles, columns=9, tile_size=SLOT_SIZE, icon_size=SLOT_ICON,
+                 radius=8, inner_pad=3, gap=0).pack(anchor="w")
 
     def add_slot_grid(self, parent, slots, title=None, pack=True):  # returns its block
         # one container (9 wide) as a single canvas, like the inventory
@@ -3509,71 +4479,6 @@ class SkyblockApp(ctk.CTk):
         holder = ctk.CTkFrame(area, fg_color="transparent")
         holder.pack(fill="x")
         return holder
-
-    def draw_storage(self, mode):
-        storage = self.profile_data["storage"]
-        area = self.side_scroller(self.storage_area)
-
-        if mode == "Ender Chest":
-            if not storage["ender_chest"]:
-                self.add_note(area, "Ender chest is empty or the Inventory API is off.")
-            holder, blocks = self.new_flow(area), []
-            for number, page in enumerate(storage["ender_chest"], start=1):
-                used = sum(slot["name"] != "Empty" for slot in page)
-                blocks.append(self.add_slot_grid(holder, page, f"Page {number}  ({used} / {len(page)})", pack=False))
-            self.flow_blocks(holder, blocks)
-
-        elif mode == "Backpacks":
-            backpacks = storage["backpacks"]
-            if not backpacks:
-                self.add_note(area, "No backpacks, or the Inventory API is off.")
-                return
-            chosen = getattr(self, "storage_backpack", 0)
-            chosen = chosen if chosen < len(backpacks) else 0
-            # picker: every backpack as a tile with its number, click one to open it
-            icons = self.item_icons.get("storage", {})
-            tiles = [{
-                "color": blend(RARITY_COLORS.get(backpack["rarity"], MUTED), CARD, 0.72),
-                "outline": ACCENT if index == chosen else None,
-                "icon": icons.get(id(backpack["icon"])),
-                "fallback": str(backpack["number"]), "fallback_color": TEXT,
-                "caption": str(backpack["number"]),
-                "caption_color": TEXT if index == chosen else MUTED,
-                "tooltip": backpack["icon"] if backpack["icon"]["name"] != "Empty" else None,
-            } for index, backpack in enumerate(backpacks)]
-
-            def open_backpack(index):
-                self.storage_backpack = index
-                self.switch_storage("Backpacks")
-
-            TileGrid(area, self, tiles, columns=min(len(tiles), 18), tile_size=44, icon_size=32,
-                     radius=8, gap=2, on_click=open_backpack).pack(pady=(0, 6))
-            backpack = backpacks[chosen]
-            self.add_slot_grid(area, backpack["slots"],
-                               f"Backpack {backpack['number']}  ·  {backpack['name']}  "
-                               f"({backpack['used']} / {len(backpack['slots'])})")
-
-        elif mode == "Personal Vault":
-            if storage["personal_vault"] is None:
-                self.add_note(area, "Personal vault is empty or the Inventory API is off.")
-            else:
-                self.add_slot_grid(area, storage["personal_vault"])
-
-        elif mode == "Wardrobe":
-            self.add_slot_grid(area, storage["wardrobe"])
-
-        else:  # bags
-            if not storage["bags"]:
-                self.add_note(area, "No bags, or the Inventory API is off.")
-            holder, blocks = self.new_flow(area), []
-            for bag in storage["bags"]:
-                if bag["used"]:
-                    blocks.append(self.add_slot_grid(holder, bag["slots"],
-                                                     f"{bag['name']}  ({bag['used']} / {len(bag['slots'])})", pack=False))
-            self.flow_blocks(holder, blocks)
-            empty = [bag["name"] for bag in storage["bags"] if not bag["used"]]
-            if empty:
-                self.add_note(area, "Empty: " + ", ".join(empty))
 
     def add_pet_grid(self, card, pets, missing=False):  # one canvas, not ~3 widgets per pet
         # SkyCrypt-style: rarity coloured squares with the level underneath
@@ -3781,39 +4686,6 @@ class SkyblockApp(ctk.CTk):
         panel.text(x, y + px(48), xp_text, MUTED, size=12)
         return y + px(58)
 
-    def draw_item_rows(self, panel, width, rows):
-        # slot, picture, coloured name, stars, master stars, rarity; hover a row for the lore
-        px = panel.px
-        row_height = px(48)
-        ends = []
-        for index, (item, icon) in enumerate(rows):
-            top = index * (row_height + px(8))
-            middle = top + row_height // 2
-            panel.text(px(20), middle, item["slot"], MUTED)
-            x = px(20) + px(94)
-            if icon is not None:
-                panel.picture(x + px(16), middle, icon, px(32), anchor="center")
-            x += px(40)
-            x += panel.text(x, middle, remove_hidden_icons(item["name"]),
-                            RARITY_COLORS.get(item["rarity"], MUTED), size=14, bold=True)
-            if item["stars"]:
-                x += panel.text(x, middle, " " + "\u2605" * item["stars"], GOLD)
-            if item["master_stars"]:
-                x += panel.text(x, middle, f" +{item['master_stars']}", RED, bold=True)
-            if item["rarity"]:
-                x += panel.text(x, middle, f"  {item['rarity']}", MUTED)
-            ends.append(x)
-
-        # boxes end just past the longest line in the card, not at the card's edge
-        right = min(width - px(10), max(ends, default=0) + px(24))
-        for index, (item, icon) in enumerate(rows):
-            top = index * (row_height + px(8))
-            if item["name"] != "Empty":  # each piece in its own box, outlined in its rarity colour
-                outline = blend(RARITY_COLORS.get(item["rarity"], MUTED), CARD, 0.35)
-                panel.outlined_box(px(10), top, right, top + row_height, None, outline)
-            if item["lore"]:
-                panel.hover_box(px(10), top, right, top + row_height, item)
-        return len(rows) * (row_height + px(8)) + px(8)
 
 
 if __name__ == "__main__":

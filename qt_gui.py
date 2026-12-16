@@ -1,0 +1,1325 @@
+﻿import os
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image
+from PySide6.QtCore import Qt, QRect, QPoint, QEvent, QPropertyAnimation, QEasingCurve, QThread, Signal, Slot
+from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontDatabase
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QFrame, QLabel, QPushButton, QToolTip, QScrollArea,
+    QVBoxLayout, QHBoxLayout, QProgressBar, QSizePolicy,
+    QLayout
+)
+import time
+import startscreen
+import qt_pages as ui
+from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QStackedWidget, QComboBox, QLineEdit, QMenu
+from build_heads import start_in_background
+from formatting import format_money
+from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head
+
+STYLE = """
+QWidget {color:#f0f4ff; font:14px 'Segoe UI';}
+#window, QScrollArea, #page {background:#0c1019; border:none;}
+#side {background:#0f1520;}
+#card {background:#151c29; border:1px solid #253043; border-radius:14px;}
+QPushButton {text-align:left; padding:8px 12px; border:none; border-radius:8px; color:#a1afc4;}
+QPushButton:hover {background:#243047;}
+QPushButton:checked {background:#17312f; color:#5de5bd; font-weight:bold;}
+QPushButton:disabled {color:#5d6a80;}
+QProgressBar {background:#263145; border:none; border-radius:4px;}
+QProgressBar::chunk {background:#76b6ff; border-radius:4px;}
+QProgressBar[maxed="true"]::chunk {background:#5de5bd;}
+QScrollBar:vertical {background:#0c1019; width:12px;}
+QScrollBar::handle:vertical {background:#374761; border-radius:6px; min-height:40px;}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
+QToolTip {background:#120723; color:white; border:2px solid #5420a0; padding:7px;}
+"""
+
+# Use cached textures for offscreen checks.
+class LocalTextures(TextureLoader):
+    def get_hypixel_pack_file(self, on_status):
+        packs = Path(CACHE_FOLDER).glob("hypixel_skyblock_*.zip")
+        return max(packs, key=lambda path: path.stat().st_mtime, default=None)
+
+    def make_head_icon(self, skin_url, wait=False):
+        path = Path(get_head_file(skin_url))
+        if path.exists():
+            with Image.open(path) as image:
+                return image.convert("RGBA")
+        skin = Path(CACHE_FOLDER) / (skin_url.split("/")[-1] + ".png")
+        if skin.exists():
+            with Image.open(skin) as image:
+                return render_head(image.convert("RGBA"))
+
+
+
+    def prepare_pet_heads(self, keys):
+        pass
+
+
+def tint(item):
+    return ui.RARITY_COLORS.get(item.get("rarity_name") or item.get("rarity"), ui.MUTED)
+
+
+class LoadoutPills(QWidget):
+    def __init__(self, entries, select):
+        super().__init__()
+        self.buttons = []
+        self.setStyleSheet(f"""
+            QPushButton {{background:{ui.BUTTON}; color:{ui.TEXT}; border-radius:17px;
+                          font-weight:bold; text-align:center; padding:0 16px;}}
+            QPushButton:hover {{background:{ui.BUTTON_HOVER};}}
+            QPushButton:checked {{background:{ui.ACCENT}; color:{ui.ACCENT_TEXT};}}
+        """)
+        for entry in entries:
+            button = QPushButton(entry["name"].replace("&", "&&"), self)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.clicked.connect(lambda checked, item=entry: select(item))
+            button.ensurePolished()
+            button.setFixedSize(button.fontMetrics().horizontalAdvance(entry["name"]) + 40, 34)
+            self.buttons.append(button)
+        self.buttons[0].setChecked(True)
+        self.setFixedHeight(34)
+
+    def resizeEvent(self, event):
+        x = y = 0
+        for button in self.buttons:
+            if x and x + button.width() > self.width():
+                x = 0
+                y += 42
+            button.move(x, y)
+            x += button.width() + 8
+        self.setFixedHeight(y + 34)
+
+
+class Tiles(QWidget):
+    def __init__(self, window, items, columns=0, pets=False):
+        super().__init__()
+        self.items = items
+        self.icons = window.icons
+        self.fixed = columns
+        self.step = 78 if pets else 62
+        self.pets = pets
+        self.show_recomb = False
+        self.hover = -1
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.host = window
+        self.measure_tiles(600)
+
+    def measure_tiles(self, width):
+        self.cols = self.fixed or max(1, width // self.step)
+        self.pitch = min(self.step, width // self.cols)
+        self.height_step = self.pitch + (16 if self.pets else 0)
+        rows = (len(self.items) + self.cols - 1) // self.cols
+        self.setFixedHeight(rows * self.height_step)
+
+    def resizeEvent(self, event):
+        self.measure_tiles(event.size().width())
+
+    def mouseMoveEvent(self, event):
+        x, y = event.position().toPoint().toTuple()
+        col = x // max(1, self.pitch)
+        index = y // max(1, self.height_step) * self.cols + col
+        if col >= self.cols or index >= len(self.items):
+            index = -1
+        if index != self.hover:
+            self.hover = index
+            self.update()
+        item = self.items[index] if index >= 0 else None
+        if item and item["name"] != "Empty":
+            if "type" in item:
+                item = self.host.get_pet_tooltip(item, "level" not in item)
+            elif "magical_power" in item:
+                item = self.host.get_owned_tooltip(item) if item.get("lore") else self.host.get_accessory_tooltip(item)
+            self.host.tip(item, event)
+        else:
+            self.host.tip(None)
+
+    def leaveEvent(self, event):
+        self.hover = -1
+        self.host.tip(None)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        size = self.pitch - 6
+        first = event.rect().top() // max(1, self.height_step) * self.cols
+        last = (event.rect().bottom() // max(1, self.height_step) + 1) * self.cols
+        for i in range(first, min(last, len(self.items))):
+            item = self.items[i]
+            y, x = divmod(i, self.cols)
+            rect = QRect(x * self.pitch + 2, y * self.height_step + 2, size, size)
+            if self.pets:
+                rect.setHeight(size + 16)
+            if not rect.intersects(event.rect()):
+                continue
+            empty = not item or item["name"] == "Empty"
+            color = QColor("#36445c" if empty else tint(item))
+            color.setAlpha(48 if empty else 155)
+            painter.setPen(QPen(QColor(ui.TEXT) if i == self.hover else color, 1.5))
+            color.setAlpha(50 if i == self.hover else 24)
+            painter.setBrush(color)
+            painter.drawRoundedRect(rect, 9, 9)
+            if empty:
+                continue
+            if self.show_recomb and any("§k" in line for line in item["lore"][-2:]):
+                corner = rect.topRight()
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(ui.GOLD))
+                painter.drawPolygon([corner + QPoint(-size // 4, 2), corner + QPoint(-3, 2),
+                                     corner + QPoint(-3, size // 4)])
+            art = QRect(rect.x(), rect.y(), size, size)
+            art_image = self.icons.get(id(item))
+            if "type" in item:
+                art_image = self.host.item_icons["pets"].get((item["type"], item["rarity"], item.get("skin")))
+            picture = None
+            if art_image:
+                key = id(art_image)
+                if key not in self.host.pixmaps:
+                    self.host.pixmaps[key] = pix(art_image)
+                picture = self.host.pixmaps[key]
+            painter.setPen(QColor(tint(item)))
+            if picture:
+                edge = size - 10 if size < 70 else int(size * 0.8)     # icon grows with the tile
+                scaled = picture.scaled(edge, edge, Qt.KeepAspectRatio, Qt.FastTransformation)
+                painter.drawPixmap(art.center() - scaled.rect().center(), scaled)
+            else:
+                painter.drawText(art, Qt.AlignCenter, item["name"][:2].upper())
+            if self.pets:
+                if "level" in item:
+                    caption = f"LVL {item['level']}"
+                    painter.setPen(QColor(ui.ACCENT if item["level"] >= item["max_level"] else ui.TEXT))
+                else:
+                    painter.setPen(QColor(ui.MUTED))
+                    caption = painter.fontMetrics().elidedText(item["name"], Qt.ElideRight, size-3)
+                painter.drawText(rect.adjusted(0, 0, 0, -5), Qt.AlignBottom | Qt.AlignHCenter, caption)
+            elif item.get("count", 1) > 1:
+                painter.setPen(QColor(ui.TEXT))
+                painter.drawText(rect.adjusted(0, 0, -4, -2), Qt.AlignBottom | Qt.AlignRight,
+                                 format_money(item["count"]))
+
+
+            if item.get("missing_too") or item.get("stored_in"):
+                painter.setBrush(QColor(ui.GOLD))
+                painter.drawEllipse(rect.topRight() + QPoint(-5, 5), 4, 4)
+
+
+def animation(widget, prop):
+    anim = QPropertyAnimation(widget, prop, widget)
+    anim.setDuration(210)
+    anim.setEasingCurve(QEasingCurve.OutCubic)
+    return anim
+
+
+def box(parent, horizontal=False, name="", margin=0, owner=None):
+    widget = QFrame(owner)
+    widget.setObjectName(name)
+    layout = QHBoxLayout(widget) if horizontal else QVBoxLayout(widget)
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(10)
+    if parent is not None:
+        parent.addWidget(widget)
+    layout.frame = layout.parentWidget()
+    return layout
+
+
+def label(parent, text, size=14, color=None, bold=False, wrap=False):
+    widget = QLabel(str(text))
+    widget.setTextFormat(Qt.PlainText)
+    widget.setWordWrap(wrap)
+    widget.setStyleSheet(f"color:{color or ui.TEXT};font-size:{size}px;font-weight:{700 if bold else 400}")
+    parent.addWidget(widget)
+    return widget
+
+
+def card(parent, title="", owner=None):
+    layout = box(parent, name="card", margin=17, owner=owner)
+    if title:
+        label(layout, title, 17, ui.TEXT, True)
+    layout.frame = layout.parentWidget()
+    return layout
+
+
+def progress(parent, name, value, fraction):
+    row = box(parent, True)
+    label(row, name, 14, ui.TEXT, True)
+    row.addStretch()
+    label(row, value, 13, ui.ACCENT if fraction >= 1 else ui.MUTED)
+    bar = QProgressBar()
+    bar.setTextVisible(False)
+    bar.setFixedHeight(8)
+    bar.setProperty("maxed", fraction >= 1)
+    bar.setValue(min(100, round(fraction * 100)))
+    parent.addWidget(bar)
+
+
+
+class Task(QThread):
+    ready = Signal(object, object)
+
+    def run(self):
+        try:
+            self.ready.emit(self.work(), None)
+        except Exception as error:
+            self.ready.emit(None, str(error))
+
+
+class Skin(QLabel):
+    model = None
+
+    def resizeEvent(self, event):
+        self.render_skin()
+
+    def reset(self, event=None):
+        self.yaw, self.pitch = ui.DEFAULT_YAW, ui.DEFAULT_PITCH
+        self.render_skin()
+
+    mouseDoubleClickEvent = reset
+
+    def render_skin(self, quick=False):
+        if self.model:
+            self.setPixmap(pix(self.model.render(self.yaw, self.pitch, max(1, min(154, self.height())), supersample=1 if quick else 2)))
+        else:
+            self.clear()
+
+    def mousePressEvent(self, event):
+        self.origin = event.position(), self.yaw, self.pitch
+
+    def mouseMoveEvent(self, event):
+        point, yaw, pitch = self.origin
+        delta = event.position() - point
+        self.yaw = (yaw + delta.x() * .8) % 360
+        self.pitch = max(-89, min(89, pitch + delta.y() * .6))
+        self.render_skin(True)
+
+    def mouseReleaseEvent(self, event):
+        self.render_skin()
+
+
+class Banner(QWidget):
+    def resizeEvent(self, event):
+        self.refresh()
+
+    def refresh(self):
+        self.scene = pix(self.window().make_background(self.width(), self.height()))
+        self.update()
+
+    def paintEvent(self, event):
+        QPainter(self).drawPixmap(0, 0, self.scene)
+
+
+def action(layout, title, callback):
+    button = QPushButton(title)
+    button.clicked.connect(lambda: callback())
+    layout.addWidget(button)
+    return button
+
+
+class Window(QWidget, ui.Pages):
+    status = Signal(str)
+
+    def __init__(self, saved=None, offline=False):
+        super().__init__()
+        if QApplication.platformName() == "offscreen" and not QFontDatabase.families():
+            for name in ("segoeui.ttf", "segoeuib.ttf", "seguisym.ttf"):
+                QFontDatabase.addApplicationFont(str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / name))
+            QApplication.setFont(QFont("Segoe UI", 10))
+        self.setWindowTitle(startscreen.APP_NAME)
+        self.setObjectName("window")
+
+        self.offline = offline
+        self.textures = LocalTextures() if offline else TextureLoader()
+        self.jobs = []
+        self.history = ["Overview"]
+        self.future = []
+        self.current = "Overview"
+        self.sections = []
+        self.buttons = []
+        self.icons = {}
+        self.pixmaps = {}
+        self.username = ""
+        self.profile_id = self.skyblock_data = None
+        self.forge_prices = self.market_prices = None
+        self.forge_loading = self.market_loading = False
+        self.forge_error = self.market_error = self.craft_message = None
+        self.forge_icons, self.market_icons = {}, {}
+        self.forge_page_index = self.bits_page_index = 0
+        self.craft_matches = []
+        settings = ui.load_settings()
+        self.forge_settings = {**ui.FORGE_DEFAULTS, **settings.get("forge", {})}
+        self.bits_settings = {**ui.BITS_DEFAULTS, **settings.get("bits", {})}
+        self.craft_settings = {**ui.CRAFT_DEFAULTS, **settings.get("craft", {})}
+        self.setMinimumSize(990, 620)
+        self.popup = QLabel(self)
+        self.popup.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.popup.setTextFormat(Qt.RichText)
+        self.popup.setStyleSheet("background:#100010;color:white;border:2px solid #3a1584;padding:9px")
+        self.popup.hide()
+        self.pinned = False
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        side = box(root, name="side", margin=12)
+        side.setSpacing(3)
+        side.parentWidget().setFixedWidth(195)
+        title = label(side, "✦  Skyglass", 24, ui.ACCENT, True)
+        title.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        side.addSpacing(8)
+        self.nav = {}
+        for group, entries in ui.MENU:
+            side.addSpacing(10)
+            heading = label(side, group, 11, ui.MUTED, True)
+            heading.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)     # don't soak up spare height
+            for name, enabled in entries:
+                button = action(side, name, lambda n=name: self.show_page(n))
+                button.setCheckable(True)
+                button.setEnabled(enabled)
+                self.nav[name] = button
+                if name in ui.SCROLL_PAGES:
+                    self.buttons.append(button)
+        self.skin = Skin()
+        self.skin.reset()
+        self.skin.setScaledContents(False)
+        self.skin.setAlignment(Qt.AlignCenter)
+        self.skin.setMinimumSize(0, 0)
+        self.skin.setMaximumHeight(160)
+        self.skin.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        side.addStretch(1)                  # spare height goes here, not between groups
+        side.addWidget(self.skin, 1)
+        self.nav["Settings"] = action(side, "⚙  Settings", lambda: self.show_page("Settings"))
+        body = box(root)
+        top = box(body, True)
+        self.input = QLineEdit()
+        self.input.setMinimumWidth(200)
+        self.input.setPlaceholderText("Minecraft username")
+        self.input.returnPressed.connect(self.search)
+        top.addWidget(self.input)
+        action(top, "Search", self.search)
+        action(top, "Refresh", lambda: self.search(self.username))
+        self.note = label(top, "Enter a username", 13, ui.MUTED)
+        self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        top.addWidget(self.note, 1)
+        action(top, "☀ / ☾", self.toggle_theme)
+        self.status.connect(self.note.setText)
+        self.banner = Banner()
+        body.addWidget(self.banner)
+        self.banner.setFixedHeight(132)
+        self.banner.hide()
+        row = QHBoxLayout(self.banner)
+        self.head = QLabel()
+        row.addWidget(self.head)
+        self.rank = box(row)
+        self.name = label(self.rank, "", 23, ui.TEXT, True)
+        self.profiles = QComboBox()
+        self.profiles.activated.connect(self.choose)
+        self.rank.addWidget(self.profiles)
+        self.rank.parentWidget().setFixedWidth(345)
+        row.addStretch()
+        self.deck = QStackedWidget()
+        body.addWidget(self.deck, 1)
+        self.area = QScrollArea()
+        self.deck.addWidget(self.area)
+        self.area.setWidgetResizable(True)
+        prompt = QLabel("Search for a player at the top to see their stats.")
+        prompt.setAlignment(Qt.AlignCenter)
+        prompt.setObjectName("page")
+        self.area.setWidget(prompt)
+        self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.bar = self.area.verticalScrollBar()
+        self.scroll = animation(self.bar, b"value")
+        self.target = 0
+        self.bar.valueChanged.connect(self.highlight)
+        self.bar.sliderPressed.connect(self.scroll.stop)
+        self.scroll.finished.connect(self.track_section)
+        self.bar.sliderReleased.connect(self.track_section)
+        self.viewport = self.area.viewport()
+
+        for name, draw in (("Forge", self.draw_forge), ("Craft", self.draw_craft), ("Bits", self.draw_bits)):
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            layout = box(None, name="page", margin=12)
+            panel = Panel(layout, draw)
+            setattr(self, name.lower()+"_panel", panel)
+            layout.addStretch()
+            area.setWidget(layout.parentWidget())
+            self.deck.addWidget(area)
+        settings_page = box(None, name="page", margin=24)
+        header = box(settings_page, True)
+        label(header, "Settings", 24, ui.TEXT, True)
+        action(header, "✕", self.go_back)
+        appearance = card(settings_page, "Appearance")
+        self.dark = Switch("Dark mode")
+        self.dark.clicked.connect(self.toggle_theme)
+        appearance.addWidget(self.dark)
+        label(appearance, "Remembered for next time. You can also switch themes at the top.", 14, ui.MUTED)
+        settings_page.addStretch()
+        self.deck.addWidget(settings_page.parentWidget())
+        self.apply_style()
+        QApplication.instance().installEventFilter(self)
+        QApplication.instance().aboutToQuit.connect(self.stop)
+        if saved:
+            self.search(saved["username"], saved)
+
+    def stop(self):
+        for task in self.jobs:
+            task.wait()
+
+    def background(self, work, callback):
+        task = Task(self)
+        task.work = work
+        task.callback = callback
+        task.ready.connect(self.deliver, Qt.QueuedConnection)
+        task.finished.connect(lambda: self.jobs.remove(task))
+        task.finished.connect(task.deleteLater)
+        self.jobs.append(task)
+        task.start()
+
+    @Slot(object, object)
+    def deliver(self, result, error):
+        self.sender().callback(result, error)
+
+    def show_status_later(self, message):
+        self.status.emit(message)
+
+    def search(self, username=None, saved=None, choice=None):
+        name = (username or self.input.text()).strip()
+        if not name:
+            self.note.setText("Enter a Minecraft username")
+            return
+        if getattr(self, "busy", False):
+            self.pending = name
+            return
+        self.busy = True
+        self.pending = None
+        previous = self.profile_id if name.lower() == self.username.lower() else None
+        self.note.setText("Loading " + name + "…")
+        self.profiles.setEnabled(False)
+        self.note.setToolTip("")
+
+        def fetch():
+            data = saved["data"] if saved else ui.load_skyblock_data(name)
+            selected = choice or previous or ui.get_profile_choice(name)
+            status, result = self.build_result(data, selected)
+            if status != "ok":
+                raise ValueError(result)
+            try:
+                if not saved:
+                    ui.save_last_search(name, data)
+                if choice:
+                    ui.save_profile_choice(name, choice)
+            except OSError:
+                pass
+            return result
+
+        def loaded(result, error):
+            self.busy = False
+            self.profiles.setEnabled(True)
+            if error:
+                if self.skyblock_data and name == self.username:
+                    error = "Showing previous data. " + error
+                    self.profiles.setCurrentIndex(self.profiles.findData(self.profile_id))
+                self.note.setText(error)
+                self.note.setToolTip(error)
+            else:
+                self.username = name
+                if not self.pending:
+                    self.input.setText(name)
+                self.setUpdatesEnabled(False)
+                try:
+                    self.show_result(result)
+                finally:
+                    self.setUpdatesEnabled(True)
+                message = time.strftime("Updated %H:%M")
+                if saved and not choice:
+                    message = "Saved data (" + ui.get_saved_age_text(saved.get("saved_at")) + ")"
+                elif choice:
+                    message = self.profiles.currentText()
+                self.note.setText(message)
+            if self.pending:
+                self.search(self.pending)
+            elif saved and not choice and not self.offline:
+                self.search(name)
+
+        self.background(fetch, loaded)
+
+    def choose(self, index):
+        choice = self.profiles.itemData(index)
+        if choice != self.profile_id:
+            self.search(self.username, {"data": self.skyblock_data}, choice)
+
+    def show_result(self, result):
+        self.pinned = False
+        self.tip(None)
+        same = self.profile_id == result[3] and self.skyblock_data and self.skyblock_data["uuid"] == result[2]["uuid"]
+        expanded = set()
+        inventory = "Inventory"
+        if same:
+            expanded = {switch.text() for switch in self.page.findChildren(Switch) if switch.isChecked()}
+            inventory = next((name for name, button in self.choices.items() if button.isChecked()), inventory)
+        self.p, self.item_icons, self.skyblock_data, self.profile_id = result
+        self.profile_data = self.p
+        self.icons.clear()
+        self.pixmaps.clear()
+        icons = self.item_icons
+        for key in ("storage", "accessories"):
+            self.icons.update(icons[key])
+        for mode, grid in self.p["inventory"].items():
+            if grid:
+                for key in ("main", "hotbar"):
+                    self.icons.update(zip(map(id, grid[key]), icons["inventory"][mode][key]))
+        self.profiles.clear()
+        uuid = self.skyblock_data["uuid"]
+        profiles = ui.get_player_profiles(self.skyblock_data["profiles"], uuid)
+        for profile in sorted(profiles, key=lambda p: not p["selected"]):
+            title = ("★ " if profile["selected"] else "") + profile["name"] + " · " + profile["type"]
+            self.profiles.addItem(title, profile["profile_id"])
+        self.profiles.setCurrentIndex(self.profiles.findData(self.profile_id))
+        self.name.setText(self.username)
+        while self.rank.count() > 2:
+            old = self.rank.takeAt(2).widget()
+            old.hide()
+            old.deleteLater()
+        number, xp = divmod(self.p["overview"]["level_experience"] or 0, 100)
+        progress(self.rank, f"SkyBlock Level {number}", f"{xp} / 100 XP", xp / 100)
+        self.banner.show()
+        position = self.bar.value() if same else 0
+        self.scroll.stop()
+        old = self.area.takeWidget()
+        if old:
+            old.hide()
+            old.deleteLater()
+        self.sections.clear()
+        self.page = QWidget()
+        self.page.setObjectName("page")
+        self.stack = QVBoxLayout(self.page)
+        self.stack.setContentsMargins(22, 0, 22, 20)
+        self.stack.setSpacing(14)
+        self.stack.setSizeConstraint(QLayout.SetMinAndMaxSize)
+
+        builders = (self.show_overview_page, self.loadouts, self.inventory, self.accessories, self.pets,
+                    self.show_dungeons_page, self.show_slayer_page)
+        for name, build in zip(ui.SCROLL_PAGES, builders):
+            self.page_frame = box(self.stack)
+            self.page_frame.setContentsMargins(0, 12, 0, 0)
+            self.sections.append(self.page_frame.parentWidget())
+            self.section_heading = label(self.page_frame, name, 24, ui.TEXT, True)
+            build()
+        self.page_frame.addStretch()
+        self.sections[-1].setMinimumHeight(self.area.viewport().height())
+        self.area.setWidget(self.page)
+        self.page.setAttribute(Qt.WA_StyledBackground)
+        for switch in self.page.findChildren(Switch):
+            if switch.text() in expanded:
+                switch.setChecked(True)
+                switch.slide.setCurrentTime(switch.slide.duration())
+        for panel in self.page.findChildren(Reveal):
+            if panel.open:
+                panel.motion.setCurrentTime(panel.motion.duration())
+        if inventory != "Inventory" and inventory in self.choices and self.choices[inventory].isEnabled():
+            self.select(inventory, False)
+        self.stack.activate()
+        self.bar.setValue(position)
+        self.highlight()
+        self.track_section()
+        self.redraw_forge()
+        self.redraw_market()
+        if not self.offline:
+            self.late_heads()
+            if uuid != getattr(self, "skin_uuid", None):
+                self.skin_uuid = uuid
+                self.head.clear()
+                self.skin.model = None
+                self.skin.reset()
+                self.load_skin(uuid)
+
+    def load_skin(self, uuid):
+        def fetch():
+            url, slim = ui.get_skin_info(uuid)
+            skin = self.textures.load_skin(url) if url else None
+            if skin:
+                return ui.SkinModel(skin, slim), render_head(skin, 128)
+
+        def loaded(result, error):
+            if result and self.skin_uuid == uuid:
+                self.skin.model, head = result
+                self.skin.reset()
+                self.head.setPixmap(pix(head).scaled(94, 94))
+
+        self.background(fetch, loaded)
+
+    def late_heads(self):
+        def loaded(done, error):
+            for blank, head in done or []:
+                self.pixmaps.pop(id(blank), None)
+                blank.paste(head)
+                blank.info.pop("late", None)
+            if done:
+                for button in self.findChildren(QPushButton):
+                    image = getattr(button, "icon_image", None)
+                    if image:
+                        button.setIcon(QIcon(pix(image)))
+                for grid in self.findChildren(Tiles):
+                    grid.update()
+                for panel in self.findChildren(Panel):
+                    if panel.isVisible():
+                        panel.redraw()
+
+        self.background(self.textures.load_late_heads, loaded)
+
+    def add_panel(self, parent, draw):
+        Panel(parent, draw)
+
+    def add_card(self, title, outline=True):
+        layout = card(self.page_frame, title)
+        if isinstance(outline, str):
+            layout.parentWidget().setStyleSheet("#card {border-color:"+outline+"}")
+        return layout
+
+    def show_message(self, message):
+        label(self.page_frame, message)
+
+    def cover(self, widget):
+        cover = QLabel(widget)
+        cover.setPixmap(widget.grab())
+        cover.setGeometry(widget.rect())
+        cover.setAttribute(Qt.WA_TransparentForMouseEvents)
+        cover.show()
+        fade_out(cover)
+
+    def apply_style(self):
+        style = STYLE
+        if ui.THEME == "light":
+            colors = {value: ui.THEMES["light"][key] for key, value in ui.THEMES["dark"].items()
+                      if isinstance(value, str) and key != "ACCENT_TEXT"}
+            style = re.sub("#[0-9a-f]{6}", lambda match: colors.get(match[0], match[0]), style)
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setStyleSheet(style + f'''
+            QLineEdit,QComboBox,QMenu,QAbstractItemView {{background:{ui.BUTTON};color:{ui.TEXT};
+                border:1px solid {ui.CARD_OUTLINE};border-radius:7px;padding:5px}}
+            QMenu::item:selected {{background:{ui.SELECTED}}}
+            #side QPushButton {{padding:5px 10px}}
+        ''')
+        self.dark.setChecked(ui.THEME == "dark")
+
+    def toggle_theme(self):
+        self.cover(self)
+        old = ui.THEMES[ui.THEME]
+        ui.apply_theme("light" if ui.THEME == "dark" else "dark")
+        settings = ui.load_settings()
+        settings["theme"] = ui.THEME
+        try:
+            ui.save_settings(settings)
+        except OSError:
+            self.note.setText("Could not save theme")
+        for widget in self.findChildren(QLabel):
+            style = widget.styleSheet()
+            for key in ("TEXT", "ACCENT", "MUTED", "GOLD", "BLUE"):
+                style = style.replace(old[key], getattr(ui, key))
+            if style:
+                widget.setStyleSheet(style)
+        self.apply_style()
+        self.banner.refresh()
+        for panel in self.findChildren(Panel):
+            if panel.isVisible():
+                panel.redraw()
+        self.update()
+
+    def show_page(self, name, history=True):
+        if name != "Settings" and not self.skyblock_data:
+            self.nav[name].setChecked(False)
+            return
+        if history and self.current != name:
+            self.history.append(name)
+            self.future.clear()
+        self.pinned = False
+        self.tip(None)
+        self.current = name
+        index = 0 if name in ui.SCROLL_PAGES else ["", "Forge", "Craft", "Bits", "Settings"].index(name)
+        if index != self.deck.currentIndex():
+            self.cover(self.deck)
+            self.scroll.stop()
+            self.deck.setCurrentIndex(index)
+        for key, button in self.nav.items():
+            button.setChecked(key == name)
+        if index in (1, 2, 3):
+            self.deck.currentWidget().verticalScrollBar().setValue(0)
+        if not index:
+            self.jump(ui.SCROLL_PAGES.index(name))
+        if index == 1:
+            if not self.forge_prices or time.time() - self.forge_prices["fetched"] > 300:
+                self.load_forge_prices()
+            else:
+                self.redraw_forge()
+        elif index in (2, 3):
+            if self.market_prices_old():
+                self.load_market_prices()
+            else:
+                self.redraw_market()
+
+    def go_back(self):
+        if len(self.history) > 1:
+            self.future.append(self.history.pop())
+            self.show_page(self.history[-1], False)
+            if not self.skyblock_data:
+                self.deck.setCurrentIndex(0)
+                self.current = "Overview"
+        elif self.current == "Settings":
+            self.deck.setCurrentIndex(0)
+
+    def go_forward(self):
+        if self.future:
+            self.history.append(self.future.pop())
+            self.show_page(self.history[-1], False)
+            if not self.skyblock_data:
+                self.deck.setCurrentIndex(0)
+                self.current = "Overview"
+
+    def load_forge_prices(self):
+        self.prices("forge", ui.load_forge_prices, self.make_forge_icons)
+
+    def load_market_prices(self):
+        self.prices("market", ui.load_market_prices,
+                    lambda: self.make_market_icons([e["id"] for e in ui.load_bits_shop()]))
+
+    def prices(self, key, fetch, pictures):
+        redraw = self.redraw_forge if key == "forge" else self.redraw_market
+        if getattr(self, key+"_loading"):
+            redraw()
+            return
+        setattr(self, key+"_error", None)
+        setattr(self, key+"_loading", True)
+        redraw()
+
+        def loaded(result, error):
+            setattr(self, key+"_loading", False)
+            setattr(self, key+"_error", error)
+            if result:
+                prices, icons = result
+                setattr(self, key+"_prices", prices)
+                getattr(self, key+"_icons").update(icons)
+                if not self.offline:
+                    self.late_heads()
+            if error:
+                self.note.setText(error)
+            redraw()
+
+        self.background(lambda: (fetch(), pictures()), loaded)
+
+    def redraw_forge(self):
+        if self.forge_panel.isVisible():
+            self.forge_panel.redraw()
+
+    def redraw_market(self):
+        for panel in (self.craft_panel, self.bits_panel):
+            if panel.isVisible():
+                panel.redraw()
+
+    def tip(self, item, event=None):
+        if self.pinned:
+            return
+        if not item:
+            self.popup.hide()
+            return
+        text = lore(item)
+        if text != self.popup.text():
+            self.popup.setText(text)
+            self.popup.adjustSize()
+        point = self.mapFromGlobal(event.globalPosition().toPoint())
+        x = point.x()+16
+        if x+self.popup.width() > self.width():
+            x = point.x()-self.popup.width()-16
+        self.popup.move(max(0, x), max(0, min(point.y(), self.height()-self.popup.height())))
+        self.popup.raise_()
+        self.popup.show()
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind == QEvent.Enter and hasattr(obj, "hover_item"):
+            self.tip(obj.hover_item, event)
+        if kind == QEvent.Leave and hasattr(obj, "hover_item"):
+            self.tip(None)
+        if kind == QEvent.MouseButtonPress and isinstance(obj, QWidget):
+            if event.button() in (Qt.BackButton, Qt.ForwardButton):
+                if event.button() == Qt.BackButton:
+                    self.go_back()
+                else:
+                    self.go_forward()
+                return True
+            if event.button() == Qt.LeftButton and self.popup.isVisible() and obj is not self.popup:
+                if self.pinned:
+                    self.pinned = False
+                    self.tip(None)
+                elif isinstance(obj, (QPushButton, QComboBox)):
+                    self.tip(None)
+                elif not isinstance(obj, Panel) or not obj.hit(obj.links, event):
+                    self.pinned = True
+                    self.popup.setText(self.popup.text() + "<hr><small>Pinned · Select or right-click to copy · Esc to close</small>")
+                    self.popup.adjustSize()
+                    self.popup.move(self.popup.x(), max(0, min(self.popup.y(), self.height()-self.popup.height())))
+                    return True
+        if kind == QEvent.KeyPress and event.key() == Qt.Key_Escape:
+            self.pinned = False
+            self.tip(None)
+            if self.current == "Settings":
+                self.go_back()
+                return True
+        if kind == QEvent.ContextMenu and isinstance(obj, (QLabel, Panel, QPushButton)):
+            if isinstance(obj, Panel):
+                values = [word for rect, word in obj.words if rect.contains(event.pos())]
+                full = "\n".join(word for rect, word in obj.words)
+            else:
+                full = obj.text()
+                if obj is self.popup:
+                    from PySide6.QtGui import QTextDocumentFragment
+                    full = QTextDocumentFragment.fromHtml(full).toPlainText()
+                values = [obj.selectedText() if isinstance(obj, QLabel) and obj.hasSelectedText() else full]
+            menu = QMenu(self)
+            if values:
+                menu.addAction("Copy", lambda: QApplication.clipboard().setText(values[0]))
+            menu.addAction("Copy all", lambda: QApplication.clipboard().setText(full))
+            menu.exec(event.globalPos())
+            menu.deleteLater()
+            return True
+        if kind == QEvent.Resize and obj is getattr(self, "viewer", None):
+            if event.size().width() != event.oldSize().width():
+                QTimer.singleShot(0, self.reflow_inventory)
+        if obj is not self.viewport or not self.sections:
+            return False
+        if event.type() == QEvent.Wheel:
+            delta = event.pixelDelta().y() or event.angleDelta().y() * 1.45
+            base = self.bar.value()
+            if self.scroll.state() == QPropertyAnimation.Running and (self.target - base) * delta < 0:
+                base = self.target
+            self.move_to(round(base - delta))
+            event.accept()
+            return True
+        if event.type() == QEvent.Resize:
+            self.sections[-1].setMinimumHeight(event.size().height())
+        return super().eventFilter(obj, event)
+
+    def move_to(self, value):
+        self.tip(None)
+        QToolTip.hideText()
+        self.target = max(0, min(value, self.bar.maximum()))
+        play(self.scroll, self.bar.value(), self.target)
+
+    def jump(self, index):
+        self.highlight()
+        self.move_to(self.sections[index].y())
+
+    def track_section(self):
+        if not self.deck.currentIndex() and self.sections:
+            for button in self.buttons:
+                if button.isChecked():
+                    self.current = button.text()
+                    self.history[-1] = self.current
+                    break
+
+    def highlight(self):
+        if self.deck.currentIndex():
+            return
+        current = max([0] + [i for i, section in enumerate(self.sections)
+                             if section.y() <= self.bar.value() + 2])
+        for i, button in enumerate(self.buttons):
+            button.setChecked(i == current)
+
+    def active(self, parent):
+        pet = self.p["pets"]["active"]
+        row = box(parent, True)
+        if pet:
+            picture = Tiles(self, [pet], 1)
+            picture.setFixedWidth(62)
+            row.addWidget(picture)
+            detail = box(row)
+            row.parentWidget().hover_item = self.get_pet_tooltip(pet)
+            label(detail, "ACTIVE PET", 12, ui.MUTED, True)
+            label(detail, f"{pet['rarity_name']} {pet['name']}  ·  LVL {pet['level']}", 18, tint(pet), True)
+            label(detail, pet.get("held_item_name") or "No held item", 13, ui.MUTED)
+        else:
+            label(row, "No active pet")
+
+
+    def cheapest(self, content, entries):
+        controls = box(content, True)
+        pages = QStackedWidget()
+        content.addWidget(pages)
+        previous = action(controls, "‹ Previous", lambda: turn(-1))
+        number = label(controls, "")
+        following = action(controls, "Next ›", lambda: turn(1))
+
+        def turn(step):
+            pages.setCurrentIndex(pages.currentIndex()+step)
+            number.setText(f"Page {pages.currentIndex()+1} / {pages.count()}")
+            previous.setEnabled(pages.currentIndex() > 0)
+            following.setEnabled(pages.currentIndex()+1 < pages.count())
+
+        for first in range(0, len(entries), 15):
+            page = box(None)
+            for i, item in enumerate(entries[first:first+15], first+1):
+                name = item["name"]
+                if item["kind"] == "recomb":
+                    name = f"Recombobulate {item['count']} {item['rarity']} accessories"
+                if item["kind"] == "storage":
+                    cost = "Free · move from " + item["stored_in"]
+                else:
+                    cost = f"{format_money(item['per_power'])} / MP   ·   {format_money(item['cost'])} coins"
+                if item["kind"] == "upgrade":
+                    cost += " after selling " + item["sold"]
+                line = box(page, True)
+                display = item.get("display")
+                if display:
+                    tile = Tiles(self, [display], 1)
+                    tile.step = 30
+                    tile.measure_tiles(30)
+                    tile.setFixedWidth(30)
+                    line.addWidget(tile)
+                label(line, f"{i}.  {name}", 13, tint(item), True)
+                label(line, f"{cost}   (+{item['magical_power']} MP)", 13, ui.MUTED, wrap=True)
+            page.addStretch()
+            pages.addWidget(page.parentWidget())
+        turn(0)
+
+    def options(self, parent, data, choices, pets=False):
+        switches = box(parent, True)
+        for key, title in choices:
+            switch = Switch("Show " + title)
+            switches.addWidget(switch)
+            panel = Reveal(parent)
+            content = card(None, owner=panel)
+            content.parentWidget().hide()
+            entries = data[key]
+            label(content, f"{title}  ·  {len(entries)}", 16, ui.ACCENT, True)
+            notes = {"inactive": "Lower tiers, copies and stored accessories. Gold marks families with no active accessory.",
+                     "missing": "Gold marks items in storage. Move them to your bag for free MP.",
+                     "missing_upgrades": "Next tiers sorted by cost per MP.",
+                     "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories."}
+            if key in notes:
+                label(content, notes[key], 13, ui.MUTED)
+            if not entries:
+                label(content, "No prices loaded" if key == "cheapest" else "Nothing here")
+            elif key == "cheapest":
+                self.cheapest(content, entries)
+            else:
+                content.addWidget(Tiles(self, entries, pets=pets))
+            switch.toggled.connect(lambda on, r=panel, c=content: r.change(c.parentWidget(), on))
+        switches.addStretch()
+
+    def stats(self, entries):
+        row = box(self.page_frame, True)
+        for name, value in entries:
+            panel = card(row)
+            label(panel, name, 13, ui.MUTED, wrap=True)
+            label(panel, value, 17, ui.ACCENT, True, True)
+
+    def accessories(self):
+        parent = self.page_frame
+        a = self.p["accessories"]
+        if not a:
+            label(parent, "Accessory data unavailable")
+            return
+
+        self.stats([("Magical Power", f"{a['magical_power']}  (best {a['highest_magical_power'] or a['magical_power']})"),
+                    ("Power", a["selected_power"]), ("Unique", f"{a['unique']} / {a['total_unique']}"),
+                    ("Recombobulated", f"{a['recombobulated']} / {a['recomb_total']}"),
+                    ("Enrichments", f"{a['enrichments']} / {a['enrichments']+a['missing_enrichments']}")])
+        card(parent, "Active accessories").addWidget(Tiles(self, a["active"]))
+        self.options(parent, a, [("inactive", "Inactive"), ("missing", "Missing"),
+                                 ("missing_upgrades", "Missing Upgrades"), ("cheapest", "Cheapest MP")])
+
+
+    def pets(self):
+        parent = self.page_frame
+        pets = self.p["pets"]
+        self.stats([("Unique Pets", f"{pets['unique_pets']} / {pets['total_unique_pets'] or '?'}"),
+                    ("Pet Score", f"{pets['pet_score']} (+{pets['pet_score_magic_find']} MF)"),
+                    ("Pet Skins", pets["unique_skins"]), ("Candies Used", pets["total_candies"]),
+                    ("Total Pet XP", format_money(pets["total_exp"]))])
+        active = card(parent)
+        self.active(active)
+        if pets["active"] and pets["active"]["stats"]:
+            label(active, "Bonus   " + "   //   ".join(f"+{ui.format_stat(v)} {k.replace('_',' ').title()}"
+                  for k, v in pets["active"]["stats"].items()), 14, ui.ACCENT, True, True)
+        card(parent, "Collection").addWidget(Tiles(self, pets["pets"], pets=True))
+        self.options(parent, pets, [("more_pets", "More Pets"), ("missing_pets", "Missing Pets")], True)
+
+
+    def loadouts(self):
+        entries = self.p["loadouts"]
+        if not entries:
+            label(self.page_frame, "No loadouts", 15, ui.MUTED)
+            return
+
+        def select(entry):
+            panel.change(self.loadout_card(entry))
+
+        self.page_frame.addWidget(LoadoutPills(entries, select))
+        panel = Reveal(self.page_frame)
+        panel.drawer = False
+        panel.change(self.loadout_card(entries[0]), fade=False)
+
+    def loadout_card(self, entry):
+        def divider(layout, vertical=False):
+            line = QFrame()
+            line.setStyleSheet(f"background:{ui.CARD_OUTLINE}")
+            if vertical:
+                line.setFixedWidth(1)
+            else:
+                line.setFixedHeight(1)
+            layout.addWidget(line)
+
+        outer = box(None, True)
+        body = card(outer)
+        body.frame.setMaximumWidth(1030)
+        outer.addStretch()
+        outer.setStretch(0, 1)
+        body.setSpacing(16)
+        gear = box(body, True)
+        gear.setSpacing(16)
+        for title, items in (("Armor", entry["armor"]), ("Equip.", entry["equipment"]),
+                             ("Pet", [entry["pet"]])):
+            if gear.count():
+                divider(gear, True)
+            group = box(gear)
+            gear.setStretch(gear.count() - 1, len(items))
+            label(group, title, 16, ui.TEXT, True)
+            tiles = Tiles(self, items, len(items))
+            tiles.show_recomb = title != "Pet"
+            tiles.step = 104
+            group.addWidget(tiles)
+
+        divider(body)
+        presets = box(body, True)
+        for title in ("Power", "HotM", "HotF"):
+            field = box(presets, True, "preset", 12)
+            field.frame.setStyleSheet(f"#preset {{background:{ui.BUTTON}; border-radius:9px;}}")
+            label(field, title, 14, ui.MUTED, True)
+            field.addStretch()
+            label(field, entry[title.lower()], 15, ui.TEXT, True)
+        divider(body)
+        label(body, "Tuning Points", 16, ui.TEXT, True)
+        if not entry["tuning"]:
+            label(body, "None", 14, ui.MUTED)
+        else:
+            rows = box(body)
+            for i, stat in enumerate(entry["tuning"]):
+                if i % 2 == 0:
+                    row = box(rows, True)
+                    row.setSpacing(48)
+                pair = box(row, True)
+                row.setStretch(row.count() - 1, 1)
+                label(pair, stat["name"], 15, ui.MINECRAFT_COLORS[stat["colour"]], True)
+                pair.addStretch()
+                label(pair, stat["value"], 15, ui.TEXT, True)
+            if len(entry["tuning"]) % 2:
+                row.addWidget(QWidget(), 1)
+        return outer.frame
+
+    def inventory(self):
+        parent = self.page_frame
+        storage = self.p["storage"]
+        self.pages = {}
+        for mode, name in (("normal", "Inventory"), ("rift", "Rift Inventory")):
+            grid = self.p["inventory"][mode]
+            self.pages[name] = [("", grid["main"]), ("Hotbar", grid["hotbar"])] if grid else []
+        self.pages["Backpack"] = [(f"{b['number']} · {b['name']} ({b['used']} / {len(b['slots'])})", b["slots"]) for b in storage["backpacks"]]
+        for key in ("ender_chest", "rift_ender_chest"):
+            self.pages[key.replace("_", " ").title()] = [
+                (f"Page {i}   ({sum(slot['name'] != 'Empty' for slot in slots)} / {len(slots)})", slots) for i, slots in enumerate(storage[key], 1)]
+        self.pages["Personal Vault"] = [("", storage["personal_vault"] or [])]
+        self.pages["Wardrobe"] = [(str(i), pieces) for i, pieces in enumerate(storage["wardrobe"], 1)]
+        for bag in storage["bags"]:
+            self.pages[bag["name"]] = [("", bag["slots"])]
+        sacks = []
+        for item in storage["sacks"]:
+
+            key = item["id"]
+            display = self.item_icons["sack_items"].get(key)
+            entry = dict(display or {}, count=item["count"], name=self.get_sack_name(key, display))
+            self.icons[id(entry)] = self.item_icons["sacks"].get(key)
+            sacks.append(entry)
+        self.pages["Sacks"] = []
+        if "Sacks Bag" in self.pages:
+            self.pages["Sacks"].append(("Sacks Bag   " + self.get_section_note("Sacks Bag"), self.pages["Sacks Bag"][0][1]))
+        self.pages["Sacks"].append(("In your sacks", sacks))
+        row = box(parent, True)
+        menu = box(row)
+        menu.parentWidget().setFixedWidth(175)
+        right = box(row)
+        self.viewer = Reveal(right)
+        self.viewer.drawer = False
+        right.addStretch()
+        self.choices = {}
+        names = ["Inventory", "Backpack", "Ender Chest", "Personal Vault", "Accessory Bag",
+                 "Potion Bag", "Fishing Bag", "Quiver", "Sacks Bag", "Sacks", "Wardrobe",
+                 "Rift Inventory", "Rift Ender Chest"]
+        for name in dict.fromkeys(names + list(self.pages)):
+            button = QPushButton(name)
+            button.setCheckable(True)
+
+            icon = self.item_icons["inventory_menu"].get(dict(ui.INVENTORY_SECTIONS).get(name))
+            if icon:
+                button.icon_image = icon
+                button.setIcon(QIcon(pix(icon)))
+            button.setEnabled(any(slots for title, slots in self.pages.get(name, [])))
+            button.clicked.connect(lambda checked, n=name: self.select(n))
+            self.choices[name] = button
+            menu.addWidget(button)
+        menu.addStretch()
+        self.viewer.least = menu.parentWidget()      # card at least as tall as this list
+        self.select("Inventory", False)
+
+
+    def reflow_inventory(self):
+        if self.viewer.width() != self.inventory_width:
+            self.select(self.inventory_name, False, self.bag_index)
+
+    def bag_controls(self, content, pages, count, width):
+        total = len(pages)
+        start = self.bag_index // count * count
+        end = min(start + count, total)
+        row = box(content, True)
+        row.addStretch()
+        previous = action(row, "Previous", lambda: self.select("Backpack", True, start - count))
+        previous.setEnabled(start > 0)
+        label(row, f"{start + 1}-{end} of {total}")
+        forward = action(row, "Next", lambda: self.select("Backpack", True, end))
+        forward.setEnabled(end < total)
+        row.addStretch()
+        bags = self.p["storage"]["backpacks"]
+        numbers = box(content, True)
+        numbers.addStretch()
+        for i, bag in enumerate(bags):
+            button = action(numbers, str(bag["number"]), lambda n=i: self.select("Backpack", True, n))
+            button.setCheckable(True)
+            button.setChecked(start <= i < end)
+            icon = self.icons.get(id(bag["icon"]))
+            if icon:
+                button.icon_image = icon
+                button.setIcon(QIcon(pix(icon)))
+            if bag["icon"]["name"] != "Empty":
+                button.hover_item = bag["icon"]
+            else:
+                button.setToolTip(bag["name"])
+        numbers.addStretch()
+        numbers.frame.setVisible(numbers.minimumSize().width() <= width)
+        return pages[start:end]
+
+    def select(self, name, fade=True, chosen=0):
+        self.pinned = False
+        self.tip(None)
+        self.inventory_name = name
+        self.inventory_width = self.viewer.width()
+        self.bag_index = chosen
+        width = max(90, self.inventory_width - 38)
+        for key, button in self.choices.items():
+            button.setChecked(key == name)
+        content = card(None, name, owner=self.viewer)
+        note = self.get_section_note(name)
+        if note:
+            label(content, note, 13, ui.MUTED)
+        pages = self.pages.get(name, [])
+        count = 1
+        columns = 9
+        if name == "Wardrobe":
+            equipped = self.p["storage"]["equipped"]
+            if equipped:
+                label(content, f"Equipped set: {equipped}", 13, ui.ACCENT)
+            count = max(1, (width + 10) // 72)
+            columns = 1
+        elif name == "Backpack" or name.endswith("Ender Chest"):
+            count = max(1, (width + 10) // 568)
+            if name == "Backpack" and pages:
+                count = max(3, count)
+                pages = self.bag_controls(content, pages, count, width)
+        elif name in ("Accessory Bag", "Sacks", "Sacks Bag"):
+            columns = max(1, width // 62)
+        if not any(slots for title, slots in pages):
+            label(content, "No items available", 14, ui.MUTED)
+        step = 62
+        if count == 1 and columns == 9 and name not in ("Backpack", "Accessory Bag", "Sacks", "Sacks Bag") \
+                and not name.endswith("Ender Chest"):
+            # small sections: grow the tiles to fill the card next to the list
+            rows = sum((len(slots) + 8) // 9 for title, slots in pages if slots)
+            headings = sum(1 for title, slots in pages if title) + (1 if note else 0)
+            tall = self.viewer.least.sizeHint().height() if self.viewer.least else 0
+            room = tall - 70 - headings * 28 - len(pages) * 12
+            if rows:
+                step = max(62, min(100, room // rows, width // 9))
+        for start in range(0, len(pages), count):
+            group = pages[start:start + count]
+            row = box(content, True)
+            row.addStretch()
+            for title, slots in group:
+                block = box(row)
+                size = min(columns * step, (width + 10) // len(group) - 10)
+                if name in ("Accessory Bag", "Sacks", "Sacks Bag") and slots:
+                    size = min(size, len(slots) * 62)
+                block.frame.setFixedWidth(size)
+                color = ui.MUTED
+                if name == "Wardrobe" and title == str(self.p["storage"]["equipped"]):
+                    title += " *"
+                    color = ui.ACCENT
+                if title:
+                    heading = label(block, title, 13, color, True, True)
+                    heading.setAlignment(Qt.AlignCenter)
+                if slots:
+                    tiles = Tiles(self, slots, columns)
+                    tiles.step = step
+                    tiles.measure_tiles(size)
+                    block.addWidget(tiles)
+                block.addStretch()
+            row.addStretch()
+        self.viewer.change(content.frame, fade=fade)
+
+
+class Splash(QFrame):
+    def __init__(self, window):
+        super().__init__(window)
+        self.setStyleSheet("background:#16161c")
+        layout = QVBoxLayout(self)
+        layout.addStretch()
+        for text, size, color in ((startscreen.APP_NAME, 38, startscreen.TITLE_COLOR),
+                                  (startscreen.APP_TAGLINE, 16, startscreen.TAGLINE_COLOR)):
+            label(layout, text, size, color, True).setAlignment(Qt.AlignCenter)
+        self.ring = QLabel()
+        self.ring.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.ring)
+        self.status = label(layout, "", 14, startscreen.TAGLINE_COLOR)
+        self.status.setAlignment(Qt.AlignCenter)
+        layout.addStretch()
+        self.start = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(startscreen.FRAME_MS)
+        self.tick()
+        self.show()
+
+    def tick(self):
+        window = self.parentWidget()
+        self.setGeometry(window.rect())
+        elapsed = time.monotonic() - self.start
+        self.status.setText(window.note.text())
+        self.ring.setPixmap(pix(startscreen.draw_ring(50, elapsed*270, 240, 1)))
+        if elapsed > 15 or (elapsed > startscreen.MIN_SECONDS and (window.sections or not window.jobs)):
+            self.timer.stop()
+            fade_out(self)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    offline = app.platformName() == "offscreen"
+    window = Window(ui.load_last_search(), offline)
+    window.showMaximized()
+    splash = Splash(window)
+    if not offline:
+        QTimer.singleShot(5000, start_in_background)
+    sys.exit(app.exec())

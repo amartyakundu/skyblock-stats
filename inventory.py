@@ -81,15 +81,26 @@ def get_contents(container):
     return (container or {}).get("data")
 
 
+def get_ender_chest(inventory):
+    # one long list, 45 slots (5 rows) per page
+    data = get_contents(inventory.get("ender_chest_contents"))
+    if not data:
+        return []
+    slots = get_slots(data)
+    return [slots[start:start + 45] for start in range(0, len(slots), 45)]
+
+
+def get_sacks(inventory):
+    # {"ENCHANTED_COAL": 1200, ...} -> biggest first, empty ones left out
+    counts = inventory.get("sacks_counts") or {}
+    sacks = [{"id": item_id, "count": int(count)} for item_id, count in counts.items() if count]
+    return sorted(sacks, key=lambda sack: sack["count"], reverse=True)
+
+
 def get_storage_data(player):
     inventory = player.get("inventory") or {}
-
-    # ender chest: one long list, 45 slots (5 rows) per page
-    ender_chest = []
-    data = get_contents(inventory.get("ender_chest_contents"))
-    if data:
-        slots = get_slots(data)
-        ender_chest = [slots[start:start + 45] for start in range(0, len(slots), 45)]
+    rift_inventory = (player.get("rift") or {}).get("inventory") or {}
+    ender_chest = get_ender_chest(inventory)
 
     # backpacks: contents + the backpack item itself (for its picture and name)
     backpacks = []
@@ -126,4 +137,6 @@ def get_storage_data(player):
         "personal_vault": get_slots(vault) if vault else None,
         "wardrobe": get_slots(wardrobe) if wardrobe else None,
         "bags": bags,
+        "sacks": get_sacks(inventory),
+        "rift_ender_chest": get_ender_chest(rift_inventory),
     }

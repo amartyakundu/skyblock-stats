@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 
 from formatting import remove_minecraft_color_codes, get_item_rarity, get_lore_rarity
 from inventory import get_inventory_items
@@ -48,7 +49,47 @@ def get_armor_and_equipment(player):
     return {
         "armor": armor_display_data,
         "equipment": equipment_display_data,
+        "armor_set": get_set_name(armor_display_data),
+        "armor_bonus": get_stat_totals(armor_display_data),
+        "equipment_bonus": get_stat_totals(equipment_display_data),
     }
+
+
+# "Jaded Helmet of Divan" -> "Jaded Armor of Divan" once the slot word is swapped
+SLOT_WORDS = ["Helmet", "Chestplate", "Leggings", "Boots", "Hat", "Hood", "Mask", "Crown",
+              "Tunic", "Trousers", "Pants", "Shoes", "Sandals", "Slippers"]
+
+# stat line in the lore: "§7Mining Speed: §6+290 §9(+60)" -> name, colour code, first number
+STAT_LINE = re.compile(r"^§7([A-Za-z' ]+): §([0-9a-f])\+?(-?[\d,.]+)")
+
+
+def get_set_name(armor):
+    # all four pieces give the same name with the slot word swapped -> that's the set
+    names = []
+    for piece in armor:
+        words = piece["name"].split()
+        names.append(" ".join("Armor" if word in SLOT_WORDS else word for word in words))
+    if len(names) == 4 and "Empty" not in names and len(set(names)) == 1:
+        return {"name": names[0], "rarity": armor[0]["rarity"]}
+    return None
+
+
+def get_stat_totals(items):
+    # adds up the base stat lines of every piece: [{"name", "total", "colour"}, ...]
+    totals = {}
+    for item in items:
+        for line in item["lore"]:
+            match = STAT_LINE.match(line)
+            if not match:
+                if totals and line == "":
+                    break  # stats are the first block of lines
+                continue
+            name, colour, number = match.groups()
+            if name == "Gemstones":
+                continue
+            stat = totals.setdefault(name, {"name": name, "total": 0, "colour": colour})
+            stat["total"] += float(number.replace(",", ""))
+    return list(totals.values())
 
 
 # Master stars come after the 5 normal stars: ➊ = 1 master star ... ➎ = 5

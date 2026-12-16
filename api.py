@@ -198,6 +198,14 @@ def load_forge_prices():
             "fetched": time.time()}
 
 
+def load_market_prices():
+    # bazaar + lowest BINs for the craft and bits pages; shares the forge page's cache
+    with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
+        ah_job = pool.submit(get_cached, "ah_prices", get_ah_prices, client, FORGE_PRICE_SECONDS)
+        return {"bazaar": bazaar_job.result(), "ah": ah_job.result(), "fetched": time.time()}
+
+
 def load_skyblock_data(username):
     #load profile data
     with httpx.Client(

@@ -1,0 +1,274 @@
+[
+ {
+  "id": "GOD_POTION_2",
+  "bits": 1500,
+  "extra": {}
+ },
+ {
+  "id": "KISMET_FEATHER",
+  "bits": 1350,
+  "extra": {}
+ },
+ {
+  "id": "KAT_FLOWER",
+  "bits": 500,
+  "extra": {}
+ },
+ {
+  "id": "KAT_BOUQUET",
+  "bits": 2500,
+  "extra": {}
+ },
+ {
+  "id": "HEAT_CORE",
+  "bits": 3000,
+  "extra": {}
+ },
+ {
+  "id": "HYPER_CATALYST_UPGRADE",
+  "bits": 300,
+  "extra": {}
+ },
+ {
+  "id": "ULTIMATE_CARROT_CANDY_UPGRADE",
+  "bits": 8000,
+  "extra": {}
+ },
+ {
+  "id": "COLOSSAL_EXP_BOTTLE_UPGRADE",
+  "bits": 1200,
+  "extra": {}
+ },
+ {
+  "id": "JUMBO_BACKPACK_UPGRADE",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "MINION_STORAGE_EXPANDER",
+  "bits": 1500,
+  "extra": {}
+ },
+ {
+  "id": "MATRIARCH_PARFUM",
+  "bits": 1200,
+  "extra": {}
+ },
+ {
+  "id": "HOLOGRAM",
+  "bits": 2000,
+  "extra": {}
+ },
+ {
+  "id": "DITTO_BLOB",
+  "bits": 600,
+  "extra": {}
+ },
+ {
+  "id": "BUILDERS_WAND",
+  "bits": 12000,
+  "extra": {}
+ },
+ {
+  "id": "BLOCK_ZAPPER",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "BITS_TALISMAN",
+  "bits": 15000,
+  "extra": {}
+ },
+ {
+  "id": "POCKET_SACK_IN_A_SACK",
+  "bits": 8000,
+  "extra": {}
+ },
+ {
+  "id": "LARGE_DUNGEON_SACK",
+  "bits": 14000,
+  "extra": {}
+ },
+ {
+  "id": "RUNE_SACK",
+  "bits": 14000,
+  "extra": {}
+ },
+ {
+  "id": "FLOWER_SACK",
+  "bits": 14000,
+  "extra": {}
+ },
+ {
+  "id": "DWARVEN_MINES_SACK",
+  "bits": 14000,
+  "extra": {}
+ },
+ {
+  "id": "CRYSTAL_HOLLOWS_SACK",
+  "bits": 14000,
+  "extra": {}
+ },
+ {
+  "id": "PORTALIZER",
+  "bits": 4800,
+  "extra": {}
+ },
+ {
+  "id": "TRIO_CONTACTS_ADDON",
+  "bits": 6450,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_BLUE_AQUA",
+  "bits": 17000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_BLUE_BLUE",
+  "bits": 17000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_BLUE_GREEN",
+  "bits": 17000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_BLUE_RED",
+  "bits": 17000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_BLUE_YELLOW",
+  "bits": 17000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_REZAR",
+  "bits": 26000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_SUMSUNG_1",
+  "bits": 15000,
+  "extra": {}
+ },
+ {
+  "id": "ABICASE_SUMSUNG_2",
+  "bits": 25000,
+  "extra": {
+   "ABICASE_SUMSUNG_1": 1.0
+  }
+ },
+ {
+  "id": "AUTOPET_RULES_2",
+  "bits": 21000,
+  "extra": {}
+ },
+ {
+  "id": "DYE_PURE_BLACK",
+  "bits": 250000,
+  "extra": {}
+ },
+ {
+  "id": "DYE_PURE_WHITE",
+  "bits": 250000,
+  "extra": {}
+ },
+ {
+  "id": "INFERNO_FUEL_BLOCK",
+  "bits": 75,
+  "extra": {}
+ },
+ {
+  "id": "EXPERTISE;1",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "COMPACT;1",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "CULTIVATING;1",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "CHAMPION;1",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "HECATOMB;1",
+  "bits": 6000,
+  "extra": {}
+ },
+ {
+  "id": "TOXOPHILITE;1",
+  "bits": 4000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_ATTACK_SPEED",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_CRITICAL_CHANCE",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_CRITICAL_DAMAGE",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_DEFENSE",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_FEROCITY",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_HEALTH",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_INTELLIGENCE",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_MAGIC_FIND",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_SEA_CREATURE_CHANCE",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_STRENGTH",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "TALISMAN_ENRICHMENT_WALK_SPEED",
+  "bits": 5000,
+  "extra": {}
+ },
+ {
+  "id": "ATTRIBUTE_SHARD_COOKIE_EATER;1",
+  "bits": 5000,
+  "extra": {}
+ }
+]

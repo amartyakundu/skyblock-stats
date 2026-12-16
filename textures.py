@@ -70,6 +70,7 @@ RENAMED_ITEMS = {
     "sign": "oak_sign",
     "grass_path": "dirt_path",
     "zombie_pigman_spawn_egg": "zombified_piglin_spawn_egg",
+    "empty_map": "map",
 }
 
 with open(os.path.join(HERE, "legacy_items.json"), encoding="utf-8") as file:
@@ -263,8 +264,11 @@ class TextureLoader:
         # 2. Player head skin: drawn in 3D, already at its final size
         if image is None and item["skin_url"]:
             return self.make_head_icon(item["skin_url"])
-        # 3. Vanilla Minecraft
+        # 3. Vanilla Minecraft (Hypixel still uses some 1.8 names, e.g. empty_map)
         if image is None and item_model:
+            namespace, name = split_namespace(item_model)
+            if namespace == "minecraft":
+                item_model = "minecraft:" + RENAMED_ITEMS.get(name, name)
             image = self.make_model_icon(item_model, item)
         if image is None:
             name = self.get_modern_name(item["item_id"], item["damage"])
@@ -304,6 +308,9 @@ class TextureLoader:
         return head
 
     def make_model_icon(self, item_model, item):
+        namespace, name = split_namespace(item_model)
+        if namespace == "minecraft" and name in CHEST_TEXTURES:
+            return self.make_chest_icon(CHEST_TEXTURES[name])   # chests have no block model
         textures = self.get_model_textures(item_model)
         if not textures:
             return None
@@ -321,7 +328,12 @@ class TextureLoader:
                     image.alpha_composite(overlay)
             return image
 
-        # 3D models: try the usual face names, then anything at all
+        # blocks: drawn as a little 3D cube, like in the game's inventory
+        block = self.make_block_icon(textures)
+        if block is not None:
+            return block
+
+        # anything else 3D: try the usual face names, then anything at all
         for face in ("all", "side", "front", "top", "particle"):
             if face in textures:
                 image = self.load_texture(textures[face])
@@ -331,6 +343,56 @@ class TextureLoader:
             image = self.load_texture(texture)
             if image is not None:
                 return image
+        return None
+
+    def make_block_icon(self, textures):
+        # top and side pictures from the model's texture names; None if it isn't a plain block
+        top = self.load_first_texture(textures, ("top", "end", "up", "all"))
+        front = self.load_first_texture(textures, ("front", "north", "south", "side", "all"))
+        side = self.load_first_texture(textures, ("side", "east", "west", "all"))
+        if "glass" in textures and "beacon" in textures:
+            # beacon: obsidian base and the glowing core inside a glass shell
+            glass = self.load_texture(textures["glass"])
+            core = self.load_texture(textures["beacon"])
+            base = self.load_texture(textures.get("obsidian", ""))
+            if glass is None or core is None:
+                return None
+            boxes = []
+            if base is not None:
+                boxes.append(((-0.75, -1, -0.75), (0.75, -0.625, 0.75), base, base, base))
+            boxes.append(((-0.625, -0.625, -0.625), (0.625, 0.75, 0.625), core, core, core))
+            boxes.append(((-1, -1, -1), (1, 1, 1), glass, glass, glass))
+            return render_block(boxes, ICON_SIZE)
+        if top is None or front is None or side is None:
+            return None
+        return render_block([((-1, -1, -1), (1, 1, 1), top, front, side)], ICON_SIZE)
+
+    def make_chest_icon(self, texture_name):
+        # chests are drawn from their mob-style texture sheet: base, lid and the little lock
+        data = self.read_file(texture_name, "textures", "png")
+        if data is None:
+            return None
+        sheet = Image.open(io.BytesIO(data)).convert("RGBA")
+        unit = sheet.width // 64
+
+        def cut(left, top, right, bottom):
+            # the sheet is stored upside down since 1.15
+            part = sheet.crop((left * unit, top * unit, right * unit, bottom * unit))
+            return part.transpose(Image.FLIP_TOP_BOTTOM)
+
+        boxes = [
+            ((-0.875, -1, -0.875), (0.875, 0.25, 0.875), cut(14, 19, 28, 33), cut(14, 33, 28, 43), cut(0, 33, 14, 43)),
+            ((-0.875, 0.25, -0.875), (0.875, 0.875, 0.875), cut(28, 0, 42, 14), cut(14, 14, 28, 19), cut(0, 14, 14, 19)),
+            ((-0.125, -0.125, 0.875), (0.125, 0.375, 1), cut(1, 0, 3, 1), cut(1, 1, 3, 5), cut(0, 1, 1, 5)),
+        ]
+        return render_block(boxes, ICON_SIZE)
+
+    def load_first_texture(self, textures, names):
+        for name in names:
+            if name in textures:
+                image = self.load_texture(textures[name])
+                if image is not None:
+                    return image
         return None
 
     # ---------- finding the right files ----------
@@ -539,6 +601,65 @@ def project(point):
     z2 = -x * math.sin(yaw) + z * math.cos(yaw)
     y2 = y * math.cos(pitch) - z2 * math.sin(pitch)
     return x2, -y2
+
+
+def paste_face(picture, face, origin, u_end, v_end):
+    # one square texture stretched onto a flat 3D face (origin = its top-left corner on screen)
+    big = picture.width
+    texels = face.width
+    ax, ay = (u_end[0] - origin[0]) / texels, (u_end[1] - origin[1]) / texels
+    bx, by = (v_end[0] - origin[0]) / face.height, (v_end[1] - origin[1]) / face.height
+    det = ax * by - bx * ay
+    if abs(det) < 1e-9:
+        return
+    # Pillow wants the reverse: screen pixel -> texel
+    ia, ib, id_, ie = by / det, -bx / det, -ay / det, ax / det
+    # only the face's own box, not the whole picture
+    xs = [origin[0], u_end[0], v_end[0], u_end[0] + v_end[0] - origin[0]]
+    ys = [origin[1], u_end[1], v_end[1], u_end[1] + v_end[1] - origin[1]]
+    box_x, box_y = max(0, math.floor(min(xs))), max(0, math.floor(min(ys)))
+    box_w, box_h = min(big, math.ceil(max(xs))) - box_x, min(big, math.ceil(max(ys))) - box_y
+    if box_w <= 0 or box_h <= 0:
+        return
+    ox, oy = origin[0] - box_x, origin[1] - box_y
+    data = (ia, ib, -(ia * ox + ib * oy), id_, ie, -(id_ * ox + ie * oy))
+    layer = face.transform((box_w, box_h), Image.AFFINE, data, resample=Image.NEAREST)
+    picture.alpha_composite(layer, (box_x, box_y))
+
+
+# item name -> its texture sheet
+CHEST_TEXTURES = {
+    "chest": "minecraft:entity/chest/normal",
+    "trapped_chest": "minecraft:entity/chest/trapped",
+    "ender_chest": "minecraft:entity/chest/ender",
+}
+
+
+def render_block(boxes, size, supersample=4):
+    # Blocks as an inventory-style cube. boxes: (low corner, high corner, top, front, side pictures),
+    # drawn in order, in a cube from -1 to 1
+    big = size * supersample
+    corners = [project((x, y, z)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    left, right = min(c[0] for c in corners), max(c[0] for c in corners)
+    top, bottom = min(c[1] for c in corners), max(c[1] for c in corners)
+    scale = big * 0.94 / max(right - left, bottom - top)
+    middle_x, middle_y = (left + right) / 2, (top + bottom) / 2
+
+    def to_screen(point):
+        x, y = project(point)
+        return ((x - middle_x) * scale + big / 2, (y - middle_y) * scale + big / 2)
+
+    picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    for (x0, y0, z0), (x1, y1, z1), top_face, front_face, side_face in boxes:
+        faces = [
+            ("top", top_face, (x0, y1, z0), (x1, y1, z0), (x0, y1, z1)),
+            ("front", front_face, (x0, y1, z1), (x1, y1, z1), (x0, y0, z1)),
+            ("side", side_face, (x1, y1, z1), (x1, y1, z0), (x1, y0, z1)),
+        ]
+        for name, face, corner, u_corner, v_corner in faces:
+            face = face.convert("RGBA").point(SHADE_TABLES[name])
+            paste_face(picture, face, to_screen(corner), to_screen(u_corner), to_screen(v_corner))
+    return picture.resize((size, size), Image.LANCZOS)
 
 
 def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
