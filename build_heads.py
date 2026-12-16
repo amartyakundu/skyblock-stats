@@ -56,8 +56,8 @@ def main():
     urls.update(url for url in loader.load_pet_heads().values() if url)
     print(f"{len(urls)} with pets")
 
-    # slayer and dungeon boss heads from the GUI (mob textures stay out: they're Mojang's)
-    from gui import SLAYER_HEADS, DUNGEON_BOSS_HEADS
+    # slayer and dungeon boss heads from the GUI (qt_pages) (mob textures stay out: they're Mojang's)
+    from qt_pages import SLAYER_HEADS, DUNGEON_BOSS_HEADS
     texture_url = "http://textures.minecraft.net/texture/"
     urls.update(texture_url + texture for texture in SLAYER_HEADS.values())
     urls.update(texture_url + value for kind, value in DUNGEON_BOSS_HEADS if kind == "skin")

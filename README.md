@@ -12,7 +12,7 @@ A desktop app for looking up **Hypixel SkyBlock** player stats, a bit like SkyCr
 
 SkyBlock Stats is a personal project I'm developing to improve my Python skills and get practical experience with APIs, data processing and building a real desktop application.
 
-It started as a command-line tool for checking the backend logic. It now has a GUI (built with AI assistance, see above). The newest version is built with PySide6 (`qt_gui.py`); the older CustomTkinter version (`gui.py`) still works too. The command-line version (`Main.py`) still works and is useful for testing the backend.
+It started as a command-line tool for checking the backend logic. It now has a GUI (built with AI assistance, see above), built with PySide6 (`qt_gui.py`). It started out in CustomTkinter and moved to PySide6 for smoother scrolling and animations. The command-line version (`Main.py`) still works and is useful for testing the backend.
 
 ## Features
 
@@ -53,7 +53,6 @@ It started as a command-line tool for checking the backend logic. It now has a G
 |---|---|
 | Python | Main programming language |
 | PySide6 (Qt) | Desktop GUI |
-| CustomTkinter / Tkinter | Older desktop GUI (`gui.py`) |
 | Pillow | Item pictures, the start screen ring and image processing |
 | NumPy | Rendering the 3D player skin |
 | HTTPX | HTTP requests to the APIs |
@@ -91,7 +90,7 @@ python qt_gui.py
 
 Run it from inside the project folder. Type a Minecraft username in the box at the top and press **Enter**.
 
-The older CustomTkinter version still works with `python gui.py`, and the command-line version with `python Main.py`.
+There's also a command-line version: `python Main.py`.
 
 ### Good to know
 
@@ -109,7 +108,6 @@ skyblock-stats/
 ├── qt_gui.py          # the desktop app (PySide6): window, banner, search, pages
 ├── qt_pages.py        # PySide6 app: profile sections and money pages
 ├── qt_widgets.py      # PySide6 app: switches, animations, drawn panels
-├── gui.py             # older desktop app (CustomTkinter)
 ├── startscreen.py     # loading screen
 ├── skin_render.py     # 3D player skin renderer
 ├── banner.py          # the banner's SkyBlock scene

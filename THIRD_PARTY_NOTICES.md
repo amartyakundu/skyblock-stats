@@ -63,7 +63,7 @@ SOFTWARE.
 
 ## NotEnoughUpdates-REPO
 
-- **Used in:** dungeon and slayer boss head skins in `gui.py`; pet, accessory and mob data downloaded at runtime
+- **Used in:** dungeon and slayer boss head skins in `qt_pages.py`; pet, accessory and mob data downloaded at runtime
 - **Source:** https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO
 
 ```
