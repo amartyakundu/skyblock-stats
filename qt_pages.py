@@ -15,7 +15,7 @@ from api import InvalidUsernameError, load_forge_prices, load_market_prices, loa
 from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
                   load_shop as load_bits_shop)
 from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_bazaar_id, get_skin_url,
-                      search_items, is_currency)
+                      search_items, is_currency, get_lower_tiers)
 from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
                    get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
 from formatting import format_money, format_level
@@ -1071,12 +1071,39 @@ class Pages:
                 self.craft_matches.append((item_id, name))
         self.redraw_market()
 
+    def owned_piece_rows(self, settings):
+        # Kuudra armour: which lower tier you already have and its stars, so the cost starts from there
+        if settings["item"] is None:
+            return []
+        lower = get_lower_tiers(settings["item"])
+        if not lower:
+            return []
+        owned = settings.get("owned")
+        if owned is not None and owned["id"] not in lower:
+            owned = None
+        chips = [("Nothing", owned is None, lambda: self.set_craft_setting("owned", None))]
+        for piece in lower:
+            tier = piece.split("_")[0].title()
+            if tier not in ("Hot", "Burning", "Fiery", "Infernal"):
+                tier = "Basic"
+            chosen = owned is not None and owned["id"] == piece
+            chips.append((tier, chosen, lambda piece=piece: self.set_craft_setting("owned", {"id": piece, "stars": 0})))
+        rows = [("I have", chips)]
+        if owned is not None:
+            stars = []
+            for count in range(11):
+                stars.append((f"{count}★", owned["stars"] == count,
+                              lambda count=count: self.set_craft_setting("owned", {"id": owned["id"], "stars": count})))
+            rows.append(("Its stars", stars))
+        return rows
+
     def pick_craft_item(self, item_id):
         self.craft_matches = []
         self.craft_message = None
         entry = getattr(self.craft_panel, "craft_entry", None)
         if entry is not None:
             entry.clear()
+        self.craft_settings["owned"] = None       # the owned piece belongs to the last item
         self.set_craft_setting("item", item_id)
 
     def draw_craft(self, panel, width):
@@ -1093,6 +1120,7 @@ class Pages:
             ("Options", [("Craft parts myself", settings["chains"],
                           lambda: self.set_craft_setting("chains", not settings["chains"]))]),
         ]
+        rows += self.owned_piece_rows(settings)
         top = self.draw_chip_rows(panel, left, right, top, rows) + px(16)
         if settings["item"] is not None:
             items_info = (self.skyblock_data or {}).get("items_info") or {}
@@ -1202,7 +1230,8 @@ class Pages:
             extras = []
         elif result["difference"] is not None:
             if result["verdict"] == "craft":
-                verdict, colour = f"Craft it: saves {format_money(result['difference'])}", GREEN
+                action = "Upgrade yours" if result.get("upgrade") else "Craft it"
+                verdict, colour = f"{action}: saves {format_money(result['difference'])}", GREEN
             else:
                 verdict, colour = f"Buy it: saves {format_money(-result['difference'])}", BLUE
         elif result["verdict"] == "craft":
@@ -1222,7 +1251,8 @@ class Pages:
 
         sources = {"bazaar": "Bazaar", "ah": "Lowest BIN", "craft": "Craft it", "forge": "Forge",
                    "npc_shop": "NPC shop", "trade": "Trade", "kat": "Kat", "prestige": "Prestige",
-                   "stars": "Stars", "coins": "Coins", "drop": "Drop"}
+                   "stars": "Stars", "coins": "Coins", "drop": "Drop",
+                   "owned": "You have it"}
         where = sources.get(result["buy_source"])
         buy_text = money(result["buy_price"]) + (f"  ({where})" if where else "")
         if result["buy_price"] is None:

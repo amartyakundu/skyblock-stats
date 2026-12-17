@@ -598,12 +598,16 @@ class Window(QWidget, ui.Pages):
         self.pinned = False
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        self.sidebar = QScrollArea()
-        self.sidebar.setWidgetResizable(True)
-        self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        root.addWidget(self.sidebar)
+        # sidebar: the menu scrolls on small screens, Settings stays pinned at the bottom
+        column = box(root, name="side")
+        column.setSpacing(0)
+        self.sidebar = column.frame
+        menu_area = QScrollArea()
+        menu_area.setWidgetResizable(True)
+        menu_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        column.addWidget(menu_area, 1)
         side = box(None, name="side", margin=8)
-        self.sidebar.setWidget(side.frame)
+        menu_area.setWidget(side.frame)
         side.setSpacing(3)
         self.sidebar.setFixedWidth(195)
         title = label(side, "✦  Skyglass", 24, ui.ACCENT, True)
@@ -630,7 +634,8 @@ class Window(QWidget, ui.Pages):
         self.skin.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         side.addStretch(1)                  # spare height goes here, not between groups
         side.addWidget(self.skin, 1)
-        self.nav["Settings"] = action(side, "⚙  Settings", lambda: self.show_page("Settings"))
+        footer = box(column, name="side", margin=8)
+        self.nav["Settings"] = action(footer, "⚙  Settings", lambda: self.show_page("Settings"))
         self.nav["Settings"].setCheckable(True)
         body = box(root)
         self.body = body
@@ -990,6 +995,12 @@ class Window(QWidget, ui.Pages):
 
         def fetch():
             data = saved["data"] if saved else ui.load_skyblock_data(name)
+            # save straight away: a slow first picture download shouldn't lose the search
+            try:
+                if not saved:
+                    ui.save_last_search(name, data)
+            except OSError:
+                pass
             selected = choice or previous or ui.get_profile_choice(name)
             self.textures.begin_player()
             status = None
@@ -1000,8 +1011,6 @@ class Window(QWidget, ui.Pages):
             if status != "ok":
                 raise ValueError(result)
             try:
-                if not saved:
-                    ui.save_last_search(name, data)
                 if choice:
                     ui.save_profile_choice(name, choice)
             except OSError:

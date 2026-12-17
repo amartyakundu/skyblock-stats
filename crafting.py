@@ -19,6 +19,7 @@ DEFAULT_SETTINGS = {
     "buy": "insta_buy",      # bazaar: "insta_buy" or "buy_order" (materials and the item itself)
     "chains": False,         # craft or forge the parts yourself when that's cheaper than buying them
     "item": None,            # last item looked up
+    "owned": None,           # Kuudra armour you already have: {"id": ..., "stars": ...}
 }
 
 SKINS_FILE = os.path.join(HERE, "item_skins.json")
@@ -153,15 +154,55 @@ def is_currency(item_id):
     return item_id.startswith("SKYBLOCK_") or item_id.endswith(("_TOKEN", "_COUPON"))
 
 
+def get_previous_piece(item_id):
+    # FIERY_CRIMSON_CHESTPLATE -> BURNING_CRIMSON_CHESTPLATE (None if it isn't prestiged from anything)
+    for recipe in load_craft_recipes().get(recipe_id(item_id), []):
+        if recipe["how"] == "prestige":
+            for input_id in recipe["inputs"]:
+                return input_id
+    return None
+
+
+def get_lower_tiers(item_id):
+    # every piece below this one, lowest first: [CRIMSON_CHESTPLATE, HOT_CRIMSON_CHESTPLATE, ...]
+    tiers = []
+    piece = get_previous_piece(item_id)
+    while piece is not None:
+        tiers.insert(0, piece)
+        piece = get_previous_piece(piece)
+    return tiers
+
+
+def add_star_costs(stars, first):
+    # adds up the cost of stars first..10
+    total = {}
+    for star in stars[first - 1:]:
+        for key, amount in star.items():
+            total[key] = total.get(key, 0) + amount
+    return total
+
+
 def get_material(input_id, count, prices, settings, items_info, depth, seen):
+    owned = settings.get("owned")
+    if owned and input_id == owned["id"]:
+        # the piece you already have: free, the stars you have count too
+        return {
+            "id": input_id,
+            "name": f"Your {get_display_name(input_id, items_info)} ({owned['stars']}★)",
+            "count": count, "price": 0, "total": 0, "source": "owned", "parts": None,
+        }
     price, source = get_buy_price(input_id, prices, settings)
     parts = None
     recipes = load_craft_recipes()
-    if settings["chains"] and depth < MAX_DEPTH and recipes.get(input_id) and input_id not in seen:
+    # a tier between yours and the one you want has to be made from yours
+    upgrading = owned is not None and owned["id"] in get_lower_tiers(input_id)
+    allowed = upgrading or (settings["chains"] and depth < MAX_DEPTH)
+    if allowed and recipes.get(input_id) and input_id not in seen:
         made = get_craft_cost(input_id, prices, settings, items_info, depth + 1, seen)
         # Don't swap one unpriced currency for another, e.g. gold and silver medals
         exchange = is_currency(input_id) and made["unpriced"]
-        if not exchange and not made.get("missing") and (price is None or made["cost"] < price):
+        cheaper = price is None or made["cost"] < price
+        if not exchange and not made.get("missing") and (cheaper or upgrading):
             price, source, parts = made["cost"], made["how"], made
     if price is None and recipes.get(input_id) == []:
         source = "drop"
@@ -181,13 +222,20 @@ def price_recipe(item_id, recipe, prices, settings, items_info, depth, seen):
     for input_id, count in recipe["inputs"].items():
         materials.append(get_material(input_id, count, prices, settings, items_info, depth, seen))
     if "stars" in recipe:
-        # The ten stars are compulsory even with "Craft parts myself" off
-        stars = {"how": "stars", "inputs": recipe["stars"]}
-        parts = price_recipe(item_id, stars, prices, settings, items_info, depth, seen)
-        materials.insert(1, {
-            "id": "STARS", "name": "Stars 1–10", "count": 1, "price": parts["cost"],
-            "total": parts["cost"], "source": "stars", "parts": parts,
-        })
+        # The piece needs 10 stars before it can be prestiged, even with "Craft parts myself" off.
+        # Stars on the piece you already have don't need paying for again.
+        first = 1
+        owned = settings.get("owned")
+        if owned and owned["id"] == get_previous_piece(item_id):
+            first = owned["stars"] + 1
+        if first <= 10:
+            stars = {"how": "stars", "inputs": add_star_costs(recipe["stars"], first)}
+            parts = price_recipe(item_id, stars, prices, settings, items_info, depth, seen)
+            name = "Star 10" if first == 10 else f"Stars {first}–10"
+            materials.insert(1, {
+                "id": "STARS", "name": name, "count": 1, "price": parts["cost"],
+                "total": parts["cost"], "source": "stars", "parts": parts,
+            })
 
     total = 0
     batch = recipe.get("count", 1)
@@ -262,6 +310,9 @@ def compare_craft_and_buy(item_id, prices, settings, items_info):
         "verdict": verdict,
         "difference": difference,
     }
+    owned = settings.get("owned")
+    if owned and owned["id"] in get_lower_tiers(item_id):
+        result["upgrade"] = True        # the cost starts from a piece you already have
     if craft is None and load_craft_recipes().get(item_id) == []:
         result["drop"] = True
     return result

@@ -7,7 +7,8 @@ hypixel-data-structure.md
 texture_cache/
 texture pack hypixel/
 handover.md
-heads/
+heads/*
+!heads/pet_heads.json
 archive/
 qt_shots/
 qt_check.py

@@ -202,11 +202,13 @@ def add_prestige(repo, sources, drops):
                     raise ValueError("Missing prestige tier " + output)
                 cost = costs[previous]
                 essence_id = "ESSENCE_" + cost["type"].upper()
-                stars = {essence_id: 0}
+                # one cost per star, so the app can start from stars you already have
+                stars = []
                 for level in range(1, 11):
-                    stars[essence_id] += cost[str(level)]
+                    star = {essence_id: cost[str(level)]}
                     for extra in cost["items"].get(str(level), []):
-                        add_entry(stars, extra)
+                        add_entry(star, extra)
+                    stars.append(star)
                 inputs = {previous: 1, essence_id: essence, "KUUDRA_TEETH": teeth, "SKYBLOCK_COIN": coins}
                 add_source(sources, output, "prestige", inputs, stars=stars)
                 previous = output
