@@ -163,13 +163,20 @@ MINION_GROUPS = {
 }
 
 
+def get_recipe_id(recipe):
+    return recipe["id"]
+
+
 def main():
     if len(sys.argv) > 1:
         source = sys.argv[1]
     else:
         print("downloading NEU repo...")
         source = io.BytesIO(httpx.get(REPO_ZIP, timeout=120, follow_redirects=True).content)
-    categories = {key: group for group, keys in MINION_GROUPS.items() for key in keys.split()}
+    categories = {}
+    for group, keys in MINION_GROUPS.items():
+        for candidate_key in keys.split():
+            categories[candidate_key] = group
     minions = {}
     forge, crafts, shop_item, enrichments, all_skins = [], {}, None, [], {}
     with zipfile.ZipFile(source) as repo:
@@ -206,7 +213,7 @@ def main():
     with open(os.path.join(HERE, "minions.json"), "w", encoding="utf-8") as file:
         json.dump(dict(sorted(minions.items())), file, indent=1)
 
-    forge.sort(key=lambda recipe: recipe["id"])
+    forge.sort(key=get_recipe_id)
     with open(FORGE_FILE, "w", encoding="utf-8") as file:
         json.dump(forge, file, indent=1)
     with open(CRAFT_FILE, "w", encoding="utf-8") as file:

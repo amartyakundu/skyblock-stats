@@ -30,10 +30,24 @@ def get_minions(profile, minions_data):
         categories.setdefault(data["category"], []).append(item)
         possible += data["max_tier"]
 
-    unique = sum(len(tiers) for tiers in crafted.values())
+    tier_counts = []
+    for tiers in crafted.values():
+        tier_counts.append(len(tiers))
+    unique = sum(tier_counts)
     states = (profile.get("community_upgrades") or {}).get("upgrade_states") or []
-    bonus = max((s["tier"] for s in states if s.get("upgrade") == "minion_slots" and s.get("tier")), default=0)
-    slots = 5 + sum(unique >= threshold for threshold in SLOT_THRESHOLDS)
-    needed = next((threshold - unique for threshold in SLOT_THRESHOLDS if threshold > unique), None)
+    bonuses = []
+    for state in states:
+        if state.get("upgrade") == "minion_slots" and state.get("tier"):
+            bonuses.append(state["tier"])
+    bonus = max(bonuses, default=0)
+    slot_flags = []
+    for slot_threshold in SLOT_THRESHOLDS:
+        slot_flags.append(unique >= slot_threshold)
+    slots = 5 + sum(slot_flags)
+    needed = None
+    for slot_threshold in SLOT_THRESHOLDS:
+        if slot_threshold > unique:
+            needed = slot_threshold - unique
+            break
     return {"categories": categories, "unique": unique, "possible": possible,
             "slots": slots + bonus, "bonus": bonus, "needed": needed}

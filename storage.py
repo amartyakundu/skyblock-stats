@@ -13,7 +13,10 @@ SAVE_FILE = os.path.join(SAVE_FOLDER, "last_search.json")
 def save_last_search(username, skyblock_data):
     os.makedirs(SAVE_FOLDER, exist_ok=True)
     # "hypixel_data" holds the same profiles as "profiles": don't save them twice
-    data = {key: value for key, value in skyblock_data.items() if key != "hypixel_data"}
+    data = {}
+    for key, value in skyblock_data.items():
+        if key != "hypixel_data":
+            data[key] = value
     saved = {"username": username, "saved_at": time.time(), "data": data}
 
     # temp file first, then swap: a crash mid-save can't break the old save

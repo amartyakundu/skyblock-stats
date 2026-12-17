@@ -96,7 +96,7 @@ There's also a command-line version: `python Main.py`.
 
 - **No API key needed.** Player lookups go through a small backend I run on Cloudflare Workers (the `server/` folder), which holds the Hypixel key, caches results for a few minutes and limits how many lookups each user can make.
 - **The first launch is slower.** The app downloads Hypixel's SkyBlock texture pack and builds its item pictures and heads the first time. After that it starts quickly.
-- **Vanilla item pictures:** if you have Minecraft 26.2 installed through Prism Launcher, the app uses that. If not, on the first launch it downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB, in `texture_cache/`) and throws the rest away. The game itself is never stored or shared, and none of it is in this repository.
+- **Vanilla item pictures:** on the first launch the app downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB, in `texture_cache/`) and throws the rest away. You don't need Minecraft installed. The game itself is never stored or shared, and none of it is in this repository.
 - **Some stats show 0 or "Unavailable"?** That player has turned off their API settings in SkyBlock (Settings → API Settings), so Hypixel doesn't share that data.
 - **Prices** on the money pages and networth come from the Hypixel bazaar and auction data, so they need an internet connection.
 - The app is still in development, so you might hit the odd bug. Please open an issue if you do!

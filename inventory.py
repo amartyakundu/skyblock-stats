@@ -87,14 +87,24 @@ def get_ender_chest(inventory):
     if not data:
         return []
     slots = get_slots(data)
-    return [slots[start:start + 45] for start in range(0, len(slots), 45)]
+    pages = []
+    for start in range(0, len(slots), 45):
+        pages.append(slots[start:start + 45])
+    return pages
+
+
+def get_sack_count(sack):
+    return sack["count"]
 
 
 def get_sacks(inventory):
     # {"ENCHANTED_COAL": 1200, ...} -> biggest first, empty ones left out
     counts = inventory.get("sacks_counts") or {}
-    sacks = [{"id": item_id, "count": int(count)} for item_id, count in counts.items() if count]
-    return sorted(sacks, key=lambda sack: sack["count"], reverse=True)
+    sacks = []
+    for item_id, count in counts.items():
+        if count:
+            sacks.append({"id": item_id, "count": int(count)})
+    return sorted(sacks, key=get_sack_count, reverse=True)
 
 
 def get_storage_data(player):
@@ -109,13 +119,16 @@ def get_storage_data(player):
     for number in sorted(contents, key=int):
         slots = get_slots(get_contents(contents[number]))
         icon = get_slots(get_contents(icons.get(number)), 1)[0]
+        backpack_flags = []
+        for candidate_slot in slots:
+            backpack_flags.append(candidate_slot["name"] != "Empty")
         backpacks.append({
             "number": int(number) + 1,     # the game counts from 1
             "name": icon["name"] if icon["name"] != "Empty" else "Backpack",
             "rarity": icon["rarity"],
             "icon": icon,
             "slots": slots,
-            "used": sum(slot["name"] != "Empty" for slot in slots),
+            "used": sum(backpack_flags),
         })
 
     # bags: (name, API key); only the ones the API sent
@@ -126,8 +139,11 @@ def get_storage_data(player):
         data = get_contents(bag_contents.get(key))
         if data:
             slots = get_slots(data)
+            bag_flags = []
+            for candidate_slot in slots:
+                bag_flags.append(candidate_slot["name"] != "Empty")
             bags.append({"name": name, "slots": slots,
-                         "used": sum(slot["name"] != "Empty" for slot in slots)})
+                         "used": sum(bag_flags)})
 
     vault = get_contents(inventory.get("personal_vault_contents"))
     wardrobe = get_contents(inventory.get("wardrobe_contents"))

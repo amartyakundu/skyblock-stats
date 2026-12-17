@@ -6,8 +6,8 @@
 #      Used under the Hypixel SkyBlock Resource Pack License (free, Hypixel-related apps).
 #   2. Player heads  - the head's skin is downloaded and drawn as a small 3D head,
 #      then kept in heads/ for good (build_heads.py fills it on the first run)
-#   3. Vanilla Minecraft - read from the user's own Minecraft install, or if there isn't one,
-#      the item and block pictures are pulled once from Mojang's official download (never in git)
+#   3. Vanilla Minecraft - the item and block pictures are pulled once from Mojang's
+#      official download and kept in texture_cache/ (never in git), same for everyone
 #      Old item number (276) -> modern name (diamond_sword) -> model -> texture
 #      Leather armour is tinted with its dye colour.
 # If anything is missing we return None and the GUI just shows the name.
@@ -27,26 +27,6 @@ import httpx
 from PIL import Image, ImageDraw
 
 
-# Where Minecraft 26.2 lives (Prism Launcher). We'll move this to a
-# Settings page later so other users can pick their own.
-def find_minecraft_jar():
-    home = os.path.expanduser("~")
-    launchers = [
-        os.path.join(os.environ.get("APPDATA", ""), "PrismLauncher"),                       # Windows
-        os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"),
-                     "PrismLauncher"),                                                      # Linux
-        os.path.join(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"),  # Flatpak
-        os.path.join(home, "Library", "Application Support", "PrismLauncher"),              # macOS
-    ]
-    jar = os.path.join("libraries", "com", "mojang", "minecraft", "26.2", "minecraft-26.2-client.jar")
-    for launcher in launchers:
-        if os.path.exists(os.path.join(launcher, jar)):
-            return os.path.join(launcher, jar)
-    return os.path.join(launchers[0], jar)    # not found: no vanilla pictures, names instead
-
-
-MINECRAFT_JAR = find_minecraft_jar()
-
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
 
 # No Minecraft install? Get the same version's pictures from Mojang's own servers
@@ -57,7 +37,8 @@ VERSION_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_
 NEU_ITEMS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/items/"
 PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
                     "DIVINE": 6, "SPECIAL": 7, "VERY_SPECIAL": 8, "ULTIMATE": 9}
-HEAD_ICON_SIZE = 64   # 3D heads are drawn this big, the GUI shrinks them
+HEAD_ICON_SIZE = 50
+LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
@@ -93,25 +74,44 @@ def open_slim_zip(path):
     # The Minecraft jar has ~31,700 files (game code etc.) and Python keeps an
     # entry for each one in memory; this keeps ~7,000 of them (about 15 MB less).
     archive = zipfile.ZipFile(path)
-    kept = [info for info in archive.filelist
-            if info.filename.startswith("assets/")
-            and info.filename.split("/", 2)[-1].startswith(ICON_FOLDERS)]
+    kept = []
+    for file_info in archive.filelist:
+        if file_info.filename.startswith("assets/") and file_info.filename.split("/", 2)[-1].startswith(ICON_FOLDERS):
+            kept.append(file_info)
     archive.filelist = kept
-    archive.NameToInfo = {info.filename: info for info in kept}
+    entries_by_name = {}
+    for file_info in kept:
+        entries_by_name[file_info.filename] = file_info
+    archive.NameToInfo = entries_by_name
     return archive
+
+
+def get_pack_format(v):
+    return v["packFormat"]
+
+
+def get_modified_time(name):
+    return os.path.getmtime(os.path.join(CACHE_FOLDER, name))
+
+
+def get_box_depth(box):
+    return sum(box[0]) + sum(box[1])
 
 
 class TextureLoader:
 
-    def __init__(self, jar_path=MINECRAFT_JAR):
+    def __init__(self, jar_path=None):
+        # jar_path: only for testing against a full Minecraft jar
         self.minecraft = None
-        if os.path.exists(jar_path):
+        if jar_path and os.path.exists(jar_path):
             self.minecraft = open_slim_zip(jar_path)
         elif os.path.exists(VANILLA_FILE):
             self.minecraft = open_slim_zip(VANILLA_FILE)     # downloaded on an earlier run
         self.hypixel_pack = None
         self.tried_hypixel_pack = False
         self.icons = {}   # already-made icons, so each item is only built once
+        self.player_keys = {}
+        self.search = threading.local()
         self.pet_heads = None   # NEU file name -> skin url, saved in heads/
         # defer_heads: a head that needs downloading is handed out blank, filled in later
         self.defer_heads = False
@@ -144,7 +144,13 @@ class TextureLoader:
         # Download the Minecraft client from Mojang once and keep only the
         # picture files (models + textures), not the game itself
         manifest = httpx.get(VERSION_MANIFEST_URL, timeout=15).json()
-        version = next(v for v in manifest["versions"] if v["id"] == MINECRAFT_VERSION)
+        version = None
+        for version_data in manifest["versions"]:
+            if version_data["id"] == MINECRAFT_VERSION:
+                version = version_data
+                break
+        if version is None:
+            raise StopIteration     # Mojang doesn't list our version
         client = httpx.get(version["url"], timeout=15).json()["downloads"]["client"]
         if on_status:
             on_status("Downloading Minecraft's item pictures (first time only)...")
@@ -167,9 +173,15 @@ class TextureLoader:
         try:
             response = httpx.get(HYPIXEL_PACKS_URL, timeout=15)
             response.raise_for_status()
-            pack = next(p for p in response.json()["packs"] if p["id"] == "SkyBlock")
+            pack = None
+            for pack_data in response.json()["packs"]:
+                if pack_data["id"] == "SkyBlock":
+                    pack = pack_data
+                    break
+            if pack is None:
+                raise StopIteration     # no SkyBlock pack listed: use a saved one below
             # the newest Minecraft version has the highest pack format
-            version = max(pack["versions"], key=lambda v: v["packFormat"])
+            version = max(pack["versions"], key=get_pack_format)
             file_name = f"hypixel_skyblock_{pack['deployId']}_{version['packFormat']}.zip"
             pack_file = os.path.join(CACHE_FOLDER, file_name)
 
@@ -184,24 +196,56 @@ class TextureLoader:
 
         except (httpx.HTTPError, KeyError, StopIteration, ValueError):
             # Offline? Use the newest pack we downloaded before, if any
-            saved = [name for name in os.listdir(CACHE_FOLDER) if name.startswith("hypixel_skyblock_")]
+            saved = []
+            for pack_name in os.listdir(CACHE_FOLDER):
+                if pack_name.startswith("hypixel_skyblock_"):
+                    saved.append(pack_name)
             if not saved:
                 return None
-            newest = max(saved, key=lambda name: os.path.getmtime(os.path.join(CACHE_FOLDER, name)))
+            newest = max(saved, key=get_modified_time)
             return os.path.join(CACHE_FOLDER, newest)
 
     # ---------- icons ----------
 
-    def get_item_icon(self, item):
+    def begin_player(self):
+        self.search.keys = set()
+
+    def remember_icon(self, key):
+        keys = getattr(self.search, "keys", None)
+        if keys is not None:
+            keys.add(key)
+
+    def finish_player(self, name, success):
+        keys = self.search.keys
+        del self.search.keys
+        if success:
+            name = name.casefold()
+            keys.update(self.player_keys.pop(name, set()))
+            self.player_keys[name] = keys
+            if len(self.player_keys) <= 2:
+                return
+            keys = self.player_keys.pop(next(iter(self.player_keys)))
+        for kept in self.player_keys.values():
+            keys.difference_update(kept)
+        for key in keys:
+            self.icons.pop(key, None)
+
+    def get_item_icon(self, item, size=LARGE_HEAD_SIZE):
         # Return a 32x32 picture for an item from gear.py, or None.
         if item.get("item_id") is None:
             return None
 
         key = (item["item_model"], item["item_id"], item["damage"],
-               item["skin_url"], item["leather_color"])
+               item["skin_url"], item["leather_color"], size if item["skin_url"] else None)
+        # Reuse a larger copy when the same head also appears in a loadout.
+        if key[-1] == HEAD_ICON_SIZE:
+            large = key[:-1] + (LARGE_HEAD_SIZE,)
+            if large in self.icons:
+                key = large
+        self.remember_icon(key)
         if key not in self.icons:
             try:
-                self.icons[key] = self.make_icon(item)
+                self.icons[key] = self.make_icon(item, size)
             except Exception:
                 self.icons[key] = None   # a broken picture should never crash the app
         return self.icons[key]
@@ -213,7 +257,10 @@ class TextureLoader:
         files = [f"PET_SKIN_{skin}"] if skin else []
         wanted = PET_TIER_NUMBERS.get(tier, 5)
         order = [wanted] + list(range(wanted - 1, -1, -1)) + list(range(wanted + 1, 10))
-        files += [f"{pet_type};{number}" for number in order]
+        pet_files = []
+        for number in order:
+            pet_files.append(f"{pet_type};{number}")
+        files += pet_files
         return files
 
     def load_pet_heads(self):
@@ -272,12 +319,18 @@ class TextureLoader:
         self.save_pet_heads()
 
         # anything that wasn't found tries its next choice
-        if any(url is None for _, url in results):
+        has_missing = False
+        for _, head_url in results:
+            if head_url is None:
+                has_missing = True
+                break
+        if has_missing:
             self.prepare_pet_heads(pets)
 
     def get_pet_icon(self, pet_type, tier, skin=None):
         # Return a 3D head picture for a pet, or None.
         key = ("pet", pet_type, tier, skin)
+        self.remember_icon(key)
         if key in self.icons:
             return self.icons[key]
 
@@ -294,7 +347,7 @@ class TextureLoader:
         self.icons[key] = icon
         return icon
 
-    def make_icon(self, item):
+    def make_icon(self, item, size=LARGE_HEAD_SIZE):
         image = None
         item_model = item["item_model"]
 
@@ -303,7 +356,7 @@ class TextureLoader:
             image = self.make_model_icon(item_model, item)
         # 2. Player head skin: drawn in 3D, already at its final size
         if image is None and item["skin_url"]:
-            return self.make_head_icon(item["skin_url"])
+            return self.make_head_icon(item["skin_url"], size=size)
         # 3. Vanilla Minecraft (Hypixel still uses some 1.8 names, e.g. empty_map)
         if image is None and item_model:
             namespace, name = split_namespace(item_model)
@@ -320,24 +373,27 @@ class TextureLoader:
         # NEAREST keeps the pixel-art look instead of blurring it
         return image.resize((ICON_SIZE, ICON_SIZE), Image.NEAREST)
 
-    def make_head_icon(self, skin_url, wait=False):
+    def make_head_icon(self, skin_url, wait=False, size=LARGE_HEAD_SIZE):
         # drawn once ever, then read back from the heads folder
         head_file = get_head_file(skin_url)
         try:
             with Image.open(head_file) as stored:
-                return stored.convert("RGBA")
+                return stored.convert("RGBA").resize((size, size), Image.LANCZOS)
         except (OSError, ValueError):
             pass
         skin_file = os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
         if self.defer_heads and not wait and not os.path.exists(skin_file):
             # no waiting on Mojang: a blank now, load_late_heads paints it later
             with self.late_lock:
-                if skin_url not in self.late_heads:
-                    blank = Image.new("RGBA", (HEAD_ICON_SIZE, HEAD_ICON_SIZE), (0, 0, 0, 0))
+                key = (skin_url, size)
+                if key not in self.late_heads:
+                    blank = Image.new("RGBA", (size, size), (0, 0, 0, 0))
                     blank.info["late"] = True
-                    self.late_heads[skin_url] = blank
-                return self.late_heads[skin_url]
-        head = render_head(self.load_skin(skin_url))
+                    self.late_heads[key] = blank
+                return self.late_heads[key]
+        head = render_head(self.load_skin(skin_url), size)
+        if size < LARGE_HEAD_SIZE:
+            return head  # leave the disk slot for a full-size picture
         try:
             os.makedirs(HEADS_FOLDER, exist_ok=True)
             picture = io.BytesIO()
@@ -351,25 +407,60 @@ class TextureLoader:
         namespace, name = split_namespace(item_model)
         if namespace == "minecraft" and name in CHEST_TEXTURES:
             return self.make_chest_icon(CHEST_TEXTURES[name])   # chests have no block model
-        textures = self.get_model_textures(item_model)
+        definition = self.read_json(item_model, "items") or {}
+        node = definition.get("model") or {}
+        if namespace == "minecraft":
+            default = node.get("on_false", node)
+            if default.get("type") == "minecraft:special":
+                return self.make_special_icon(default["model"])
+            if name.endswith("_bed") and node.get("type") == "minecraft:composite":
+                bed = self.make_bed_icon(name)
+                if bed is not None:
+                    return bed
+
+        parents = {}
+        textures = self.get_model_textures(item_model, node, parents)
         if not textures:
             return None
 
-        # Normal items use layer0 (+ layer1 on top). Blocks use one of their faces.
+        colors = []
+        if namespace == "minecraft":
+            for source in node.get("tints", []):
+                if source["type"] == "minecraft:grass":
+                    colors.append(0x7CBD6B)   # grass colormap at temperature .5 and rainfall 1
+                else:
+                    colors.append(source.get("value", source.get("default")))
+
         if "layer0" in textures:
-            image = self.load_texture(textures["layer0"])
-            if image is None:
-                return None
-            if item["item_id"] in LEATHER_ARMOUR_IDS and "leather" in item_model:
-                image = tint(image, item["leather_color"] or DEFAULT_LEATHER_COLOR)
-            if "layer1" in textures:
-                overlay = self.load_texture(textures["layer1"])
-                if overlay is not None and overlay.size == image.size:
-                    image.alpha_composite(overlay)
+            image = None
+            for index in range(5):
+                slot = f"layer{index}"
+                if slot not in textures:
+                    continue
+                layer = self.load_texture(textures[slot])
+                if layer is None:
+                    continue
+                if index == 0 and item["item_id"] in LEATHER_ARMOUR_IDS and "leather" in item_model:
+                    layer = tint(layer, item["leather_color"] or DEFAULT_LEATHER_COLOR)
+                elif index < len(colors) and colors[index] is not None:
+                    layer = tint(layer, colors[index])
+                if image is None:
+                    image = layer
+                else:
+                    if layer.size != image.size:
+                        layer = layer.resize(image.size, Image.NEAREST)
+                    image.alpha_composite(layer)
             return image
 
-        # blocks: drawn as a little 3D cube, like in the game's inventory
-        block = self.make_block_icon(textures)
+        if namespace == "minecraft":
+            for parent in ("slab", "stairs", "fence_inventory", "wall_inventory", "template_fence_gate"):
+                if "block/" + parent in parents:
+                    shape = self.make_shape_icon(parent, parents["block/" + parent], textures)
+                    if shape is not None:
+                        return shape
+
+        color = colors[0] if colors else None
+        block = self.make_block_icon(textures, color)
         if block is not None:
             return block
 
@@ -385,7 +476,7 @@ class TextureLoader:
                 return image
         return None
 
-    def make_block_icon(self, textures):
+    def make_block_icon(self, textures, color=None):
         # top and side pictures from the model's texture names; None if it isn't a plain block
         top = self.load_first_texture(textures, ("top", "end", "up", "all"))
         front = self.load_first_texture(textures, ("front", "north", "south", "side", "all"))
@@ -405,6 +496,119 @@ class TextureLoader:
             return render_block(boxes, ICON_SIZE)
         if top is None or front is None or side is None:
             return None
+        if color is not None:
+            top = tint(top, color)
+            overlay = self.load_texture(textures["overlay"]) if "overlay" in textures else None
+            if overlay is None:
+                front = tint(front, color)
+                side = tint(side, color)
+            else:
+                overlay = tint(overlay, color)
+                front.alpha_composite(overlay)
+                side.alpha_composite(overlay)
+        return render_block([((-1, -1, -1), (1, 1, 1), top, front, side)], ICON_SIZE)
+
+    def make_shape_icon(self, name, model, textures):
+        side = self.load_first_texture(textures, ("side", "texture", "wall"))
+        top = self.load_first_texture(textures, ("top",)) or side
+        if side is None:
+            return None
+
+        def cut(image, x, y, width, height):
+            unit = image.width / 16
+            x = max(0, min(x, 16 - width))
+            bounds = []
+            for coordinate in (x, y, x + width, y + height):
+                bounds.append(round(coordinate * unit))
+            return image.crop(tuple(bounds))
+
+        boxes = []
+        for part in model["elements"]:
+            x, y, z = part["from"]
+            right, up, back = part["to"]
+            # Turn the stairs so both steps are visible
+            if name == "stairs":
+                x, right = 16 - right, 16 - x
+            low = (x / 8 - 1, y / 8 - 1, z / 8 - 1)
+            high = (right / 8 - 1, up / 8 - 1, back / 8 - 1)
+            width, height, depth = right - x, up - y, back - z
+            boxes.append((low, high, cut(top, x, max(0, z), width, depth),
+                          cut(side, x, 16 - up, width, height), cut(side, z, 16 - up, depth, height)))
+        boxes.sort(key=get_box_depth)
+        return render_block(boxes, ICON_SIZE)
+
+    def make_bed_icon(self, name):
+        boxes = []
+        for part, z in (("head", -1), ("foot", 0)):
+            base = "block/" + name + "_" + part
+            top = self.load_texture(base + "_up")
+            side = self.load_texture(base + "_east")
+            front = self.load_texture("block/bed_head_north" if part == "head" else base + "_south")
+            if not top or not side or not front:
+                return None
+            unit = side.width // 16
+            leg = side.crop((0, 13 * unit, 3 * unit, 16 * unit))
+            end = -1 if part == "head" else 0.8125
+            for x in (-0.5, 0.3125):
+                boxes.append(((x, -0.3, end), (x + 0.1875, -0.1125, end + 0.1875), leg, leg, leg))
+            strip = (0, 7 * unit, 16 * unit, 13 * unit)
+            boxes.append(((-0.5, -0.1125, z), (0.5, 0.2625, z + 1), top, front.crop(strip), side.crop(strip)))
+        return render_block(boxes, ICON_SIZE)
+
+    def make_special_icon(self, model):
+        kind = model["type"].removeprefix("minecraft:")
+        texture = model.get("texture", "").removeprefix("minecraft:")
+        if kind == "chest":
+            return self.make_chest_icon("entity/chest/" + texture)
+        if kind in ("head", "player_head"):
+            skins = {"player": "player/wide/steve", "creeper": "creeper/creeper",
+                     "skeleton": "skeleton/skeleton", "wither_skeleton": "skeleton/wither_skeleton",
+                     "zombie": "zombie/zombie"}
+            path = skins.get(model.get("kind", "player"))
+            if path:
+                skin = self.load_texture("entity/" + path)
+                if skin is not None:
+                    return render_head(skin.resize((64, 64), Image.NEAREST), ICON_SIZE)
+            return None
+        paths = {
+            "shulker_box": "shulker/" + texture,
+            "banner": "banner/banner_base",
+            "shield": "shield/shield_base_nopattern",
+            "conduit": "conduit/base",
+        }
+        if kind not in paths:
+            return None
+        sheet = self.load_texture("entity/" + paths[kind])
+        if sheet is None:
+            return None
+        unit = sheet.width // (32 if kind == "conduit" else 64)
+
+        def cut(x, y, width, height):
+            return sheet.crop((x * unit, y * unit, (x + width) * unit, (y + height) * unit))
+
+        if kind == "banner":
+            cloth = tint(cut(1, 1, 20, 40), BANNER_COLORS[model["color"]])
+            image = Image.new("RGBA", (42 * unit, 42 * unit))
+            image.alpha_composite(cloth, (11 * unit, 2 * unit))
+            image.alpha_composite(cut(2, 44, 20, 2), (11 * unit, 0))
+            return image
+        if kind == "shield":
+            image = Image.new("RGBA", (24 * unit, 24 * unit))
+            image.alpha_composite(cut(1, 1, 12, 22), (6 * unit, unit))
+            return image
+        if kind == "conduit":
+            top, front, side = cut(6, 0, 6, 6), cut(6, 6, 6, 6), cut(0, 6, 6, 6)
+        else:
+            top = cut(16, 0, 16, 16)
+
+            def panel(x):
+                # The lid overlaps the bottom shell by four pixels
+                face = Image.new("RGBA", (16 * unit, 16 * unit))
+                face.paste(cut(x, 44, 16, 8), (0, 8 * unit))
+                face.alpha_composite(cut(x, 16, 16, 12))
+                return face
+
+            front, side = panel(16), panel(0)
         return render_block([((-1, -1, -1), (1, 1, 1), top, front, side)], ICON_SIZE)
 
     def make_chest_icon(self, texture_name):
@@ -443,22 +647,26 @@ class TextureLoader:
             return None
         return RENAMED_ITEMS.get(name, name)
 
-    def get_model_textures(self, item_model):
-        definition = self.read_json(item_model, "items")
-        if definition is None:
-            return None
-
-        model_name = find_model_name(definition.get("model"))
+    def get_model_textures(self, item_model, node=None, parents=None):
+        if node is None:
+            definition = self.read_json(item_model, "items") or {}
+            node = definition.get("model")
+        model_name = find_model_name(node)
+        if parents is None:
+            parents = {}
         if model_name is None:
             return None
 
         # Models can have a "parent" model; textures from the child win
         textures = {}
-        while model_name:
+        while model_name and model_name.removeprefix("minecraft:") not in parents:
             model = self.read_json(model_name, "models")
             if model is None:
                 break
+            parents[model_name.removeprefix("minecraft:")] = model
             for slot, texture in (model.get("textures") or {}).items():
+                if isinstance(texture, dict):
+                    texture = texture.get("sprite")
                 textures.setdefault(slot, texture)
             model_name = model.get("parent")
 
@@ -469,8 +677,11 @@ class TextureLoader:
                 texture = textures.get(texture[1:])
                 seen += 1
             textures[slot] = texture
-        return {slot: texture for slot, texture in textures.items()
-                if isinstance(texture, str) and not texture.startswith("#")}
+        resolved = {}
+        for candidate_slot, texture_path in textures.items():
+            if isinstance(texture_path, str) and not texture_path.startswith("#"):
+                resolved[candidate_slot] = texture_path
+        return resolved
 
     def read_file(self, namespaced_name, folder, extension):
         # "hypixel_skyblock:item/x" -> assets/hypixel_skyblock/<folder>/item/x.<extension>
@@ -505,11 +716,14 @@ class TextureLoader:
             late, self.late_heads = self.late_heads, {}
         if not late:
             return []
-        self.prefetch_skins([{"skin_url": url} for url in late])
+        skins = []
+        for head_url, head_size in late:
+            skins.append({"skin_url": head_url})
+        self.prefetch_skins(skins)
         done = []
-        for url, blank in late.items():
+        for (url, size), blank in late.items():
             try:
-                done.append((blank, self.make_head_icon(url, wait=True)))
+                done.append((blank, self.make_head_icon(url, wait=True, size=size)))
             except Exception:
                 pass                    # skin gone from Mojang's server: stays blank
         return done
@@ -519,9 +733,12 @@ class TextureLoader:
         # One at a time, 180 accessory heads took ~80 s; in parallel it's a few seconds.
         os.makedirs(CACHE_FOLDER, exist_ok=True)
         # a stored head doesn't need its skin at all
-        missing = {item["skin_url"] for item in items if item.get("skin_url")
-                   and not os.path.exists(get_head_file(item["skin_url"]))
-                   and not os.path.exists(os.path.join(CACHE_FOLDER, item["skin_url"].rsplit("/", 1)[-1] + ".png"))}
+        missing = set()
+        for current_item in items:
+            if (current_item.get("skin_url")
+                    and not os.path.exists(get_head_file(current_item["skin_url"]))
+                    and not os.path.exists(os.path.join(CACHE_FOLDER, current_item["skin_url"].rsplit("/", 1)[-1] + ".png"))):
+                missing.add(current_item["skin_url"])
         if not missing:
             return
 
@@ -537,7 +754,10 @@ class TextureLoader:
         # 8 at once was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
         workers = min(8, len(missing))
         with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=workers) as pool:
-            list(pool.map(lambda url: download(client, url), missing))
+            def download_skin(url):
+                return download(client, url)
+
+            list(pool.map(download_skin, missing))
 
     def load_skin(self, skin_url):
         os.makedirs(CACHE_FOLDER, exist_ok=True)
@@ -608,9 +828,21 @@ def tint(image, color):
     # Multiply each pixel by the dye colour, like Minecraft does for leather
     red, green, blue = (color >> 16) & 255, (color >> 8) & 255, color & 255
     r, g, b, a = image.split()
-    r = r.point(lambda value: value * red // 255)
-    g = g.point(lambda value: value * green // 255)
-    b = b.point(lambda value: value * blue // 255)
+
+    def tint_red(value):
+        return value * red // 255
+
+    r = r.point(tint_red)
+
+    def tint_green(value):
+        return value * green // 255
+
+    g = g.point(tint_green)
+
+    def tint_blue(value):
+        return value * blue // 255
+
+    b = b.point(tint_blue)
     return Image.merge("RGBA", (r, g, b, a))
 
 # ---------- 3D heads ----------
@@ -623,8 +855,12 @@ HEAD_SHADE = {"top": 1.0, "front": 0.86, "side": 0.68}   # light from above
 
 # each face: (name, base layer spot on the skin, corner, u edge, v edge) in a cube of size 1
 # per face: brightness lookup for Image.point (red, green, blue darkened, alpha kept)
-SHADE_TABLES = {name: [round(value * shade) for value in range(256)] * 3 + list(range(256))
-                for name, shade in HEAD_SHADE.items()}
+SHADE_TABLES = {}
+for name, shade in HEAD_SHADE.items():
+    shades = []
+    for value in range(256):
+        shades.append(round(value * shade))
+    SHADE_TABLES[name] = shades * 3 + list(range(256))
 
 HEAD_FACES = [
     ("top",   (8, 0),  (-1, 1, -1), (2, 0, 0),  (0, 0, 2)),
@@ -668,6 +904,13 @@ def paste_face(picture, face, origin, u_end, v_end):
 
 
 # item name -> its texture sheet
+BANNER_COLORS = {
+    "white": 0xF9FFFE, "orange": 0xF9801D, "magenta": 0xC74EBD, "light_blue": 0x3AB3DA,
+    "yellow": 0xFED83D, "lime": 0x80C71F, "pink": 0xF38BAA, "gray": 0x474F52,
+    "light_gray": 0x9D9D97, "cyan": 0x169C9C, "purple": 0x8932B8, "blue": 0x3C44AA,
+    "brown": 0x835432, "green": 0x5E7C16, "red": 0xB02E26, "black": 0x1D1D21,
+}
+
 CHEST_TEXTURES = {
     "chest": "minecraft:entity/chest/normal",
     "trapped_chest": "minecraft:entity/chest/trapped",
@@ -679,9 +922,19 @@ def render_block(boxes, size, supersample=4):
     # Blocks as an inventory-style cube. boxes: (low corner, high corner, top, front, side pictures),
     # drawn in order, in a cube from -1 to 1
     big = size * supersample
-    corners = [project((x, y, z)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
-    left, right = min(c[0] for c in corners), max(c[0] for c in corners)
-    top, bottom = min(c[1] for c in corners), max(c[1] for c in corners)
+    corners = []
+    for cube_x in (-1, 1):
+        for cube_y in (-1, 1):
+            for z in (-1, 1):
+                corners.append(project((cube_x, cube_y, z)))
+    x_coords = []
+    for corner_point in corners:
+        x_coords.append(corner_point[0])
+    left, right = min(x_coords), max(x_coords)
+    y_coords = []
+    for corner_point in corners:
+        y_coords.append(corner_point[1])
+    top, bottom = min(y_coords), max(y_coords)
     scale = big * 0.94 / max(right - left, bottom - top)
     middle_x, middle_y = (left + right) / 2, (top + bottom) / 2
 
@@ -708,9 +961,19 @@ def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
     skin = skin.convert("RGBA")
     big = size * supersample
     # the hat layer sits a little outside the head (9/8 as big), so it sets the picture's size
-    corners = [project((x * 1.125, y * 1.125, z * 1.125)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
-    left, right = min(c[0] for c in corners), max(c[0] for c in corners)
-    top, bottom = min(c[1] for c in corners), max(c[1] for c in corners)
+    corners = []
+    for cube_x in (-1, 1):
+        for cube_y in (-1, 1):
+            for z in (-1, 1):
+                corners.append(project((cube_x * 1.125, cube_y * 1.125, z * 1.125)))
+    x_coords = []
+    for corner_point in corners:
+        x_coords.append(corner_point[0])
+    left, right = min(x_coords), max(x_coords)
+    y_coords = []
+    for corner_point in corners:
+        y_coords.append(corner_point[1])
+    top, bottom = min(y_coords), max(y_coords)
     scale = big * 0.94 / max(right - left, bottom - top)
     middle_x, middle_y = (left + right) / 2, (top + bottom) / 2
 
@@ -727,9 +990,18 @@ def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
             shade = HEAD_SHADE[name]
             face = face.point(SHADE_TABLES[name])
             # screen spot of texel (u, v) = origin + u * across + v * down
-            origin = to_screen(tuple(corner[i] * grow for i in range(3)))
-            u_end = to_screen(tuple((corner[i] + u_edge[i]) * grow for i in range(3)))
-            v_end = to_screen(tuple((corner[i] + v_edge[i]) * grow for i in range(3)))
+            origin_coords = []
+            for axis_index in range(3):
+                origin_coords.append(corner[axis_index] * grow)
+            origin = to_screen(tuple(origin_coords))
+            u_coords = []
+            for axis_index in range(3):
+                u_coords.append((corner[axis_index] + u_edge[axis_index]) * grow)
+            u_end = to_screen(tuple(u_coords))
+            v_coords = []
+            for axis_index in range(3):
+                v_coords.append((corner[axis_index] + v_edge[axis_index]) * grow)
+            v_end = to_screen(tuple(v_coords))
             ax, ay = (u_end[0] - origin[0]) / 8, (u_end[1] - origin[1]) / 8
             bx, by = (v_end[0] - origin[0]) / 8, (v_end[1] - origin[1]) / 8
             det = ax * by - bx * ay

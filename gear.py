@@ -68,7 +68,10 @@ def get_set_name(armor):
     names = []
     for piece in armor:
         words = piece["name"].split()
-        names.append(" ".join("Armor" if word in SLOT_WORDS else word for word in words))
+        armor_words = []
+        for word in words:
+            armor_words.append("Armor" if word in SLOT_WORDS else word)
+        names.append(" ".join(armor_words))
     if len(names) == 4 and "Empty" not in names and len(set(names)) == 1:
         return {"name": names[0], "rarity": armor[0]["rarity"]}
     return None
@@ -156,6 +159,9 @@ def get_item_display_data(item, slot):
         remove_minecraft_color_codes(raw_item_name)
     )
 
+    lore_lines = []
+    for lore_line in display_data.get("Lore") or []:
+        lore_lines.append(str(lore_line))
     return {
         "slot": slot,
         "name": item_name,
@@ -170,5 +176,5 @@ def get_item_display_data(item, slot):
         "leather_color": get_leather_color(display_data),  # only for dyed leather armour
         "item_model": get_item_model(item),                 # Hypixel's model name for newer items
         # the item's description lines, still with their § colour codes
-        "lore": [str(line) for line in display_data.get("Lore") or []],
+        "lore": lore_lines,
     }

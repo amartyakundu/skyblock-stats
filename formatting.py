@@ -102,8 +102,14 @@ LORE_RARITIES = ["VERY SPECIAL", "SPECIAL", "COMMON", "UNCOMMON", "RARE", "EPIC"
 def get_lore_rarity(lore):
     # The rarity written on an item's last lore line: "§d§lMYTHIC DYE" -> "Mythic".
     # More reliable than the name colour (dyes have rainbow names, pets grey ones).
-    lines = [remove_minecraft_color_codes(str(line)).upper() for line in lore or []]
-    lines = [line for line in lines if line.strip()]
+    lines = []
+    for lore_line in lore or []:
+        lines.append(remove_minecraft_color_codes(str(lore_line)).upper())
+    nonempty_lines = []
+    for lore_line in lines:
+        if lore_line.strip():
+            nonempty_lines.append(lore_line)
+    lines = nonempty_lines
     if not lines:
         return None
     text = f" {' '.join(lines[-1].split())} "

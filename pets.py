@@ -58,7 +58,10 @@ def get_pet_stats(pet_numbers, pet_type, rarity, level):
     table = rarities.get(rarity)
     if table is None:
         # tier boosted past the highest rarity NEU has: use the best one below it
-        lower = [name for name in rarities if get_rarity_rank(name) <= get_rarity_rank(rarity)]
+        lower = []
+        for lower_rarity in rarities:
+            if get_rarity_rank(lower_rarity) <= get_rarity_rank(rarity):
+                lower.append(lower_rarity)
         table = rarities[max(lower, key=get_rarity_rank)] if lower else next(iter(rarities.values()))
 
     level_1 = (table.get("1") or {}).get("statNums") or {}
@@ -114,15 +117,25 @@ def get_best_rarity(pet_numbers, pet_type):
     return max(rarities, key=get_rarity_rank)
 
 
+def get_pet_rank(pet):
+    return (get_rarity_rank(pet["rarity"]), pet["level"], pet["exp"])
+
+
 def get_pets_data(player, pet_numbers=None, items_info=None):
     #all pets + summary, like SkyCrypt's pets tab
     raw_pets = (player.get("pets_data") or {}).get("pets") or []
-    pets = [format_pet(pet, pet_numbers, items_info) for pet in raw_pets]
+    pets = []
+    for current_pet in raw_pets:
+        pets.append(format_pet(current_pet, pet_numbers, items_info))
 
     # best first: higher rarity, then higher level, then more XP
-    pets.sort(key=lambda pet: (get_rarity_rank(pet["rarity"]), pet["level"], pet["exp"]), reverse=True)
+    pets.sort(key=get_pet_rank, reverse=True)
 
-    active_pet = next((pet for pet in pets if pet["active"]), None)
+    active_pet = None
+    for current_pet in pets:
+        if current_pet["active"]:
+            active_pet = current_pet
+            break
 
     # one pet per type in the main list, the copies go in "more pets"
     best_pets = []
@@ -138,8 +151,12 @@ def get_pets_data(player, pet_numbers=None, items_info=None):
             seen_types.add(pet["type"])
             best_pets.append(pet)
 
-    owned_families = {get_pet_family(pet["type"]) for pet in pets}
-    all_families = {get_pet_family(pet_type) for pet_type in (pet_numbers or {})}
+    owned_families = set()
+    for current_pet in pets:
+        owned_families.add(get_pet_family(current_pet["type"]))
+    all_families = set()
+    for family_type in pet_numbers or {}:
+        all_families.add(get_pet_family(family_type))
 
     missing_pets = []
     listed_families = set()
@@ -158,6 +175,20 @@ def get_pets_data(player, pet_numbers=None, items_info=None):
 
     pet_score = (player.get("leveling") or {}).get("highest_pet_score") or 0
 
+    skins = set()
+    for current_pet in pets:
+        if current_pet["skin"]:
+            skins.add(current_pet["skin"])
+    score_rewards = []
+    for needed in PET_SCORE_MAGIC_FIND:
+        if pet_score >= needed:
+            score_rewards.append(1)
+    candy_counts = []
+    for current_pet in pets:
+        candy_counts.append(current_pet["candy_used"])
+    pet_xp = []
+    for current_pet in pets:
+        pet_xp.append(current_pet["exp"])
     return {
         "active": active_pet,
         "pets": best_pets,
@@ -165,9 +196,9 @@ def get_pets_data(player, pet_numbers=None, items_info=None):
         "missing_pets": missing_pets,
         "unique_pets": len(owned_families),
         "total_unique_pets": len(all_families) or None,
-        "unique_skins": len({pet["skin"] for pet in pets if pet["skin"]}),
+        "unique_skins": len(skins),
         "pet_score": pet_score,
-        "pet_score_magic_find": sum(1 for needed in PET_SCORE_MAGIC_FIND if pet_score >= needed),
-        "total_candies": sum(pet["candy_used"] for pet in pets),
-        "total_exp": sum(pet["exp"] for pet in pets),
+        "pet_score_magic_find": sum(score_rewards),
+        "total_candies": sum(candy_counts),
+        "total_exp": sum(pet_xp),
     }

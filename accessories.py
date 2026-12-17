@@ -65,7 +65,11 @@ TIER_SUFFIXES = ["_TALISMAN", "_RING", "_ARTIFACT", "_RELIC"]
 def add_missing_chains(upgrades, items_info):
     # NEU's list can lag behind new accessories (e.g. Fish Affinity).
     # For accessories it doesn't mention: X_TALISMAN -> X_RING -> X_ARTIFACT -> X_RELIC.
-    listed = set(upgrades) | {item for chain in upgrades.values() for item in chain}
+    upgrade_items = set()
+    for upgrade_chain in upgrades.values():
+        for current_item in upgrade_chain:
+            upgrade_items.add(current_item)
+    listed = set(upgrades) | upgrade_items
     groups = {}
     for accessory_id, info in items_info.items():
         if info.get("category") != "ACCESSORY" or accessory_id in listed:
@@ -75,7 +79,9 @@ def add_missing_chains(upgrades, items_info):
                 groups.setdefault(accessory_id[:-len(suffix)], []).append((order, accessory_id))
     for tiers in groups.values():
         if len(tiers) > 1:
-            chain = [accessory_id for _, accessory_id in sorted(tiers)]
+            chain = []
+            for _, tier_id in sorted(tiers):
+                chain.append(tier_id)
             upgrades[chain[0]] = chain[1:]
 
 
@@ -84,13 +90,20 @@ def get_families(items_info, accessory_constants):
     # Family = the lowest tier, e.g. WOLF_TALISMAN -> WOLF_RING (step 1) -> WOLF_ARTIFACT (step 2).
     upgrades = dict(accessory_constants.get("talisman_upgrades") or {})
     add_missing_chains(upgrades, items_info)
-    higher_tiers = {item for chain in upgrades.values() for item in chain}
+    higher_tiers = set()
+    for upgrade_chain in upgrades.values():
+        for current_item in upgrade_chain:
+            higher_tiers.add(current_item)
 
     families, chains = {}, {}
     for accessory_id, info in items_info.items():
         if info.get("category") != "ACCESSORY" or accessory_id in higher_tiers:
             continue
-        chain = [accessory_id] + [item for item in upgrades.get(accessory_id, []) if item in items_info]
+        higher_items = []
+        for current_item in upgrades.get(accessory_id, []):
+            if current_item in items_info:
+                higher_items.append(current_item)
+        chain = [accessory_id] + higher_items
         chains[accessory_id] = chain
         for step, item in enumerate(chain):
             families.setdefault(item, (accessory_id, step))
@@ -174,6 +187,22 @@ def sort_key(accessory):
     return (-RARITY_ORDER.index(rarity) if rarity in RARITY_ORDER else 0, accessory["name"])
 
 
+def get_stored_rank(a):
+    return (a["step"], a["magical_power"])
+
+
+def get_missing_rank(entry):
+    return (not entry.get("stored_in"), entry["per_power"] is None, entry["per_power"] or 0)
+
+
+def get_upgrade_rank(entry):
+    return (entry["per_power"] is None, entry["per_power"] or 0)
+
+
+def get_per_power(entry):
+    return entry["per_power"]
+
+
 def get_accessories_data(player, items_info, accessory_constants, prices=None):
     if not items_info or not accessory_constants:
         return None                       # item list or NEU data didn't load
@@ -195,8 +224,14 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
         if current is None or (step, accessory["magical_power"]) > (current["step"], current["magical_power"]):
             best[family] = accessory
     active = sorted(best.values(), key=sort_key)
-    active_ids = {id(accessory) for accessory in active}
-    inactive = sorted((a for a in owned if id(a) not in active_ids), key=sort_key)
+    active_ids = set()
+    for active_item in active:
+        active_ids.add(id(active_item))
+    inactive_items = []
+    for candidate in owned:
+        if id(candidate) not in active_ids:
+            inactive_items.append(candidate)
+    inactive = sorted(inactive_items, key=sort_key)
     for accessory in inactive:  # why it doesn't count
         winner = best.get(accessory["family"])
         if not accessory["counts"]:
@@ -207,25 +242,40 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
             accessory["inactive_reason"] = f"{winner['name']} is a higher tier" if winner else "Doesn't count"
 
     # ---- magical power ----
-    magical_power = sum(accessory["magical_power"] for accessory in active)
-    if any(accessory["id"] == "ABICASE" for accessory in active):
+    powers = []
+    for active_item in active:
+        powers.append(active_item["magical_power"])
+    magical_power = sum(powers)
+    has_abicase = False
+    for active_item in active:
+        if active_item["id"] == "ABICASE":
+            has_abicase = True
+            break
+    if has_abicase:
         contacts = ((player.get("nether_island_player_data") or {}).get("abiphone") or {}).get("active_contacts") or []
         magical_power += len(contacts) // 2
     if ((player.get("rift") or {}).get("access") or {}).get("consumed_prism"):
         magical_power += 11
 
     # ---- what's missing, with prices ----
-    counted_families = [family for family in chains
-                        if family not in ignored
-                        and not (items_info[family].get("origin") == "RIFT"
-                                 and not items_info[family].get("rift_transferrable"))]
+    counted_families = []
+    for chain_family in chains:
+        if chain_family in ignored:
+            continue
+        if not (items_info[chain_family].get("origin") == "RIFT"
+                and not items_info[chain_family].get("rift_transferrable")):
+            counted_families.append(chain_family)
     missing, cheapest = [], []
     for family in counted_families:
         if family in best:
             continue
         if family in owned_families:      # owned but sitting in storage: free magical power
-            stored = max((a for a in inactive if a["family"] == family),
-                         key=lambda a: (a["step"], a["magical_power"]))
+            stored_items = []
+            for candidate in inactive:
+                if candidate["family"] == family:
+                    stored_items.append(candidate)
+            stored = max(stored_items,
+                         key=get_stored_rank)
             entry = dict(stored, price=None, per_power=None, stored_in=stored["source"],
                          magical_power=get_magical_power(stored["rarity_key"], stored["id"]))
             missing.append(entry)
@@ -256,15 +306,20 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
 
     # cheapest first; no price goes last
     # nothing from its family is active: inactive AND missing (only families that count)
-    stored_families = {entry["family"] for entry in missing if entry.get("stored_in")}
+    stored_families = set()
+    for missing_entry in missing:
+        if missing_entry.get("stored_in"):
+            stored_families.add(missing_entry["family"])
     for accessory in inactive:
         accessory["missing_too"] = not accessory["counts"] and accessory["family"] in stored_families
 
     # owned-in-storage first (free), then cheapest; no price goes last
-    missing.sort(key=lambda entry: (not entry.get("stored_in"), entry["per_power"] is None, entry["per_power"] or 0))
+    missing.sort(key=get_missing_rank)
 
     upgrades = []
-    owned_ids = {accessory["id"] for accessory in owned}
+    owned_ids = set()
+    for owned_item in owned:
+        owned_ids.add(owned_item["id"])
     for accessory in active:
         chain = chains.get(accessory["family"])
         if not chain or accessory["step"] + 1 >= len(chain):
@@ -284,11 +339,14 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
             cheapest.append({"kind": "upgrade", "name": entry["name"], "id": item, "rarity": entry["rarity"],
                              "cost": cost, "magical_power": gain, "per_power": cost / gain,
                              "sold": accessory["name"], "display": entry})
-    upgrades.sort(key=lambda entry: (entry["per_power"] is None, entry["per_power"] or 0))
+    upgrades.sort(key=get_upgrade_rank)
 
     # ---- recombobulators: grouped by rarity ----
     recomb_price = prices.get(RECOMB_ID)
-    can_recomb = [a for a in active if not a["rift_only"] and next_rarity(a["rarity_key"])]
+    can_recomb = []
+    for candidate in active:
+        if not candidate["rift_only"] and next_rarity(candidate["rarity_key"]):
+            can_recomb.append(candidate)
     if recomb_price:
         groups = {}
         for accessory in can_recomb:
@@ -301,23 +359,39 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
             cheapest.append({"kind": "recomb", "name": f"Recombobulate {len(group)} {get_rarity_name(rarity_key)}",
                              "id": RECOMB_ID, "rarity": get_rarity_name(rarity_key), "count": len(group),
                              "cost": recomb_price, "magical_power": gain, "per_power": recomb_price / gain})
-    cheapest.sort(key=lambda entry: entry["per_power"])
+    cheapest.sort(key=get_per_power)
 
     # ---- enrichments (legendary and up can have one) ----
-    can_enrich = [a for a in active if a["rarity_key"] in ("LEGENDARY", "MYTHIC", "DIVINE")]
+    can_enrich = []
+    for candidate in active:
+        if candidate["rarity_key"] in ("LEGENDARY", "MYTHIC", "DIVINE"):
+            can_enrich.append(candidate)
     storage = player.get("accessory_bag_storage") or {}
+    collected_families = []
+    for owned_family in best:
+        if owned_family in counted_families:
+            collected_families.append(owned_family)
+    recomb_flags = []
+    for candidate in can_recomb:
+        recomb_flags.append(candidate["recombobulated"])
+    enriched_flags = []
+    for candidate in can_enrich:
+        enriched_flags.append(candidate["enrichment"] is not None)
+    empty_flags = []
+    for candidate in can_enrich:
+        empty_flags.append(candidate["enrichment"] is None)
     return {
         "active": active,
         "inactive": inactive,
         "missing": missing,
         "missing_upgrades": upgrades,
         "cheapest": cheapest,
-        "unique": len([f for f in best if f in counted_families]),
+        "unique": len(collected_families),
         "total_unique": len(counted_families),
-        "recombobulated": sum(a["recombobulated"] for a in can_recomb),
+        "recombobulated": sum(recomb_flags),
         "recomb_total": len(can_recomb),
-        "enrichments": sum(a["enrichment"] is not None for a in can_enrich),
-        "missing_enrichments": sum(a["enrichment"] is None for a in can_enrich),
+        "enrichments": sum(enriched_flags),
+        "missing_enrichments": sum(empty_flags),
         "magical_power": magical_power,
         "highest_magical_power": storage.get("highest_magical_power"),
         "selected_power": (storage.get("selected_power") or "none").replace("_", " ").title(),

@@ -44,15 +44,24 @@ CACTUS = ("#13922a", "#0f7a1f", "#0b5e17")
 
 
 def hex_rgb(color):
-    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+    channels = []
+    for i in (1, 3, 5):
+        channels.append(int(color[i:i + 2], 16))
+    return tuple(channels)
 
 
 def mix(a, b, amount):
-    return tuple(round(x + (y - x) * amount) for x, y in zip(hex_rgb(a), hex_rgb(b)))
+    channels = []
+    for x, y in zip(hex_rgb(a), hex_rgb(b)):
+        channels.append(round(x + (y - x) * amount))
+    return tuple(channels)
 
 
 def darker(color, amount):
-    return tuple(round(value * amount) for value in hex_rgb(color))
+    channels = []
+    for value in hex_rgb(color):
+        channels.append(round(value * amount))
+    return tuple(channels)
 
 
 @lru_cache(2)
@@ -80,13 +89,22 @@ def skyblock_scene(theme="dark"):
         textured(x, y, pick, shade)
 
     def palette_block(x, y, palette, shade=1.0):
-        textured(x, y, lambda dx, dy: rand.choice(palette), shade)
+        def choose_color(dx, dy):
+            return rand.choice(palette)
+
+        textured(x, y, choose_color, shade)
 
     def log_block(x, y):
-        textured(x, y, lambda dx, dy: LOG[1] if dx in (0, BLOCK - 1) else rand.choice(LOG))
+        def choose_log_color(dx, dy):
+            return LOG[1] if dx in (0, BLOCK - 1) else rand.choice(LOG)
+
+        textured(x, y, choose_log_color)
 
     def cactus_block(x, y):
-        textured(x, y, lambda dx, dy: CACTUS[2] if dx in (1, 3) else rand.choice(CACTUS[:2]))
+        def choose_cactus_color(dx, dy):
+            return CACTUS[2] if dx in (1, 3) else rand.choice(CACTUS[:2])
+
+        textured(x, y, choose_cactus_color)
 
     def chest(x, y):
         block(x, y, BLOCK, BLOCK, "#a0702f")

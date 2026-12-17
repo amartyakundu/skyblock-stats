@@ -52,19 +52,40 @@ def main():
 
     # every pet at every rarity (NEU), missing rarities fall back to the nearest one
     pet_types = httpx.get(PET_NUMBERS_URL, timeout=30).json().keys()
-    loader.prepare_pet_heads({(pet_type, tier, None) for pet_type in pet_types for tier in PET_TIERS})
-    urls.update(url for url in loader.load_pet_heads().values() if url)
+    requested_heads = set()
+    for pet_type in pet_types:
+        for tier in PET_TIERS:
+            requested_heads.add((pet_type, tier, None))
+    loader.prepare_pet_heads(requested_heads)
+    pet_urls = []
+    for head_url in loader.load_pet_heads().values():
+        if head_url:
+            pet_urls.append(head_url)
+    urls.update(pet_urls)
     print(f"{len(urls)} with pets")
 
     # slayer and dungeon boss heads from the GUI (qt_pages) (mob textures stay out: they're Mojang's)
     from qt_pages import SLAYER_HEADS, DUNGEON_BOSS_HEADS
     texture_url = "http://textures.minecraft.net/texture/"
-    urls.update(texture_url + texture for texture in SLAYER_HEADS.values())
-    urls.update(texture_url + value for kind, value in DUNGEON_BOSS_HEADS if kind == "skin")
+    slayer_urls = []
+    for texture_path in SLAYER_HEADS.values():
+        slayer_urls.append(texture_url + texture_path)
+    urls.update(slayer_urls)
+    boss_urls = []
+    for kind, skin_id in DUNGEON_BOSS_HEADS:
+        if kind == "skin":
+            boss_urls.append(texture_url + skin_id)
+    urls.update(boss_urls)
 
-    missing = [url for url in urls if not os.path.exists(get_head_file(url))]
+    missing = []
+    for head_url in urls:
+        if not os.path.exists(get_head_file(head_url)):
+            missing.append(head_url)
     print(f"{len(urls)} heads, {len(missing)} to draw")
-    loader.prefetch_skins([{"skin_url": url} for url in missing])
+    skins = []
+    for head_url in missing:
+        skins.append({"skin_url": head_url})
+    loader.prefetch_skins(skins)
     failed = 0
     for url in missing:
         try:
@@ -73,12 +94,22 @@ def main():
             failed += 1                 # skin gone from Mojang's server
     loader.save_pet_heads()
 
-    files = [name for name in os.listdir(HEADS_FOLDER) if name.endswith(".png")]
-    size = sum(os.path.getsize(os.path.join(HEADS_FOLDER, name)) for name in files)
+    files = []
+    for file_name in os.listdir(HEADS_FOLDER):
+        if file_name.endswith(".png"):
+            files.append(file_name)
+    sizes = []
+    for file_name in files:
+        sizes.append(os.path.getsize(os.path.join(HEADS_FOLDER, file_name)))
+    size = sum(sizes)
     summary = f"{len(files)} heads, {size / 1024 / 1024:.1f} MB, {failed} failed, {time.time() - started:.0f} s"
     with open(DONE_FILE, "w", encoding="utf-8") as file:
         file.write(time.strftime("%Y-%m-%d %H:%M") + " " + summary + "\n")
     print("done: " + summary)
+
+
+def lower_priority():
+    return os.nice(10)
 
 
 def start_in_background():
@@ -94,14 +125,18 @@ def start_in_background():
     if sys.platform == "win32":
         low_priority = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS}
     else:
-        low_priority = {"preexec_fn": lambda: os.nice(10)}     # Linux/macOS: no windows to hide
+        low_priority = {"preexec_fn": lower_priority}     # Linux/macOS: no windows to hide
     try:
         process = subprocess.Popen(
             command, cwd=os.path.dirname(os.path.abspath(__file__)),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **low_priority)
     except OSError:
         return None                     # no heads ahead of time: late heads still work
-    atexit.register(lambda: process.poll() is None and process.kill())
+
+    def stop_process():
+        return process.poll() is None and process.kill()
+
+    atexit.register(stop_process)
     return process
 
 

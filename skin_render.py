@@ -50,8 +50,10 @@ def get_parts(slim, legacy):
     ]
     if legacy:
         # old 64x32 skins: only a hat layer, and the left arm/leg reuse the right ones
-        parts = [(x, y, z, w, h, d, base, outer if index == 0 else None)
-                 for index, (x, y, z, w, h, d, base, outer) in enumerate(parts)]
+        legacy_parts = []
+        for index, (x, y, z, w, h, d, base, outer) in enumerate(parts):
+            legacy_parts.append((x, y, z, w, h, d, base, outer if index == 0 else None))
+        parts = legacy_parts
         parts[3] = parts[3][:6] + ((40, 16), None)
         parts[5] = parts[5][:6] + ((0, 16), None)
     return parts
@@ -123,11 +125,19 @@ class SkinModel:
             to_screen = numpy.array([[step_u[0], step_v[0]], [-step_u[1], -step_v[1]]]) * scale
             screen_origin = numpy.array([origin[0] * scale + size / 2, -origin[1] * scale + size / 2])
             width, height_t = box[2], box[3]
-            corners = [screen_origin + to_screen @ (a, b) for a in (0, width) for b in (0, height_t)]
-            left = max(0, int(min(c[0] for c in corners)))
-            right = min(size, int(math.ceil(max(c[0] for c in corners))) + 1)
-            top = max(0, int(min(c[1] for c in corners)))
-            bottom = min(size, int(math.ceil(max(c[1] for c in corners))) + 1)
+            corners = []
+            for a in (0, width):
+                for b in (0, height_t):
+                    corners.append(screen_origin + to_screen @ (a, b))
+            x_coords = []
+            y_coords = []
+            for corner_point in corners:
+                x_coords.append(corner_point[0])
+                y_coords.append(corner_point[1])
+            left = max(0, int(min(x_coords)))
+            right = min(size, int(math.ceil(max(x_coords))) + 1)
+            top = max(0, int(min(y_coords)))
+            bottom = min(size, int(math.ceil(max(y_coords))) + 1)
             if right <= left or bottom <= top:
                 continue
 

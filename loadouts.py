@@ -3,7 +3,10 @@ from pets import format_pet
 
 
 ARMOR = ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS")
-EQUIPMENT = tuple(f"EQUIPMENT_SLOT_{i}" for i in range(1, 5))
+equipment_keys = []
+for i in range(1, 5):
+    equipment_keys.append(f"EQUIPMENT_SLOT_{i}")
+EQUIPMENT = tuple(equipment_keys)
 STATS = [
     ("attack_speed", "Atk", "e", 0.3, "%"),
     ("critical_damage", "CD", "9", 1, "%"),
@@ -18,6 +21,10 @@ STATS = [
 
 def preset(slot):
     return f"Preset {slot}" if slot is not None else "None"
+
+
+def get_entry_id(row):
+    return row["id"]
 
 
 def get_loadouts(member, pet_numbers=None, items_info=None):
@@ -38,12 +45,14 @@ def get_loadouts(member, pet_numbers=None, items_info=None):
     def pieces(kind, number, keys):
         if (kind, number) not in decoded:
             saved = (data.get(kind) or {}).get(str(number)) or {}
-            decoded[kind, number] = [get_slots((saved.get(key) or {}).get("data"), 1)[0]
-                                     for key in keys]
+            equipment_slots = []
+            for candidate_key in keys:
+                equipment_slots.append(get_slots((saved.get(candidate_key) or {}).get("data"), 1)[0])
+            decoded[kind, number] = equipment_slots
         return decoded[kind, number]
 
     result = []
-    for entry in sorted(entries.values(), key=lambda row: row["id"]):
+    for entry in sorted(entries.values(), key=get_entry_id):
         pet = pets.get(entry.get("pet"))
         slot = entry.get("tuning_points_slot")
         points = tuning.get(f"slot_{slot}") or {}
@@ -51,7 +60,9 @@ def get_loadouts(member, pet_numbers=None, items_info=None):
         for key, name, colour, factor, unit in STATS:
             if points.get(key):
                 value = points[key] * factor
-                stats.append({"name": name, "colour": colour, "value": f"+{value:g}{unit}"})
+                # stat you get, then the raw Maxwell points (what SkyCrypt shows)
+                stats.append({"name": name, "colour": colour,
+                              "value": f"+{value:g}{unit}  ({points[key]} pts)"})
         result.append({
             "name": entry.get("name") or f"Loadout {entry['id']}",
             "armor": pieces("armor", entry.get("armor_set_id"), ARMOR),

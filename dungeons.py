@@ -15,10 +15,9 @@ DUNGEON_XP = (
     7200000, 9200000, 12000000, 15000000, 19000000, 24000000,
     30000000, 38000000, 48000000, 60000000, 75000000, 93000000, 116250000,
 )
-DUNGEON_LEVELS = [
-    {"level": level, "totalExpRequired": total}
-    for level, total in enumerate(accumulate(DUNGEON_XP), start=1)
-]
+DUNGEON_LEVELS = []
+for level, total in enumerate(accumulate(DUNGEON_XP), start=1):
+    DUNGEON_LEVELS.append({"level": level, "totalExpRequired": total})
 
 
 def get_dungeon_level(name, experience):
@@ -130,10 +129,9 @@ def format_dungeons(dungeon_data):
         ("Catacombs Completions", "normal_floors"),
         ("Master Mode Completions", "master_floors"),
     ):
-        counts = [
-            f"{floor['name']}: {floor['completions']:,.0f}"
-            for floor in dungeon_data[key]
-        ]
+        counts = []
+        for floor in dungeon_data[key]:
+            counts.append(f"{floor['name']}: {floor['completions']:,.0f}")
         lines.append(f"{label}: " + " | ".join(counts))
 
     return "\n".join(lines)

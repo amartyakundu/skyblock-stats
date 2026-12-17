@@ -150,7 +150,10 @@ def print_dungeons_info(dungeons):
 def print_slayer(slayer_bosses):
     #slayer output
     print()
-    total_xp = sum(boss["xp"] for boss in slayer_bosses)
+    boss_xp = []
+    for slayer_boss in slayer_bosses:
+        boss_xp.append(slayer_boss["xp"])
+    total_xp = sum(boss_xp)
     print(f"Slayer (Total XP: {total_xp:,}):")
 
     for boss in slayer_bosses:
@@ -167,10 +170,9 @@ def print_slayer(slayer_bosses):
             )
         print(f"{boss['display_name']} - {level_name} | {xp_text}")
 
-        tiers = [
-            f"Tier {tier}: {kills:,}"
-            for tier, kills in enumerate(boss["tier_kills"], start=1)
-        ]
+        tiers = []
+        for tier, kills in enumerate(boss["tier_kills"], start=1):
+            tiers.append(f"Tier {tier}: {kills:,}")
         print("    " + " | ".join(tiers) + f" | Total: {boss['total_kills']:,}")
 
 
@@ -210,6 +212,10 @@ def print_active_pet(active_pet):
         print("Active Pet: None")
 
 
+def get_container_value(pair):
+    return pair[1]
+
+
 def print_networth(networth):
     #networth output
     print()
@@ -221,7 +227,7 @@ def print_networth(networth):
     print(f"    Non-Cosmetic: {format_money(networth['non_cosmetic_total'])} | "
           f"Unsoulbound: {format_money(networth['unsoulbound_total'])}")
     print(f"    Purse: {format_money(networth['purse'])} | Bank: {format_money(networth['bank'])}")
-    for name, value in sorted(networth["containers"].items(), key=lambda pair: pair[1], reverse=True):
+    for name, value in sorted(networth["containers"].items(), key=get_container_value, reverse=True):
         if value:
             print(f"    {name.replace('_', ' ').title()}: {format_money(value)}")
 
@@ -236,7 +242,10 @@ def print_pets(pets):
     for pet in pets["pets"]:
         print(f"    [Lvl {pet['level']}] {pet['rarity_name']} {pet['name']}")
     if pets["missing_pets"]:
-        print("    Missing: " + ", ".join(pet["name"] for pet in pets["missing_pets"]))
+        missing_names = []
+        for current_pet in pets["missing_pets"]:
+            missing_names.append(current_pet["name"])
+        print("    Missing: " + ", ".join(missing_names))
 
 
 def print_accessories(accessories):

@@ -174,6 +174,11 @@ def compare_craft_and_buy(item_id, prices, settings, items_info):
 
 # ---------- search ----------
 
+
+def get_match_length(match):
+    return len(match[1])
+
+
 def search_items(text, items_info):
     # items with a recipe whose name matches the text: exact first, then starts with, then contains
     text = text.strip().lower()
@@ -191,7 +196,7 @@ def search_items(text, items_info):
             starts.append((item_id, name))
         elif text in lower:
             contains.append((item_id, name))
-    starts.sort(key=lambda match: len(match[1]))
-    contains.sort(key=lambda match: len(match[1]))
+    starts.sort(key=get_match_length)
+    contains.sort(key=get_match_length)
     return (exact + starts + contains)[:MAX_RESULTS]
 

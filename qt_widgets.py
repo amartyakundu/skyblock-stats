@@ -11,6 +11,8 @@ def pix(image):
 
 
 def lore(item):
+    if "html" in item:                 # ready-made hover text (the mayor box)
+        return item["html"]
     if "containers" in item:
         parts = dict(item["containers"], purse=item["purse"], bank=item["bank"])
         total = item["total"]
@@ -179,7 +181,14 @@ class Switch(QPushButton):
         self.setCursor(Qt.PointingHandCursor)
         self.position = 0.
         self.slide = motion(self, self.shift)
-        self.toggled.connect(lambda on: play(self.slide, self.position, float(on)))
+        self.toggled.connect(self.toggle_position)
+
+    def toggle_position(self, on):
+        if ui.smooth:
+            play(self.slide, self.position, float(on))
+        else:
+            self.slide.stop()
+            self.shift(float(on))
 
     def shift(self, value):
         self.position = value
@@ -222,6 +231,10 @@ class Switch(QPushButton):
 
 
 def fade_out(widget):
+    if not ui.smooth:
+        widget.hide()
+        widget.deleteLater()
+        return
     effect = QGraphicsOpacityEffect(widget)
     widget.setGraphicsEffect(effect)
     effect.setOpacity(1.)
@@ -243,6 +256,7 @@ class Reveal(QWidget):
         self.drawer = True     # False: content stays pinned to the top
 
     def change(self, content, visible=True, fade=True):
+        fade = fade and ui.smooth
         start = self.height()
         self.motion.stop()
         old = self.content

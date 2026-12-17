@@ -1,11 +1,16 @@
-﻿import os
+import os
+# numpy's maths library starts a helper thread per CPU core, each holding memory;
+# the skin's maths is tiny, so one thread is just as fast (must be set before numpy loads)
+for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(name, "1")
 import re
+import stat
 import sys
 from pathlib import Path
 
 from PIL import Image
 from PySide6.QtCore import Qt, QRect, QPoint, QEvent, QPropertyAnimation, QEasingCurve, QThread, Signal, Slot
-from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontDatabase
+from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontDatabase, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QToolTip, QScrollArea,
     QVBoxLayout, QHBoxLayout, QGridLayout, QProgressBar, QSizePolicy,
@@ -15,12 +20,27 @@ import time
 import startscreen
 import qt_pages as ui
 from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play
-from PySide6.QtCore import QTimer, QRectF
+from PySide6.QtCore import QTimer, QRectF, QProcess, QVariantAnimation, QSize
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QStackedWidget, QComboBox, QLineEdit, QMenu
+from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QComboBox, QLineEdit, QMenu
 from build_heads import start_in_background
 from formatting import format_money
-from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head
+from html import escape
+import textwrap
+from mayor import load_mayor, time_left
+from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
+
+SIZES = (90, 100, 110, 125, 150)
+
+
+def configure_size(settings):
+    size = settings.get("ui_size", 100)
+    if size not in SIZES:
+        size = 100
+    # Qt reads this once, before it creates any screens.
+    os.environ["QT_SCALE_FACTOR"] = str(size / 100)
+    return size
+
 
 STYLE = """
 QWidget {color:#f0f4ff; font:14px 'Segoe UI';}
@@ -47,15 +67,15 @@ class LocalTextures(TextureLoader):
         packs = Path(CACHE_FOLDER).glob("hypixel_skyblock_*.zip")
         return max(packs, key=lambda path: path.stat().st_mtime, default=None)
 
-    def make_head_icon(self, skin_url, wait=False):
+    def make_head_icon(self, skin_url, wait=False, size=LARGE_HEAD_SIZE):
         path = Path(get_head_file(skin_url))
         if path.exists():
             with Image.open(path) as image:
-                return image.convert("RGBA")
+                return image.convert("RGBA").resize((size, size), Image.LANCZOS)
         skin = Path(CACHE_FOLDER) / (skin_url.split("/")[-1] + ".png")
         if skin.exists():
             with Image.open(skin) as image:
-                return render_head(image.convert("RGBA"))
+                return render_head(image.convert("RGBA"), size)
 
 
 
@@ -124,8 +144,7 @@ class LoadoutPills(QWidget):
             button.setCheckable(True)
             button.setAutoExclusive(True)
             button.clicked.connect(lambda checked, item=entry: select(item))
-            button.ensurePolished()
-            button.setFixedSize(button.fontMetrics().horizontalAdvance(entry["name"]) + 40, 34)
+            button.setFixedHeight(34)
             self.buttons.append(button)
         self.buttons[0].setChecked(True)
         self.setFixedHeight(34)
@@ -133,6 +152,11 @@ class LoadoutPills(QWidget):
     def resizeEvent(self, event):
         x = y = 0
         for button in self.buttons:
+            # measured here, not when made: the font size is only final once styled
+            button.ensurePolished()
+            font = QFont(button.font())
+            font.setBold(True)
+            button.setFixedWidth(QFontMetrics(font).horizontalAdvance(button.text().replace("&&", "&")) + 40)
             if x and x + button.width() > self.width():
                 x = 0
                 y += 42
@@ -392,6 +416,46 @@ def progress(parent, name, value, fraction):
 
 
 
+def picture_usage(clear=False):
+    project = Path(__file__).resolve().parent
+    sizes = {"Hypixel pack": 0, "Minecraft pictures": 0, "Skins": 0, "Heads": 0}
+
+    def scan(folder, root):
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                info = entry.stat(follow_symlinks=False)
+                # Never follow links or Windows junctions outside the cache.
+                if entry.is_symlink() or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise OSError("Unexpected link in picture folder")
+                if clear and not path.resolve(strict=True).is_relative_to(root):
+                    raise OSError("Unexpected picture path")
+                if entry.is_dir(follow_symlinks=False):
+                    scan(path, root)
+                    if clear:
+                        path.rmdir()
+                elif clear:
+                    path.unlink()
+                else:
+                    if root.name == "heads":
+                        group = "Heads"
+                    elif entry.name.startswith("hypixel_skyblock_"):
+                        group = "Hypixel pack"
+                    elif entry.name.startswith("minecraft_"):
+                        group = "Minecraft pictures"
+                    else:
+                        group = "Skins"
+                    sizes[group] += info.st_size
+
+    for name in ("texture_cache", "heads"):
+        root = project / name
+        if root.is_symlink() or root.resolve() != root:
+            raise OSError("Unexpected picture folder")
+        if root.exists():
+            scan(root, root)
+    return sizes
+
+
 class Task(QThread):
     ready = Signal(object, object)
 
@@ -446,6 +510,36 @@ class Banner(QWidget):
         QPainter(self).drawPixmap(0, 0, self.scene)
 
 
+def theme_colour_swap(old_theme, new_theme):
+    # every colour the old theme uses -> the same colour in the new theme
+    old, new = ui.THEMES[old_theme], ui.THEMES[new_theme]
+    swap = {}
+    for key, value in old.items():
+        if isinstance(value, str) and isinstance(new.get(key), str) and value.startswith("#"):
+            swap.setdefault(value.lower(), new[key])
+    # text drawn with Minecraft colour codes on cards (see ui.card_color)
+    for code, light in ui.LIGHT_CARD_COLORS.items():
+        dark = ui.MINECRAFT_COLORS[code]
+        if old_theme == "light":
+            swap.setdefault(light.lower(), dark)
+        else:
+            swap.setdefault(dark.lower(), light)
+    return swap
+
+
+class ChipButton(QPushButton):
+    # a checked chip turns bold: size it for the bold text, so it never gets cut off
+    def sizeHint(self):
+        hint = super().sizeHint()
+        font = QFont(self.font())
+        font.setBold(True)
+        extra = QFontMetrics(font).horizontalAdvance(self.text()) - self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(hint.width() + max(0, extra) + 4, hint.height())
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+
 def action(layout, title, callback):
     button = QPushButton(title)
     button.clicked.connect(lambda: callback())
@@ -454,6 +548,7 @@ def action(layout, title, callback):
 
 
 class Window(QWidget, ui.Pages):
+    start_size = 100
     status = Signal(str)
 
     def __init__(self, saved=None, offline=False):
@@ -484,6 +579,9 @@ class Window(QWidget, ui.Pages):
         self.forge_page_index = self.bits_page_index = 0
         self.craft_matches = []
         settings = ui.load_settings()
+        ui.smooth = settings.get("smooth", True)
+        self.theme_mode = settings.get("theme", "dark")
+        ui.apply_theme(ui.resolve_theme(self.theme_mode))
         self.forge_settings = {**ui.FORGE_DEFAULTS, **settings.get("forge", {})}
         self.bits_settings = {**ui.BITS_DEFAULTS, **settings.get("bits", {})}
         self.craft_settings = {**ui.CRAFT_DEFAULTS, **settings.get("craft", {})}
@@ -533,6 +631,7 @@ class Window(QWidget, ui.Pages):
         side.addStretch(1)                  # spare height goes here, not between groups
         side.addWidget(self.skin, 1)
         self.nav["Settings"] = action(side, "⚙  Settings", lambda: self.show_page("Settings"))
+        self.nav["Settings"].setCheckable(True)
         body = box(root)
         self.body = body
         top = box(body, True)
@@ -549,6 +648,12 @@ class Window(QWidget, ui.Pages):
         self.note.setMaximumHeight(42)
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         top.addWidget(self.note, 1)
+        # current mayor, top right: perks on hover
+        self.mayor = None
+        self.mayor_label = label(top, "", 13, ui.MUTED)
+        self.mayor_label.hide()
+        self.mayor_timer = QTimer(self)
+        self.mayor_timer.timeout.connect(self.show_mayor)
         action(top, "☀ / ☾", self.toggle_theme)
         self.status.connect(self.note.setText)
         self.banner = Banner()
@@ -595,22 +700,186 @@ class Window(QWidget, ui.Pages):
             layout.addStretch()
             area.setWidget(layout.parentWidget())
             self.deck.addWidget(area)
-        settings_page = box(None, name="page", margin=24)
-        header = box(settings_page, True)
-        label(header, "Settings", 24, ui.TEXT, True)
-        action(header, "✕", self.go_back)
-        appearance = card(settings_page, "Appearance")
-        self.dark = Switch("Dark mode")
-        self.dark.clicked.connect(self.toggle_theme)
-        appearance.addWidget(self.dark)
-        label(appearance, "Remembered for next time. You can also switch themes at the top.", 14, ui.MUTED, wrap=True)
-        settings_page.addStretch()
-        self.deck.addWidget(settings_page.parentWidget())
+        self.build_settings(settings)
         self.apply_style()
         QApplication.instance().installEventFilter(self)
         QApplication.instance().aboutToQuit.connect(self.stop)
         if saved:
             self.search(saved["username"], saved)
+
+    def build_settings(self, settings):
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        page = box(None, name="page", margin=20)
+        area.setWidget(page.frame)
+        self.deck.addWidget(area)
+        header = box(page, True)
+        label(header, "Settings", 24, ui.TEXT, True)
+        header.addStretch()
+        action(header, "✕", self.go_back)
+
+        def choices(title, options, selected, change):
+            panel = card(page, title)
+            row = box(panel, True)
+            group = QButtonGroup(panel.frame)
+            buttons = {}
+            for value, text in options:
+                button = ChipButton(text)
+                button.clicked.connect(lambda checked=False, value=value: change(value))
+                row.addWidget(button)
+                button.setCheckable(True)
+                group.addButton(button)
+                button.setChecked(value == selected)
+                buttons[value] = button
+            row.addStretch()
+            return buttons
+
+        self.themes = choices("Theme", [("dark", "Dark"), ("light", "Light"),
+                                         ("windows", "Follow Windows")], self.theme_mode, self.set_theme)
+        self.theme_timer = QTimer(self)
+        self.theme_timer.timeout.connect(self.check_theme)
+        self.theme_timer.start(4000)
+
+        smooth = Switch("Smooth animations")
+        smooth.setChecked(ui.smooth)
+        smooth.slide.setCurrentTime(smooth.slide.duration())
+        smooth.clicked.connect(self.set_smooth)
+        card(page, "Animations").addWidget(smooth)
+
+        choices("Start-up", [(True, "Open the last player"), (False, "Start with an empty search")],
+                settings.get("open_last", True), lambda value: self.preference("open_last", value))
+        choices("UI size", [(size, f"{size}%") for size in SIZES], self.start_size, self.set_size)
+        restart = box(page, True)
+        self.restart_row = restart.frame
+        label(restart, "Restart to apply", 14, ui.MUTED)
+        restart.addStretch()
+        action(restart, "Restart", self.restart)
+        self.restart_row.hide()
+        self.head_builder = None
+        self.pictures_busy = False
+        self.pictures_cleared = False
+        panel = card(page, "Pictures")
+        self.picture_total = label(panel, "Measuring...", wrap=True)
+        self.picture_details = label(panel, "", 13, ui.MUTED, wrap=True)
+        row = box(panel, True)
+        self.picture_button = action(row, "Clear and re-download", self.clear_pictures)
+        self.picture_restart = action(row, "Restart now", self.restart)
+        for button in (self.picture_button, self.picture_restart):
+            button.setObjectName("solid")       # looks like a button, not plain text
+        self.picture_restart.hide()
+        row.addStretch()
+        self.confirm_clear = QTimer(self)
+        self.confirm_clear.setSingleShot(True)
+        self.confirm_clear.timeout.connect(self.reset_clear)
+        page.addStretch()
+
+    def start_heads(self):
+        if not self.pictures_cleared:
+            self.head_builder = start_in_background()
+
+    def reset_clear(self):
+        self.confirm_clear.stop()
+        self.picture_button.setText("Clear and re-download")
+
+    def measure_pictures(self):
+        if self.pictures_busy or self.pictures_cleared:
+            return
+        self.pictures_busy = True
+        self.picture_button.setEnabled(False)
+        self.picture_total.setText("Measuring...")
+        self.picture_details.hide()
+
+        def measured(sizes, error):
+            self.pictures_busy = False
+            self.picture_button.setEnabled(True)
+            if error:
+                self.picture_total.setText("Could not measure pictures.")
+                return
+            self.picture_total.setText(f"Pictures on disk: {sum(sizes.values()) / 1048576:.1f} MB")
+            self.picture_details.setText("  /  ".join(
+                f"{name} {size / 1048576:.1f} MB" for name, size in sizes.items()))
+            self.picture_details.show()
+
+        self.background(picture_usage, measured)
+
+    def clear_pictures(self):
+        if not self.confirm_clear.isActive():
+            self.picture_button.setText("Click again to confirm")
+            self.confirm_clear.start(5000)
+            return
+        self.reset_clear()
+        if self.jobs:
+            self.picture_total.setText("Pictures are still loading. Try again shortly.")
+            return
+        self.pictures_cleared = True
+        self.picture_total.setText("Clearing pictures...")
+        self.picture_details.hide()
+        self.setEnabled(False)
+
+        def clear():
+            if self.head_builder and self.head_builder.poll() is None:
+                self.head_builder.kill()
+                self.head_builder.wait(timeout=5)
+            loader = self.textures
+            for archive in (loader.minecraft, loader.hypixel_pack):
+                if archive:
+                    archive.close()
+            loader.minecraft = loader.hypixel_pack = None
+            loader.tried_hypixel_pack = True
+            loader.icons.clear()
+            loader.player_keys.clear()
+            loader.late_heads.clear()
+            loader.pet_heads = None
+            picture_usage(clear=True)
+
+        def cleared(result, error):
+            self.setEnabled(True)
+            self.pictures_cleared = not error
+            for cache in (self.icons, self.pixmaps, self.forge_icons, self.market_icons,
+                          ui.TILE_PICTURES, ui.DONUT_PICTURES):
+                cache.clear()
+            # Keep sack descriptions and the keys used by the active profile.
+            for key, pictures in getattr(self, "item_icons", {}).items():
+                if key != "sack_items":
+                    pictures.clear()
+            if error:
+                self.picture_total.setText("Could not clear all pictures. Check folder access and try again.")
+                return
+            self.picture_total.setText("Pictures cleared. They'll download again on the next launch")
+            self.picture_button.hide()
+            self.picture_restart.show()
+
+        self.background(clear, cleared)
+
+    def preference(self, key, value):
+        settings = ui.load_settings()
+        settings[key] = value
+        try:
+            ui.save_settings(settings)
+            return True
+        except OSError:
+            self.note.setText("Could not save settings")
+            return False
+
+    def set_size(self, size):
+        if self.preference("ui_size", size):
+            self.restart_row.setVisible(size != self.start_size)
+
+    def restart(self):
+        args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+        ok, pid = QProcess.startDetached(sys.executable, args, os.getcwd())
+        if ok:
+            QApplication.quit()
+        else:
+            self.note.setText("Could not restart Skyglass")
+
+    def set_smooth(self, enabled):
+        ui.smooth = enabled
+        if not enabled:
+            for anim in self.findChildren(QVariantAnimation):
+                if anim.state() == QVariantAnimation.Running:
+                    anim.setCurrentTime(anim.duration())
+        self.preference("smooth", enabled)
 
     def resizeEvent(self, event):
         if self.sections and not self.deck.currentIndex():
@@ -663,6 +932,41 @@ class Window(QWidget, ui.Pages):
         task.start()
 
     @Slot(object, object)
+    def load_mayor(self):
+        def loaded(result, error):
+            if result:
+                self.mayor = result
+                self.show_mayor()
+                self.mayor_timer.start(60 * 1000)
+            else:
+                QTimer.singleShot(10 * 60 * 1000, self.load_mayor)     # try again later
+        self.background(load_mayor, loaded)
+
+    def show_mayor(self):
+        # "Mayor Cole · 4d 14h" with the perks in a hover box
+        def perk(name, text):
+            # "Name: text" over a few lines so the box stays narrow, name in bold
+            parts = [escape(part) for part in textwrap.wrap(f"{name}: {text}", 60)]
+            parts[0] = parts[0].replace(escape(name) + ":", f"<b>{escape(name)}</b>:", 1)
+            return "<br>&nbsp;&nbsp;".join(parts)
+
+        left = self.mayor["ends"] - time.time()
+        if left <= 0:
+            self.mayor_timer.stop()
+            self.mayor_label.setText("New mayor...")
+            QTimer.singleShot(60 * 1000, self.load_mayor)
+            return
+        self.mayor_label.setText(f"Mayor {self.mayor['name']}  ·  {time_left(left)}")
+        lines = [f"<b>Mayor {escape(self.mayor['name'])}</b>"]
+        lines += [perk(name, text) for name, text in self.mayor["perks"]]
+        minister = self.mayor["minister"]
+        if minister:
+            name, text = minister["perk"]
+            lines += ["", f"<b>Minister {escape(minister['name'])}</b>", perk(name, text)]
+        lines += ["", "Leaves " + time.strftime("%a %d %b, %H:%M", time.localtime(self.mayor["ends"]))]
+        self.mayor_label.hover_item = {"html": "<br>".join(lines)}
+        self.mayor_label.show()
+
     def deliver(self, result, error):
         self.sender().callback(result, error)
 
@@ -687,7 +991,12 @@ class Window(QWidget, ui.Pages):
         def fetch():
             data = saved["data"] if saved else ui.load_skyblock_data(name)
             selected = choice or previous or ui.get_profile_choice(name)
-            status, result = self.build_result(data, selected)
+            self.textures.begin_player()
+            status = None
+            try:
+                status, result = self.build_result(data, selected)
+            finally:
+                self.textures.finish_player(name, status == "ok")
             if status != "ok":
                 raise ValueError(result)
             try:
@@ -709,6 +1018,8 @@ class Window(QWidget, ui.Pages):
                 self.note.setText(error)
                 self.note.setToolTip(error)
             else:
+                if name.casefold() != self.username.casefold():
+                    ui.DONUT_PICTURES.clear()
                 self.username = name
                 if not self.pending:
                     self.input.setText(name)
@@ -869,6 +1180,8 @@ class Window(QWidget, ui.Pages):
         label(self.page_frame, message)
 
     def cover(self, widget):
+        if not ui.smooth:
+            return
         cover = QLabel(widget)
         cover.setPixmap(widget.grab())
         cover.setGeometry(widget.rect())
@@ -888,25 +1201,33 @@ class Window(QWidget, ui.Pages):
                 border:1px solid {ui.CARD_OUTLINE};border-radius:7px;padding:5px}}
             QMenu::item:selected {{background:{ui.SELECTED}}}
             #side QPushButton {{padding:5px 10px}}
+            #solid {{background:{ui.BUTTON}; color:{ui.TEXT}; padding:7px 14px}}
+            #solid:hover {{background:{ui.BUTTON_HOVER}}}
         ''')
-        self.dark.setChecked(ui.THEME == "dark")
 
     def toggle_theme(self):
+        self.set_theme("light" if ui.THEME == "dark" else "dark")
+
+    def set_theme(self, mode):
+        self.theme_mode = mode
+        self.themes[mode].setChecked(True)
+        self.preference("theme", mode)
+        self.check_theme()
+
+    def check_theme(self):
+        theme = ui.resolve_theme(self.theme_mode)
+        if theme == ui.THEME:
+            return
         self.cover(self)
-        old = ui.THEMES[ui.THEME]
-        ui.apply_theme("light" if ui.THEME == "dark" else "dark")
-        settings = ui.load_settings()
-        settings["theme"] = ui.THEME
-        try:
-            ui.save_settings(settings)
-        except OSError:
-            self.note.setText("Could not save theme")
-        for widget in self.findChildren(QLabel):
+        old_theme = ui.THEME
+        ui.apply_theme(theme)
+        swap = theme_colour_swap(old_theme, theme)
+        for widget in self.findChildren(QWidget):
             style = widget.styleSheet()
-            for key in ("TEXT", "ACCENT", "MUTED", "GOLD", "BLUE"):
-                style = style.replace(old[key], getattr(ui, key))
             if style:
-                widget.setStyleSheet(style)
+                new_style = re.sub("#[0-9a-fA-F]{6}", lambda match: swap.get(match[0].lower(), match[0]), style)
+                if new_style != style:
+                    widget.setStyleSheet(new_style)
         self.apply_style()
         self.banner.refresh()
         for panel in self.findChildren(Panel):
@@ -915,6 +1236,9 @@ class Window(QWidget, ui.Pages):
         self.update()
 
     def show_page(self, name, history=True):
+        self.reset_clear()
+        if name == "Settings":
+            self.measure_pictures()
         if name != "Settings" and not self.skyblock_data:
             self.nav[name].setChecked(False)
             return
@@ -952,6 +1276,7 @@ class Window(QWidget, ui.Pages):
             self.show_page(self.history[-1], False)
             if not self.skyblock_data:
                 self.deck.setCurrentIndex(0)
+                self.nav["Settings"].setChecked(False)
                 self.current = "Overview"
         elif self.current == "Settings":
             self.deck.setCurrentIndex(0)
@@ -962,6 +1287,7 @@ class Window(QWidget, ui.Pages):
             self.show_page(self.history[-1], False)
             if not self.skyblock_data:
                 self.deck.setCurrentIndex(0)
+                self.nav["Settings"].setChecked(False)
                 self.current = "Overview"
 
     def load_forge_prices(self):
@@ -991,6 +1317,9 @@ class Window(QWidget, ui.Pages):
                     self.late_heads()
             if error:
                 self.note.setText(error)
+            # say how it went for 4 s, then back to the plain link
+            setattr(self, key+"_result", "failed" if error else "done")
+            QTimer.singleShot(4000, lambda: (setattr(self, key+"_result", None), redraw()))
             redraw()
 
         self.background(lambda: (fetch(), pictures()), loaded)
@@ -1095,7 +1424,12 @@ class Window(QWidget, ui.Pages):
         QToolTip.hideText()
         self.anchor = None
         self.target = max(0, min(value, self.bar.maximum()))
-        play(self.scroll, self.bar.value(), self.target)
+        if ui.smooth:
+            play(self.scroll, self.bar.value(), self.target)
+        else:
+            self.scroll.stop()
+            self.bar.setValue(self.target)
+            self.track_section()
 
     def jump(self, index):
         self.highlight()
@@ -1311,10 +1645,11 @@ class Window(QWidget, ui.Pages):
             layout.addWidget(line)
 
         outer = box(None, True)
+        outer.addStretch(1)                 # equal space both sides keeps the card centred
         body = card(outer)
         body.frame.setMaximumWidth(1030)
-        outer.addStretch()
-        outer.setStretch(0, 1)
+        outer.addStretch(1)
+        outer.setStretch(1, 100)            # the card grows first, up to its max width
         body.setSpacing(16)
         gear = box(body, True)
         gear.setSpacing(16)
@@ -1349,7 +1684,7 @@ class Window(QWidget, ui.Pages):
                     row.setSpacing(48)
                 pair = box(row, True)
                 row.setStretch(row.count() - 1, 1)
-                label(pair, stat["name"], 15, ui.MINECRAFT_COLORS[stat["colour"]], True)
+                label(pair, stat["name"], 15, ui.card_color(stat["colour"]), True)
                 pair.addStretch()
                 label(pair, stat["value"], 15, ui.TEXT, True)
             if len(entry["tuning"]) % 2:
@@ -1558,11 +1893,14 @@ class Splash(QFrame):
 
 
 if __name__ == "__main__":
+    settings = ui.load_settings()
+    Window.start_size = configure_size(settings)
     app = QApplication(sys.argv)
     offline = app.platformName() == "offscreen"
-    window = Window(ui.load_last_search(), offline)
+    window = Window(ui.load_last_search() if settings.get("open_last", True) else None, offline)
     window.showMaximized()
     splash = Splash(window)
     if not offline:
-        QTimer.singleShot(5000, start_in_background)
+        QTimer.singleShot(5000, window.start_heads)
+        QTimer.singleShot(1500, window.load_mayor)
     sys.exit(app.exec())

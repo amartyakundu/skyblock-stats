@@ -20,7 +20,7 @@ from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_d
                    get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
 from formatting import format_money, format_level
 from Main import get_selected_profile, get_profile_data, get_player_profiles, find_profile
-from textures import TextureLoader, render_head
+from textures import HEAD_ICON_SIZE, LARGE_HEAD_SIZE, TextureLoader, render_head
 from banner import skyblock_scene, SCENES, ISLAND_LEFT
 from skin_render import get_skin_info, SkinModel, DEFAULT_YAW, DEFAULT_PITCH
 from storage import (save_last_search, load_last_search, get_saved_age_text,
@@ -122,7 +122,23 @@ def apply_theme(name):
     THEME = name if name in THEMES else "dark"
     globals().update(THEMES[THEME])
 
-apply_theme(load_settings().get("theme"))
+def resolve_theme(name):
+    if name != "windows":
+        return "light" if name == "light" else "dark"
+    if os.name == "nt":
+        import winreg
+        path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                if winreg.QueryValueEx(key, "AppsUseLightTheme")[0]:
+                    return "light"
+        except OSError:
+            pass
+    return "dark"
+
+
+apply_theme(resolve_theme(load_settings().get("theme")))
+smooth = True
 TILE_PICTURES = {}
 DONUT_PICTURES = {}
 
@@ -175,6 +191,21 @@ MINECRAFT_COLORS = {
     "8": "#555555", "9": "#5555ff", "a": "#55ff55", "b": "#55ffff",
     "c": "#ff5555", "d": "#ff55ff", "e": "#ffff55", "f": "#ffffff",
 }
+
+# the bright codes are hard to read on white cards, so light theme darkens them
+LIGHT_CARD_COLORS = {
+    "a": "#1f9d45", "b": "#0f8ea6", "c": "#d23b3b", "d": "#b832b0", "e": "#a68a00",
+    "6": "#c97800", "7": "#5c6a80", "9": "#2f5fe0", "f": "#18202e",
+}
+
+
+def card_color(code, default=None):
+    # colour for a "§x" code drawn straight on a card (not inside a dark tooltip)
+    if code == "f":
+        return TEXT             # white = normal text colour, so theme switches round-trip
+    if THEME == "light" and code in LIGHT_CARD_COLORS:
+        return LIGHT_CARD_COLORS[code]
+    return MINECRAFT_COLORS.get(code, default or TEXT)
 
 # Forge page: option rows (label, setting, [(value, chip text)]) and on/off options
 FORGE_CHOICES = [
@@ -416,20 +447,20 @@ class Pages:
     def build_result(self, skyblock_data, profile_id=None):
         # raw API data -> ("ok", (profile_data, icons, skyblock_data, profile id)) or ("error", text)
         try:
-            def head(texture):
+            def head(texture, size=HEAD_ICON_SIZE):
                 return self.textures.get_item_icon({
                     "item_model": None, "item_id": 397, "damage": 3, "leather_color": None,
                     "skin_url": f"http://textures.minecraft.net/texture/{texture}",
-                })
+                }, size=size)
 
-            def boss_head(kind, value):
+            def boss_head(kind, value, size=HEAD_ICON_SIZE):
                 if kind == "entity":
                     # a mob texture: its head sits where a player skin's head is
                     data = self.textures.read_file(value, "textures", "png")
                     if data is None:
                         return None
-                    return render_head(Image.open(io.BytesIO(data)))
-                return head(value)
+                    return render_head(Image.open(io.BytesIO(data)), size)
+                return head(value, size)
 
             if profile_id:  # a profile picked in the menu
                 selected_profile = find_profile(skyblock_data["profiles"], profile_id)
@@ -455,7 +486,7 @@ class Pages:
                 icons = {}
                 gear = profile_data["armor_and_equipment"]
                 for section in ("armor", "equipment"):
-                    icons[section] = [self.textures.get_item_icon(item) for item in gear[section]]
+                    icons[section] = [self.textures.get_item_icon(item, size=HEAD_ICON_SIZE) for item in gear[section]]
 
                 # pet heads (first time downloads them from NEU, then they're cached)
                 pets = profile_data["pets"]
@@ -466,14 +497,6 @@ class Pages:
                 self.show_status_later("Loading pet pictures...")
                 self.textures.prepare_pet_heads(pet_keys)
                 icons["pets"] = {key: self.textures.get_pet_icon(*key) for key in pet_keys}
-
-                # accessory pictures (owned ones from the item, missing ones from Hypixel's list)
-                icons["accessories"] = {}
-                accessories = profile_data["accessories"]
-                if accessories:
-                    for part in ("active", "inactive", "missing", "missing_upgrades"):
-                        for entry in accessories[part]:
-                            icons["accessories"][id(entry)] = self.textures.get_item_icon(entry)
 
                 # inventory pictures, for normal and rift
                 icons["inventory"] = {}
@@ -490,19 +513,34 @@ class Pages:
                 wardrobe(member, storage, gear["armor"])
                 profile_data["loadouts"] = get_loadouts(member, skyblock_data["pet_numbers"],
                                                         skyblock_data["items_info"])
-                stored = [slot for page in storage["ender_chest"] for slot in page]
+                stored = []
+                small = [slot for page in storage["ender_chest"] for slot in page]
                 for loadout in profile_data["loadouts"]:
                     stored.extend(loadout["armor"])
                     stored.extend(loadout["equipment"])
                 for backpack in storage["backpacks"]:
-                    stored += backpack["slots"] + [backpack["icon"]]
+                    small += backpack["slots"] + [backpack["icon"]]
                 for bag in storage["bags"]:
-                    stored += bag["slots"]
-                stored += (storage["personal_vault"] or []) + [item for column in storage["wardrobe"] for item in column]
-                stored += [slot for page in storage["rift_ender_chest"] for slot in page]
-                stored = [slot for slot in stored if slot["name"] != "Empty"]
-                unique = {id(slot): slot for slot in stored}
-                icons["storage"] = {key: self.textures.get_item_icon(slot) for key, slot in unique.items()}
+                    if bag["name"] in ("Accessory Bag", "Sacks Bag"):
+                        small += bag["slots"]
+                    else:
+                        stored += bag["slots"]
+                stored += storage["personal_vault"] or []
+                small += [item for column in storage["wardrobe"] for item in column]
+                small += [slot for page in storage["rift_ender_chest"] for slot in page]
+                icons["storage"] = {}
+                for slots, size in ((stored, LARGE_HEAD_SIZE), (small, HEAD_ICON_SIZE)):
+                    for slot in slots:
+                        if slot["name"] != "Empty" and id(slot) not in icons["storage"]:
+                            icons["storage"][id(slot)] = self.textures.get_item_icon(slot, size=size)
+
+                # accessory pictures (owned ones from the item, missing ones from Hypixel's list)
+                icons["accessories"] = {}
+                accessories = profile_data["accessories"]
+                if accessories:
+                    for part in ("active", "inactive", "missing", "missing_upgrades"):
+                        for entry in accessories[part]:
+                            icons["accessories"][id(entry)] = self.textures.get_item_icon(entry, size=HEAD_ICON_SIZE)
 
                 # sack items and the Inventory page's list come from Hypixel's item list
                 items_info = skyblock_data["items_info"] or {}
@@ -515,9 +553,12 @@ class Pages:
                 for group in collections["categories"]:
                     for item in group["items"]:
                         if "texture" in item:
-                            icon = head(item["texture"])
-                            if icon is None and item["name"] == "Necron":
-                                icon = boss_head(*DUNGEON_BOSS_HEADS[-1])
+                            if item["name"] == "Necron":
+                                # SkyCrypt's Necron texture is a plain blue block: use the
+                                # wither skull the Dungeons section shows instead
+                                icon = boss_head(*DUNGEON_BOSS_HEADS[-1], size=LARGE_HEAD_SIZE)
+                            else:
+                                icon = head(item["texture"], LARGE_HEAD_SIZE)
                             icons["progress"][id(item)] = icon
                             continue
                         display = self.get_id_display(item["id"], items_info)
@@ -529,14 +570,14 @@ class Pages:
                     for item in entries:
                         display = {"item_id": 0, "damage": 0, "skin_url": item.get("skin_url"),
                                    "item_model": None, "leather_color": None}
-                        icons["progress"][id(item)] = self.get_id_icon(display)
+                        icons["progress"][id(item)] = self.textures.get_item_icon(display, size=HEAD_ICON_SIZE)
 
                 icons["sack_items"] = {sack["id"]: self.get_id_display(sack["id"], items_info)
                                        for sack in storage["sacks"]}
-                icons["sacks"] = {item_id: self.get_id_icon(display)
+                icons["sacks"] = {item_id: self.get_id_icon(display, HEAD_ICON_SIZE)
                                   for item_id, display in icons["sack_items"].items()}
                 icons["inventory_menu"] = {
-                    item_id: self.get_id_icon(self.get_id_display(item_id, items_info))
+                    item_id: self.get_id_icon(self.get_id_display(item_id, items_info), HEAD_ICON_SIZE)
                     for _, item_id in INVENTORY_SECTIONS
                 }
 
@@ -655,8 +696,8 @@ class Pages:
         # prices age + refresh, top right
         shift = height - px(76) if extra else 0
         fetched = time.strftime("%H:%M", time.localtime(self.forge_prices["fetched"]))
-        refresh = "Refreshing..." if self.forge_loading else "Refresh prices  \u203a"
-        link_width = panel.text(right - px(22), shift + px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
+        refresh, colour = self.refresh_label("forge")
+        link_width = panel.text(right - px(22), shift + px(30), refresh, colour, size=13, bold=True, anchor="e")
         if not self.forge_loading:
             panel.link(right - px(30) - link_width, shift + px(16), right - px(14), shift + px(44), self.load_forge_prices)
         panel.text(right - px(22), shift + px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
@@ -933,12 +974,23 @@ class Pages:
             panel.text(left + px(22), px(45), "Loading prices...", MUTED)
         return px(98)
 
+    def refresh_label(self, key):
+        # text + colour for the refresh link: shows how the last refresh went for a few seconds
+        if getattr(self, key + "_loading"):
+            return "Refreshing...", MUTED
+        result = getattr(self, key + "_result", None)
+        if result == "done":
+            return "Prices updated  \u2713", GREEN
+        if result == "failed":
+            return "Refresh failed, try again  \u203a", RED
+        return "Refresh prices  \u203a", ACCENT
+
     def draw_market_refresh(self, panel, right, top):
         # prices age + refresh link, top right of a header card
         px = panel.px
         fetched = time.strftime("%H:%M", time.localtime(self.market_prices["fetched"]))
-        refresh = "Refreshing..." if self.market_loading else "Refresh prices  ›"
-        link_width = panel.text(right - px(22), top + px(30), refresh, ACCENT, size=13, bold=True, anchor="e")
+        refresh, colour = self.refresh_label("market")
+        link_width = panel.text(right - px(22), top + px(30), refresh, colour, size=13, bold=True, anchor="e")
         if not self.market_loading:
             panel.link(right - px(30) - link_width, top + px(16), right - px(14), top + px(44),
                        self.load_market_prices)
@@ -1058,7 +1110,11 @@ class Pages:
             matches.append((item_id, name, x, bottom - px(48), chip_width))
             x += chip_width + px(8)
         panel.outlined_box(left, 0, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=18, bold=True)
+        title_width = panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=18, bold=True)
+        note = "Craft flips: coming soon"
+        note_x = left + px(22) + title_width + px(16)
+        if note_x + panel.measure(note, 13) < right - px(220):     # only when it fits next to Refresh
+            panel.text(note_x, px(31), note, MUTED, size=13)
         self.draw_market_refresh(panel, right, 0)
 
         entry = getattr(panel, "craft_entry", None)
@@ -1496,7 +1552,7 @@ class Pages:
         stats = sorted(bonus, key=lambda stat: STAT_ORDER.index(stat["name"])
                        if stat["name"] in STAT_ORDER else len(STAT_ORDER))
         parts = [(f"{stat['total']:,.0f} {STAT_SHORT.get(stat['name'], stat['name'])}",
-                  MINECRAFT_COLORS.get(stat["colour"], TEXT)) for stat in stats]
+                  card_color(stat["colour"])) for stat in stats]
         lines, line, used = [], [], panel.measure("Bonus: ", 13, True)
         for text, colour in parts:
             needed = panel.measure(" // " + text, 13, True)
@@ -1748,11 +1804,11 @@ class Pages:
             return display["name"]
         return item_id.replace("_", " ").title()
 
-    def get_id_icon(self, display):
+    def get_id_icon(self, display, size=LARGE_HEAD_SIZE):
         if display is None:
             return None
         try:
-            return self.textures.get_item_icon(display)
+            return self.textures.get_item_icon(display, size=size)
         except Exception:
             return None                    # a broken picture should never stop the page
 

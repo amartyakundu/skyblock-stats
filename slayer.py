@@ -40,10 +40,9 @@ def get_slayer_data(slayer):
             tier_kills.append(kills)
 
         # same shape skills.py gets from the API: [{"level": 1, "totalExpRequired": 10}, ...]
-        levels = [
-            {"level": level, "totalExpRequired": total}
-            for level, total in enumerate(SLAYER_LEVEL_XP.get(boss_name, []), start=1)
-        ]
+        levels = []
+        for level, total in enumerate(SLAYER_LEVEL_XP.get(boss_name, []), start=1):
+            levels.append({"level": level, "totalExpRequired": total})
 
         if levels:
             slayer_level, current_xp, xp_needed, overflow_xp = get_skill_progress(

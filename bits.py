@@ -23,11 +23,24 @@ DEFAULT_SETTINGS = {
     "ignore_enchantments": False,
 }
 
+
+def get_coins_per_bit(row):
+    return row["coins_per_bit"]
+
+
+def get_coins(row):
+    return row["coins"]
+
+
+def get_bits(row):
+    return row["bits"]
+
+
 SORTS = {
-    "coins_per_bit": (lambda row: row["coins_per_bit"], True),
-    "profit": (lambda row: row["coins"], True),
-    "bits_up": (lambda row: row["bits"], False),
-    "bits_down": (lambda row: row["bits"], True),
+    "coins_per_bit": (get_coins_per_bit, True),
+    "profit": (get_coins, True),
+    "bits_up": (get_bits, False),
+    "bits_down": (get_bits, True),
 }
 
 shop = None

@@ -86,11 +86,22 @@ def boss_collections(member):
                 amount += weight * runs.get(key, 0)
         else:
             amount = int(normal.get(str(floor), 0) + 2 * master.get(str(floor), 0))
-        tier = sum(amount >= required for _, required in rewards)
+        reward_flags = []
+        for _, required in rewards:
+            reward_flags.append(amount >= required)
+        tier = sum(reward_flags)
         items.append({"name": name, "texture": texture, "rewards": rewards,
                       "amount": amount, "tier": tier, "max_tier": len(rewards),
                       "maxed": tier == len(rewards)})
     return items
+
+
+def get_category_order(k):
+    return CATEGORIES.index(k) if k in CATEGORIES else len(CATEGORIES)
+
+
+def get_tier(t):
+    return t["tier"]
 
 
 def get_collections(profile, member_uuid, resource):
@@ -108,23 +119,48 @@ def get_collections(profile, member_uuid, resource):
                 unlocked[key] = max(unlocked.get(key, 0), int(tier))
 
     categories = []
-    for group in sorted(groups, key=lambda k: CATEGORIES.index(k) if k in CATEGORIES else len(CATEGORIES)):
+    for group in sorted(groups, key=get_category_order):
         items = []
         for key, data in (groups[group].get("items") or {}).items():
             amount = amounts.get(key, 0)
-            tiers = sorted(data.get("tiers") or [], key=lambda t: t["tier"])
-            maximum = data.get("maxTiers") or max((t["tier"] for t in tiers), default=0)
-            reached = max((t["tier"] for t in tiers if amount >= t["amountRequired"]), default=0)
+            tiers = sorted(data.get("tiers") or [], key=get_tier)
+            maximum = data.get("maxTiers")
+            if not maximum:
+                tier_numbers = []
+                for tier_data in tiers:
+                    tier_numbers.append(tier_data["tier"])
+                maximum = max(tier_numbers, default=0)
+            reached_tiers = []
+            for tier_data in tiers:
+                if amount >= tier_data["amountRequired"]:
+                    reached_tiers.append(tier_data["tier"])
+            reached = max(reached_tiers, default=0)
             tier = min(maximum, max(reached, unlocked.get(key, 0)))
-            target = next((t["amountRequired"] for t in tiers if tier < t["tier"] <= maximum), None)
+            target = None
+            for tier_data in tiers:
+                if tier < tier_data["tier"] <= maximum:
+                    target = tier_data["amountRequired"]
+                    break
             items.append({"id": key, "name": data.get("name") or key, "amount": amount,
                           "your_amount": mine.get(key, 0), "tier": tier, "max_tier": maximum,
                           "next_amount": target, "maxed": maximum > 0 and tier == maximum})
         if items:
+            item_flags = []
+            for current_item in items:
+                item_flags.append(current_item["maxed"])
             categories.append({"name": group.title(), "items": items, "total": len(items),
-                               "maxed": sum(item["maxed"] for item in items)})
+                               "maxed": sum(item_flags)})
     bosses = boss_collections(members.get(member_uuid) or {})
+    boss_flags = []
+    for current_item in bosses:
+        boss_flags.append(current_item["maxed"])
     categories.append({"name": "Boss", "items": bosses, "total": len(bosses),
-                       "maxed": sum(item["maxed"] for item in bosses)})
-    return {"categories": categories, "total": sum(c["total"] for c in categories),
-            "maxed": sum(c["maxed"] for c in categories)}
+                       "maxed": sum(boss_flags)})
+    totals = []
+    for category in categories:
+        totals.append(category["total"])
+    maxed_counts = []
+    for category in categories:
+        maxed_counts.append(category["maxed"])
+    return {"categories": categories, "total": sum(totals),
+            "maxed": sum(maxed_counts)}

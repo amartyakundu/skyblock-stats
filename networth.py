@@ -191,7 +191,9 @@ PET_LEVELS = [
     561700, 611700, 666700, 726700, 791700, 861700, 936700, 1016700, 1101700, 1191700, 1286700, 1386700, 1496700,
     1616700, 1746700, 1886700,
 ] + [1886700] * 100
-XP_TO_LEVEL_100 = {rarity: sum(PET_LEVELS[offset:offset + 99]) for rarity, offset in RARITY_OFFSET.items()}
+XP_TO_LEVEL_100 = {}
+for rarity, offset in RARITY_OFFSET.items():
+    XP_TO_LEVEL_100[rarity] = sum(PET_LEVELS[offset:offset + 99])
 
 
 # kept between searches so GitHub/Hypixel aren't asked every time
@@ -226,7 +228,10 @@ ITEM_FIELDS = ("id", "name", "tier", "category", "material", "durability", "item
 
 
 def slim_item(item):
-    slim = {field: item[field] for field in ITEM_FIELDS if field in item}
+    slim = {}
+    for field in ITEM_FIELDS:
+        if field in item:
+            slim[field] = item[field]
     if "skin" in item and (item.get("category") == "ACCESSORY" or item["id"] in FORGE_ITEM_IDS):
         slim["skin"] = item["skin"]      # head picture: missing accessories and forge items need it
     return slim
@@ -244,7 +249,10 @@ def get_items_info(client):
     if items_response.status_code != 200:
         raise RuntimeError(f"Items API Error: {items_response.status_code}")
 
-    cached_items = {item["id"]: slim_item(item) for item in items_response.json().get("items") or []}
+    new_items = {}
+    for current_item in items_response.json().get("items") or []:
+        new_items[current_item["id"]] = slim_item(current_item)
+    cached_items = new_items
     cached_items_time = time.time()
     return cached_items
 
@@ -257,13 +265,20 @@ def get_extra_attributes(item):
 
 def to_int(value):
     # some numbers come as text like "5" or "§d5"
-    digits = "".join(character for character in str(value) if character.isdigit())
+    digit_chars = []
+    for character in str(value):
+        if character.isdigit():
+            digit_chars.append(character)
+    digits = "".join(digit_chars)
     return int(digits) if digits else 0
 
 
 def remove_color_codes(text):
     pieces = str(text).split("§")
-    return pieces[0] + "".join(piece[1:] for piece in pieces[1:])
+    suffixes = []
+    for gear_piece in pieces[1:]:
+        suffixes.append(gear_piece[1:])
+    return pieces[0] + "".join(suffixes)
 
 
 # ================= upgrade handlers =================
@@ -486,7 +501,10 @@ def get_parts_value(extra, prices, item):
         for booster, tier in booster_tiers.items():
             booster = str(booster).upper()
             booster_ids = [f"{booster}_BOOSTER"]
-            booster_ids += [f"{booster}_BOOSTER_{TIERS[step]}" for step in range(1, int(tier))]
+            lower_ids = []
+            for step in range(1, int(tier)):
+                lower_ids.append(f"{booster}_BOOSTER_{TIERS[step]}")
+            booster_ids += lower_ids
             for booster_id in booster_ids:
                 booster_price = prices.get(booster_id, 0)
                 if not booster_price and booster_id.endswith("_BOOSTER"):
@@ -568,9 +586,13 @@ def get_gemstones_value(extra, prices, item):
     if not gems_data or not slots:
         return 0
 
-    gems_left = {str(key): value for key, value in gems_data.items()}
+    gems_left = {}
+    for candidate_key, gem_value in gems_data.items():
+        gems_left[str(candidate_key)] = gem_value
     has_unlocked_list = "unlocked_slots" in gems_left
-    unlocked_list = [str(slot) for slot in gems_left.pop("unlocked_slots", None) or []]
+    unlocked_list = []
+    for candidate_slot in gems_left.pop("unlocked_slots", None) or []:
+        unlocked_list.append(str(candidate_slot))
 
     unlocked_slots = []
     gems = []
@@ -586,7 +608,11 @@ def get_gemstones_value(extra, prices, item):
         if not slot.get("costs"):
             unlocked_slots.append(slot_type)
 
-        key = next((key for key in gems_left if key.startswith(slot_type) and not key.endswith("_gem")), None)
+        key = None
+        for candidate_key in gems_left:
+            if candidate_key.startswith(slot_type) and not candidate_key.endswith("_gem"):
+                key = candidate_key
+                break
         if key is None:
             continue
 
@@ -602,18 +628,28 @@ def get_gemstones_value(extra, prices, item):
 
     # divan + kuudra armour: unlocking the slots costs money too
     base_id = item["base_id"]
-    is_divans = base_id in [f"DIVAN_{piece}" for piece in ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS", "PENDANT")]
-    is_kuudra_armor = any(
-        base_id.endswith(f"{armor}_{piece}")
-        and base_id.split("_")[0] in ("HOT", "FIERY", "BURNING", "INFERNAL", armor)
-        for armor in ("AURORA", "CRIMSON", "TERROR", "HOLLOW", "FERVOR")
-        for piece in ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS")
-    )
+    divan_ids = []
+    for gear_piece in ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS", "PENDANT"):
+        divan_ids.append(f"DIVAN_{gear_piece}")
+    is_divans = base_id in divan_ids
+    is_kuudra_armor = False
+    for armor in ("AURORA", "CRIMSON", "TERROR", "HOLLOW", "FERVOR"):
+        for gear_piece in ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS"):
+            if (base_id.endswith(f"{armor}_{gear_piece}")
+                    and base_id.split("_")[0] in ("HOT", "FIERY", "BURNING", "INFERNAL", armor)):
+                is_kuudra_armor = True
+                break
+        if is_kuudra_armor:
+            break
     if is_divans or is_kuudra_armor:
         worth = APPLICATION_WORTH["gemstone_chambers"] if is_divans else APPLICATION_WORTH["gemstone_slots"]
         slots_left = list(slots)
         for unlocked in unlocked_slots:
-            slot = next((slot for slot in slots_left if slot["slot_type"] == unlocked), None)
+            slot = None
+            for candidate_slot in slots_left:
+                if candidate_slot["slot_type"] == unlocked:
+                    slot = candidate_slot
+                    break
             if slot is None:
                 continue
             slot_cost = 0
@@ -742,7 +778,14 @@ def get_price_id(extra, item, prices):
 
 
 def is_soulbound(item):
-    return bool(item["extra"].get("donated_museum")) or any(line in item["lore"] for line in SOULBOUND_LORE)
+    if bool(item["extra"].get("donated_museum")):
+        return True
+    soulbound = False
+    for lore_line in SOULBOUND_LORE:
+        if lore_line in item["lore"]:
+            soulbound = True
+            break
+    return soulbound
 
 
 def is_cosmetic(item):
@@ -775,12 +818,15 @@ def get_item_value(item_data, prices, items_info, non_cosmetic=False):
 
     display = (item_data.get("tag") or {}).get("display") or {}
     item_id = str(item_id)
+    lore_lines = []
+    for lore_line in display.get("Lore") or []:
+        lore_lines.append(str(lore_line))
     item = {
         "id": item_id,
         "base_id": item_id,
         "extra": extra,
         "info": items_info.get(item_id) or {},
-        "lore": [str(line) for line in display.get("Lore") or []],
+        "lore": lore_lines,
         "name": remove_color_codes(display.get("Name", "")),
         "count": int(item_data.get("Count", 1)),
         "non_cosmetic": non_cosmetic,

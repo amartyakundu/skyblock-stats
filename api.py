@@ -59,6 +59,9 @@ def get_from_server(client, path, what):
         cause = None
     if response.status_code == 429:
         raise RuntimeError(cause or "Server is busy, try again soon")
+    if response.status_code == 403:
+        # Hypixel turned the server's key down (dev keys expire every few days)
+        raise RuntimeError("The lookup server's Hypixel key has expired. Try again later.")
     raise RuntimeError(f"{what} Error: {response.status_code}" + (f" ({cause})" if cause else ""))
 
 
@@ -172,7 +175,10 @@ def get_week_sales(client, item_id):
 def get_ah_sales(client, item_ids):
     # 4 at a time keeps well under SkyCofl's limit (100 a minute)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = pool.map(lambda item_id: get_week_sales(client, item_id), sorted(item_ids))
+        def fetch_week_sales(item_id):
+            return get_week_sales(client, item_id)
+
+        results = pool.map(fetch_week_sales, sorted(item_ids))
     sales = {}
     for item_id, total in results:
         if total is not None:
@@ -180,19 +186,34 @@ def get_ah_sales(client, item_ids):
     return sales
 
 
+def fetch_ah_prices(c):
+    return get_cached("ah_prices", get_ah_prices, c, FORGE_PRICE_SECONDS)
+
+
+def fetch_collections(c):
+    return get_cached("collections", get_collections_resource, c)
+
+
 def load_forge_prices():
     # Everything the forge page needs that isn't the player: bazaar, AH, sales, collections.
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=3) as pool:
         bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
-        ah_job = pool.submit(try_fetch, lambda c: get_cached("ah_prices", get_ah_prices, c, FORGE_PRICE_SECONDS), client)
-        collections_job = pool.submit(try_fetch, lambda c: get_cached("collections", get_collections_resource, c), client)
+        ah_job = pool.submit(try_fetch, fetch_ah_prices, client)
+        collections_job = pool.submit(try_fetch, fetch_collections, client)
         bazaar = bazaar_job.result()
         ah_prices = ah_job.result() or {}
         collections = collections_job.result()
 
         # bazaar items have their own sales numbers; the rest come from the auction house
-        on_ah = {recipe["id"] for recipe in load_recipes() if recipe["id"] not in bazaar}
-        sales = get_cached("ah_sales", lambda c: get_ah_sales(c, on_ah), client, AH_SALES_SECONDS)
+        on_ah = set()
+        for recipe in load_recipes():
+            if recipe["id"] not in bazaar:
+                on_ah.add(recipe["id"])
+
+        def fetch_sales(c):
+            return get_ah_sales(c, on_ah)
+
+        sales = get_cached("ah_sales", fetch_sales, client, AH_SALES_SECONDS)
 
     return {"bazaar": bazaar, "ah": ah_prices, "sales": sales, "collections": collections,
             "fetched": time.time()}
@@ -206,6 +227,14 @@ def load_market_prices():
         return {"bazaar": bazaar_job.result(), "ah": ah_job.result(), "fetched": time.time()}
 
 
+def fetch_pets(c):
+    return get_cached("pets", get_pet_numbers, c)
+
+
+def fetch_accessories(c):
+    return get_cached("accessories", get_accessory_constants, c)
+
+
 def load_skyblock_data(username):
     #load profile data
     with httpx.Client(
@@ -216,15 +245,15 @@ def load_skyblock_data(username):
 
         # everything below only needs the uuid, so it all runs at once
         hypixel_job = pool.submit(get_hypixel_data, client, uuid)
-        collections_job = pool.submit(try_fetch, lambda c: get_cached("collections", get_collections_resource, c), client)
+        collections_job = pool.submit(try_fetch, fetch_collections, client)
         skills_job = pool.submit(get_cached, "skills", get_skills_resource, client)
         # prices + item list are a bonus: if GitHub is down, everything else still works
         prices_job = pool.submit(try_fetch, get_prices, client)
         items_job = pool.submit(try_fetch, get_items_info, client)
         # pet stats + full pet list (for missing pets)
-        pets_job = pool.submit(try_fetch, lambda c: get_cached("pets", get_pet_numbers, c), client)
+        pets_job = pool.submit(try_fetch, fetch_pets, client)
         # accessory upgrade chains (for missing accessories)
-        misc_job = pool.submit(try_fetch, lambda c: get_cached("accessories", get_accessory_constants, c), client)
+        misc_job = pool.submit(try_fetch, fetch_accessories, client)
 
         hypixel_data = hypixel_job.result()
 

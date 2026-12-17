@@ -30,14 +30,35 @@ DEFAULT_SETTINGS = {
     "forges": None,            # forge slots to fill; None = however many the player has
 }
 
+
+def get_profit(row):
+    return row["profit"]
+
+
+def get_hourly_profit(row):
+    return row["profit_hour"]
+
+
+def get_profit_percent(row):
+    return row["profit_percent"]
+
+
+def get_cost(row):
+    return row["cost"]
+
+
+def get_duration(row):
+    return row["duration"]
+
+
 SORTS = {
-    "profit": (lambda row: row["profit"], True),
-    "profit_hour": (lambda row: row["profit_hour"], True),
-    "profit_percent": (lambda row: row["profit_percent"], True),
-    "cost_up": (lambda row: row["cost"], False),
-    "cost_down": (lambda row: row["cost"], True),
-    "duration_up": (lambda row: row["duration"], False),
-    "duration_down": (lambda row: row["duration"], True),
+    "profit": (get_profit, True),
+    "profit_hour": (get_hourly_profit, True),
+    "profit_percent": (get_profit_percent, True),
+    "cost_up": (get_cost, False),
+    "cost_down": (get_cost, True),
+    "duration_up": (get_duration, False),
+    "duration_down": (get_duration, True),
 }
 
 recipes_cache = None
@@ -287,8 +308,12 @@ def get_sell_price(item_id, prices, settings):
 def get_forge_profits(player, prices, settings, items_info=None):
     # One row per recipe with everything the forge page shows.
     recipes = load_recipes()
-    by_id = {recipe["id"]: recipe for recipe in recipes}
-    names = {recipe["id"]: recipe["name"] for recipe in recipes}
+    by_id = {}
+    for forge_recipe in recipes:
+        by_id[forge_recipe["id"]] = forge_recipe
+    names = {}
+    for forge_recipe in recipes:
+        names[forge_recipe["id"]] = forge_recipe["name"]
     forges = get_forge_count(player, settings)
     rows = []
     for recipe in recipes:
@@ -304,13 +329,16 @@ def get_forge_profits(player, prices, settings, items_info=None):
             sales = prices["sales"].get(recipe["id"])
         for material in materials:
             material["name"] = get_item_name(material["id"], items_info, names)
+        unpriced_names = []
+        for item_id in unpriced:
+            unpriced_names.append(get_item_name(item_id, items_info, names))
         rows.append({
             "id": recipe["id"],
             "name": get_item_name(recipe["id"], items_info, names),
             "rarity": get_item_rarity(recipe["id"], items_info),
             "count": count,
             "materials": materials,
-            "unpriced": [get_item_name(item_id, items_info, names) for item_id in unpriced],
+            "unpriced": unpriced_names,
             "cost": cost,
             "price": price,
             "sold_on": sold_on,
@@ -333,24 +361,47 @@ def get_forge_profits(player, prices, settings, items_info=None):
 
 def filter_and_sort(rows, settings):
     # (rows to show, notes on what's hidden): unsellable rows always go.
-    shown = [row for row in rows if row["profit"] is not None]
+    shown = []
+    for forge_row in rows:
+        if forge_row["profit"] is not None:
+            shown.append(forge_row)
     notes = []
     if settings["hide_drills"]:
-        shown = [row for row in shown if not row["drill"]]
+        filtered = []
+        for forge_row in shown:
+            if not forge_row["drill"]:
+                filtered.append(forge_row)
+        shown = filtered
         notes.append(("Drills", "Hidden"))
     if settings["hide_gemstones"]:
-        shown = [row for row in shown if not row["gemstone"]]
+        filtered = []
+        for forge_row in shown:
+            if not forge_row["gemstone"]:
+                filtered.append(forge_row)
+        shown = filtered
         notes.append(("Gemstones", "Hidden"))
     if settings["hide_unaffordable"] and settings["budget"] is not None:
-        shown = [row for row in shown if row["affordable"]]
+        filtered = []
+        for forge_row in shown:
+            if forge_row["affordable"]:
+                filtered.append(forge_row)
+        shown = filtered
         notes.append(("Coins", "Filtering to keep cost below your budget per forge"))
     elif settings["hide_unaffordable"]:
         notes.append(("Coins", "Not filtered yet: type your budget below"))
     if settings["hide_locked"]:
-        shown = [row for row in shown if not row["problems"]]
+        filtered = []
+        for forge_row in shown:
+            if not forge_row["problems"]:
+                filtered.append(forge_row)
+        shown = filtered
         notes.append(("Requirements", "Filtering by the requirements you meet"))
     key, reverse = SORTS.get(settings["sort"], SORTS["profit"])
-    shown.sort(key=lambda row: key(row) if key(row) is not None else float("-inf"), reverse=reverse)
+
+    def get_sort_value(row):
+        return key(row) if key(row) is not None else float("-inf")
+
+    shown.sort(key=get_sort_value, reverse=reverse)
     return shown, notes
 
 
