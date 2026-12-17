@@ -1,16 +1,17 @@
 # Craft vs buy: is an item cheaper to craft from its parts or to buy as it is?
 #
-# Recipes: craft_recipes.json + forge_recipes.json (build_recipes.py makes them from NEU's repo, MIT licence).
+# Recipes: craft_recipes.json + forge_recipes.json + item_sources.json (build_recipes.py makes them from NEU's repo, MIT licence).
 # Prices: bazaar from Hypixel, auction house lowest BIN from SkyCofl.
 # Like everything in the backend, these functions return data and never print.
 
 import json
 import os
 
-from forge import get_item_name, get_item_rarity, load_recipes
+from forge import PET_RARITIES, get_item_name, get_item_rarity, load_recipes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
+SOURCES_FILE = os.path.join(HERE, "item_sources.json")
 MAX_DEPTH = 4            # how deep "craft parts myself" goes (Terminator -> Null Blade -> Null Edge...)
 MAX_RESULTS = 8          # search suggestions
 
@@ -24,6 +25,9 @@ SKINS_FILE = os.path.join(HERE, "item_skins.json")
 SKIN_URL = "http://textures.minecraft.net/texture/"
 
 craft_recipes = None
+pet_types = set()
+pet_rarities = PET_RARITIES + ["DIVINE", "SPECIAL", "VERY SPECIAL"]
+recipe_names = {}
 item_skins = None
 
 
@@ -41,23 +45,46 @@ def get_skin_url(item_id):
     return None
 
 
-def load_craft_recipes():
-    # {item id: {"count": made per craft, "inputs": {id: count}, "how": "craft" / "forge"}}
-    global craft_recipes
-    if craft_recipes is None:
-        recipes = {}
-        try:
-            with open(CRAFT_FILE, encoding="utf-8") as file:
-                for item_id, recipe in json.load(file).items():
-                    recipes[item_id] = {"count": recipe["count"], "inputs": recipe["inputs"], "how": "craft"}
-        except (OSError, ValueError):
-            pass                             # no file: nothing is craftable
-        for recipe in load_recipes():
-            if recipe["id"] not in recipes:
-                recipes[recipe["id"]] = {"count": recipe["count"], "inputs": recipe["inputs"], "how": "forge",
-                                         "duration": recipe["duration"]}
-        craft_recipes = recipes
-    return craft_recipes
+def load_craft_recipes(items_info=None):
+    # Each output can have several recipes. An empty list means it's only a drop.
+    global craft_recipes, recipe_names
+    if craft_recipes is not None:
+        return craft_recipes
+    recipes = {}
+    try:
+        with open(CRAFT_FILE, encoding="utf-8") as file:
+            recipes = json.load(file)
+        for item_id, recipe in recipes.items():
+            recipe["how"] = "craft"
+            recipes[item_id] = [recipe]
+    except (OSError, ValueError):
+        pass
+    for recipe in load_recipes():
+        recipes.setdefault(recipe["id"], []).append({
+            "count": recipe["count"], "inputs": recipe["inputs"], "how": "forge"
+        })
+    try:
+        with open(SOURCES_FILE, encoding="utf-8") as file:
+            data = json.load(file)
+        for item_id, choices in data["recipes"].items():
+            recipes.setdefault(item_id, []).extend(choices)
+        for item_id in data["drops"]:
+            recipes.setdefault(item_id, [])
+        pet_types.update(data["pets"])
+        # Only keep fallback names missing from the game's item list
+        recipe_names = {}
+        for item_id, name in data.get("names", {}).items():
+            if not items_info or get_bazaar_id(item_id) not in items_info:
+                recipe_names[item_id] = name
+    except (OSError, ValueError):
+        pass
+    craft_recipes = recipes
+    return recipes
+
+
+def recipe_id(item_id):
+    # Hypixel's WOOL:1 is NEU's WOOL-1
+    return item_id.replace(":", "-")
 
 
 # ---------- prices ----------
@@ -79,97 +106,165 @@ def get_buy_price(item_id, prices, settings):
     # (price for one, "bazaar" / "ah" / "coins") or (None, None) when nobody sells it
     if item_id == "SKYBLOCK_COIN":
         return 1, "coins"
-    bazaar = prices["bazaar"].get(get_bazaar_id(item_id)) or prices["bazaar"].get(item_id)
+    market_id = get_bazaar_id(item_id)
+    if ";" in item_id and item_id.partition(";")[0] in pet_types:
+        market_id = item_id
+    bazaar = prices["bazaar"].get(market_id) or prices["bazaar"].get(item_id)
     if bazaar and bazaar[settings["buy"]] > 0:
         return bazaar[settings["buy"]], "bazaar"
-    lowest_bin = prices["ah"].get(item_id) or prices["ah"].get(get_bazaar_id(item_id))
+    lowest_bin = prices["ah"].get(item_id) or prices["ah"].get(market_id)
     if lowest_bin:
         return lowest_bin, "ah"
     return None, None
 
 
-def get_display_name(item_id, items_info, prices):
+def get_rarity(item_id, items_info):
+    name, _, level = item_id.partition(";")
+    if name in pet_types and level.isdigit() and int(level) < len(pet_rarities):
+        return pet_rarities[int(level)].title()
+    return get_item_rarity(get_bazaar_id(item_id), items_info)
+
+
+def get_display_name(item_id, items_info):
     # "EXPERTISE;1" -> "Expertise 1" (a book), "TYRANNOSAURUS;4" -> "Legendary Tyrannosaurus Pet"
     if ";" in item_id:
         name, _, level = item_id.partition(";")
-        if get_bazaar_id(item_id) in prices["bazaar"] or name.startswith("ATTRIBUTE_SHARD_"):
-            name = name.replace("ATTRIBUTE_SHARD_", "")
-            return f"{name.replace('_', ' ').title()} {level}"
+        if name in pet_types:
+            return f"{get_rarity(item_id, items_info)} {name.replace('_', ' ').title()} Pet"
+        name = name.removeprefix("ATTRIBUTE_SHARD_")
+        return f"{name.replace('_', ' ').title()} {level}"
+    if item_id == "SKYBLOCK_COIN":
+        return "Coins"
+    if get_bazaar_id(item_id) not in items_info and item_id in recipe_names:
+        return recipe_names[item_id]
+    if item_id.startswith("ESSENCE_") and item_id not in items_info:
+        return item_id[8:].replace("_", " ").title() + " Essence"
+    if item_id.startswith("SKYBLOCK_") and item_id not in items_info:
+        return item_id[9:].replace("_", " ").title()
     name = get_item_name(get_bazaar_id(item_id), items_info, {})
     if item_id.startswith("STARRED_"):
-        name = "Starred " + name           # same name in game, different item
+        name = "Starred " + name.removeprefix("Starred ")
     return name
 
 
 # ---------- the maths ----------
 
-def get_craft_cost(item_id, prices, settings, items_info, depth=0, seen=()):
-    # Cost of crafting ONE of item_id: materials priced one by one.
-    # With chains on, a material that's cheaper to craft (or forge) than to buy is made instead.
+def is_currency(item_id):
+    return item_id.startswith("SKYBLOCK_") or item_id.endswith(("_TOKEN", "_COUPON"))
+
+
+def get_material(input_id, count, prices, settings, items_info, depth, seen):
+    price, source = get_buy_price(input_id, prices, settings)
+    parts = None
     recipes = load_craft_recipes()
-    recipe = recipes.get(item_id)
-    if recipe is None:
-        return None
-    total = 0
-    materials = []
-    unpriced = []
-    for input_id, count in recipe["inputs"].items():
-        price, source = get_buy_price(input_id, prices, settings)
-        parts = None
-        if settings["chains"] and depth < MAX_DEPTH and input_id in recipes and input_id not in seen:
-            made = get_craft_cost(input_id, prices, settings, items_info, depth + 1, seen + (item_id,))
-            if made is not None and not made["unpriced"] and (price is None or made["cost"] < price):
-                price, source, parts = made["cost"], made["how"], made
-        material = {
-            "id": input_id,
-            "name": get_display_name(input_id, items_info, prices),
-            "count": count,
-            "price": price,
-            "total": price * count if price is not None else None,
-            "source": source,
-            "parts": parts,
-        }
-        if price is None:
-            unpriced.append(material["name"])
-        else:
-            total += price * count
-        materials.append(material)
+    if settings["chains"] and depth < MAX_DEPTH and recipes.get(input_id) and input_id not in seen:
+        made = get_craft_cost(input_id, prices, settings, items_info, depth + 1, seen)
+        # Don't swap one unpriced currency for another, e.g. gold and silver medals
+        exchange = is_currency(input_id) and made["unpriced"]
+        if not exchange and not made.get("missing") and (price is None or made["cost"] < price):
+            price, source, parts = made["cost"], made["how"], made
+    if price is None and recipes.get(input_id) == []:
+        source = "drop"
     return {
-        "id": item_id,
-        "cost": total / recipe["count"],          # per item: some recipes make several
-        "batch": recipe["count"],
-        "how": recipe["how"],
-        "materials": materials,
-        "unpriced": unpriced,
+        "id": input_id,
+        "name": get_display_name(input_id, items_info),
+        "count": count,
+        "price": price,
+        "total": price * count if price is not None else None,
+        "source": source,
+        "parts": parts,
     }
+
+
+def price_recipe(item_id, recipe, prices, settings, items_info, depth, seen):
+    materials = []
+    for input_id, count in recipe["inputs"].items():
+        materials.append(get_material(input_id, count, prices, settings, items_info, depth, seen))
+    if "stars" in recipe:
+        # The ten stars are compulsory even with "Craft parts myself" off
+        stars = {"how": "stars", "inputs": recipe["stars"]}
+        parts = price_recipe(item_id, stars, prices, settings, items_info, depth, seen)
+        materials.insert(1, {
+            "id": "STARS", "name": "Stars 1–10", "count": 1, "price": parts["cost"],
+            "total": parts["cost"], "source": "stars", "parts": parts,
+        })
+
+    total = 0
+    batch = recipe.get("count", 1)
+    unpriced = {}
+    missing = False
+    for material in materials:
+        if material["total"] is None:
+            key = material["id"]
+            unpriced[key] = unpriced.get(key, 0) + material["count"] / batch
+            if not is_currency(key):
+                missing = True
+        else:
+            total += material["total"]
+        parts = material["parts"]
+        if parts:
+            for key, amount in parts.get("extras", {}).items():
+                unpriced[key] = unpriced.get(key, 0) + amount * material["count"] / batch
+            if parts.get("missing"):
+                missing = True
+    result = {
+        "id": item_id, "cost": total / batch, "batch": batch, "how": recipe["how"],
+        "materials": materials, "unpriced": [],
+    }
+    if unpriced:
+        result["extras"] = unpriced
+        for key, amount in unpriced.items():
+            name = get_display_name(key, items_info)
+            if amount != 1 and is_currency(key) and name not in ("Copper", "Silverfish") and not name.endswith("s"):
+                name = "Flies" if name == "Fly" else name + "s"
+            quantity = f"{amount:,.3f}".rstrip("0").rstrip(".")
+            result["unpriced"].append(f"{quantity} {name}")
+    if missing:
+        result["missing"] = True
+    return result
+
+
+def get_craft_cost(item_id, prices, settings, items_info, depth=0, seen=()):
+    # Missing market quotes aren't free materials. Prefer a route we can price.
+    item_id = recipe_id(item_id)
+    best = None
+    best_key = None
+    for recipe in load_craft_recipes(items_info).get(item_id, ()):
+        made = price_recipe(item_id, recipe, prices, settings, items_info, depth, seen + (item_id,))
+        key = (bool(made.get("missing")), made["cost"], bool(made["unpriced"]))
+        if best is None or key < best_key:
+            best, best_key = made, key
+    return best
 
 
 def compare_craft_and_buy(item_id, prices, settings, items_info):
     # everything the craft page shows for one item
-    buy_price, buy_source = get_buy_price(item_id, prices, settings)
+    item_id = recipe_id(item_id)
     craft = get_craft_cost(item_id, prices, settings, items_info)
+    buy_price, buy_source = get_buy_price(item_id, prices, settings)
     verdict = None
     difference = None
-    if craft is not None and buy_price is not None:
-        difference = buy_price - craft["cost"]
-        if difference > 0:
-            verdict = "craft"
-        else:
-            verdict = "buy"
-    elif craft is not None:
-        verdict = "craft"                  # nobody sells it: crafting is the only way
+    if craft is not None and not craft.get("missing"):
+        verdict = "craft"
+        if buy_price is not None:
+            difference = buy_price - craft["cost"]
+            if difference <= 0:
+                verdict = "buy"
     elif buy_price is not None:
         verdict = "buy"
-    return {
+    result = {
         "id": item_id,
-        "name": get_display_name(item_id, items_info, prices),
-        "rarity": get_item_rarity(item_id, items_info),
+        "name": get_display_name(item_id, items_info),
+        "rarity": get_rarity(item_id, items_info),
         "buy_price": buy_price,
         "buy_source": buy_source,
         "craft": craft,
         "verdict": verdict,
         "difference": difference,
     }
+    if craft is None and load_craft_recipes().get(item_id) == []:
+        result["drop"] = True
+    return result
 
 
 # ---------- search ----------
@@ -180,23 +275,28 @@ def get_match_length(match):
 
 
 def search_items(text, items_info):
-    # items with a recipe whose name matches the text: exact first, then starts with, then contains
+    # Exact matches first, then starts with, then contains
     text = text.strip().lower()
-    if text == "":
+    if not text:
         return []
+    query_id = recipe_id(text.replace(" ", "_"))
+    recipes = load_craft_recipes(items_info)
     exact, starts, contains = [], [], []
-    for item_id in load_craft_recipes():
-        name = get_item_name(get_bazaar_id(item_id), items_info, {})
-        if item_id.startswith("STARRED_"):
-            name = "Starred " + name
-        lower = name.lower()
-        if lower == text or item_id.lower() == text.replace(" ", "_"):
-            exact.append((item_id, name))
-        elif lower.startswith(text):
-            starts.append((item_id, name))
-        elif text in lower:
-            contains.append((item_id, name))
+    for group in (recipes, items_info):
+        for item_id in group:
+            if group is items_info and recipe_id(item_id) in recipes:
+                continue
+            name = get_display_name(item_id, items_info)
+            lower = name.lower()
+            matches_id = recipe_id(item_id.lower()) == query_id
+            if matches_id and " " not in text:
+                exact.insert(0, (item_id, name))
+            elif lower == text or matches_id:
+                exact.append((item_id, name))
+            elif lower.startswith(text):
+                starts.append((item_id, name))
+            elif text in lower:
+                contains.append((item_id, name))
     starts.sort(key=get_match_length)
     contains.sort(key=get_match_length)
     return (exact + starts + contains)[:MAX_RESULTS]
-

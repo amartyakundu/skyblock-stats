@@ -1,10 +1,12 @@
 # Make the recipe files from the NEU repo (MIT licence):
 #   forge_recipes.json - every forge recipe (forge page)
 #   craft_recipes.json - every crafting table recipe (craft vs buy page)
+#   item_sources.json  - other ways to get items on the craft page
 #   bits_shop.json     - Elizabeth's bits shop (bits page)
 #   item_skins.json    - every head skin (Hypixel's item list in the app skips most of them)
 #
 # Run it when Hypixel adds items: python build_recipes.py
+# Or use a local copy: python build_recipes.py path/to/neu_repo.zip
 # Downloads the repo once as a zip (~25 MB), keeps only what the app needs.
 
 import base64
@@ -21,6 +23,7 @@ REPO_ZIP = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/z
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORGE_FILE = os.path.join(HERE, "forge_recipes.json")
 CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
+SOURCES_FILE = os.path.join(HERE, "item_sources.json")
 BITS_FILE = os.path.join(HERE, "bits_shop.json")
 SKINS_FILE = os.path.join(HERE, "item_skins.json")
 GRID_SLOTS = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
@@ -100,7 +103,7 @@ def read_forge(item):
     return recipes
 
 
-def read_craft(item, crafts):
+def read_craft(item, crafts, sources):
     # older items keep their grid in "recipe", newer ones in "recipes" with type "crafting"
     grids = []
     if isinstance(item.get("recipe"), dict):
@@ -110,9 +113,103 @@ def read_craft(item, crafts):
             grids.append((recipe.get("overrideOutputId") or item["internalname"], recipe))
     for output_id, grid in grids:
         inputs = read_grid(grid)
-        if output_id in crafts or not inputs:
-            continue                       # first recipe wins
-        crafts[output_id] = {"count": int(grid.get("count") or 1), "inputs": inputs}
+        if not inputs:
+            continue
+        recipe = {"count": int(grid.get("count") or 1), "inputs": inputs}
+        if output_id not in crafts:
+            crafts[output_id] = recipe
+        elif recipe != crafts[output_id]:
+            add_source(sources, output_id, "craft", inputs, recipe["count"])
+
+
+def add_source(sources, item_id, how, inputs, count=1, stars=None):
+    recipe = {"how": how, "inputs": inputs}
+    if count != 1:
+        recipe["count"] = count
+    if stars:
+        recipe["stars"] = stars
+    choices = sources.setdefault(item_id, [])
+    if recipe not in choices:
+        choices.append(recipe)
+
+
+def split_stack(entry):
+    # Shops and trades can leave off the :1
+    item_id, _, count = entry.partition(":")
+    if not count:
+        return item_id, 1
+    amount = float(count)
+    if amount.is_integer():
+        amount = int(amount)
+    return item_id, amount
+
+
+def read_sources(item, sources, drops):
+    for recipe in item.get("recipes", []):
+        kind = recipe["type"]
+        if kind == "drops":
+            for drop in recipe["drops"]:
+                drops.add(split_stack(drop["id"])[0])
+            continue
+        if kind == "katgrade":
+            inputs = {recipe["input"]: 1}
+            if recipe["coins"]:
+                inputs["SKYBLOCK_COIN"] = recipe["coins"]
+            costs = recipe["items"]
+            output, count = recipe["output"], 1
+            kind = "kat"
+        elif kind == "npc_shop":
+            inputs = {}
+            costs = recipe["cost"]
+            output, count = split_stack(recipe["result"])
+        elif kind == "trade":
+            # Use the best available rate for trades with a range
+            inputs = {}
+            costs = [recipe["cost"]]
+            output, count = split_stack(recipe["result"])
+        else:
+            continue
+        for cost in costs:
+            item_id, amount = split_stack(cost)
+            if kind == "trade":
+                amount = recipe.get("min", amount)
+            inputs[item_id] = inputs.get(item_id, 0) + amount
+        add_source(sources, output, kind, inputs, count)
+
+
+# Hypixel SkyBlock Wiki, Kuudra armour prestige costs (17 Dec 2026)
+# Crimson Essence, Kuudra Teeth and coins, after starring the previous piece
+PRESTIGE = {
+    "HOT": (150, 10, 2000000),
+    "BURNING": (800, 20, 5000000),
+    "FIERY": (4500, 50, 10000000),
+    "INFERNAL": (25500, 80, 20000000),
+}
+
+
+def add_prestige(repo, sources, drops):
+    folder = repo.namelist()[0] + "constants/"
+    parents = json.loads(repo.read(folder + "parents.json"))
+    costs = json.loads(repo.read(folder + "essencecosts.json"))
+    for armour in ("CRIMSON", "AURORA", "TERROR", "HOLLOW", "FERVOR"):
+        for piece in ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS"):
+            base = armour + "_" + piece
+            drops.add(base)
+            previous = base
+            for tier, (essence, teeth, coins) in PRESTIGE.items():
+                output = tier + "_" + base
+                if output not in parents[base]:
+                    raise ValueError("Missing prestige tier " + output)
+                cost = costs[previous]
+                essence_id = "ESSENCE_" + cost["type"].upper()
+                stars = {essence_id: 0}
+                for level in range(1, 11):
+                    stars[essence_id] += cost[str(level)]
+                    for extra in cost["items"].get(str(level), []):
+                        add_entry(stars, extra)
+                inputs = {previous: 1, essence_id: essence, "KUUDRA_TEETH": teeth, "SKYBLOCK_COIN": coins}
+                add_source(sources, output, "prestige", inputs, stars=stars)
+                previous = output
 
 
 def read_bits_shop(item, enrichments):
@@ -171,13 +268,13 @@ def main():
     if len(sys.argv) > 1:
         source = sys.argv[1]
     else:
-        print("downloading NEU repo...")
         source = io.BytesIO(httpx.get(REPO_ZIP, timeout=120, follow_redirects=True).content)
     categories = {}
     for group, keys in MINION_GROUPS.items():
         for candidate_key in keys.split():
             categories[candidate_key] = group
     minions = {}
+    sources, drops, pets, names = {}, set(), set(), {}
     forge, crafts, shop_item, enrichments, all_skins = [], {}, None, [], {}
     with zipfile.ZipFile(source) as repo:
         for path in repo.namelist():
@@ -186,7 +283,15 @@ def main():
             item = json.loads(repo.read(path))
             item_id = item.get("internalname", "")
             forge += read_forge(item)
-            read_craft(item, crafts)
+            read_craft(item, crafts, sources)
+            read_sources(item, sources, drops)
+            if ";" in item_id and "[Lvl " in item.get("displayname", ""):
+                pets.add(item_id.partition(";")[0])
+            # Keep a fallback for names we can't get from the id, like Mossy Cobblestone Wall
+            name = clean_name(item.get("displayname", ""))
+            if name and ";" not in item_id and "_GENERATOR_" not in item_id and not item_id.startswith("STARRED_"):
+                if name.lower() != item_id.replace("_", " ").lower():
+                    names[item_id] = name
             if item_id == BITS_SHOP:
                 shop_item = item
             if item_id.startswith("TALISMAN_ENRICHMENT_") and item_id != "TALISMAN_ENRICHMENT_SWAPPER":
@@ -202,6 +307,10 @@ def main():
                     entry["skin_url"] = skin_url
             if skin_url:
                 all_skins[item_id] = skin_url
+        add_prestige(repo, sources, drops)
+    for recipe in sources.pop("ACCESSORY_ENRICHMENT", []):
+        for item_id in enrichments:
+            sources.setdefault(item_id, []).append(recipe)
     enrichments.sort()
     shop = read_bits_shop(shop_item, enrichments) if shop_item else []
 
@@ -218,12 +327,18 @@ def main():
         json.dump(forge, file, indent=1)
     with open(CRAFT_FILE, "w", encoding="utf-8") as file:
         json.dump(dict(sorted(crafts.items())), file, separators=(",", ":"))
+    with open(SOURCES_FILE, "w", encoding="utf-8") as file:
+        for item_id in list(names):
+            if item_id not in sources and item_id not in drops and item_id not in crafts:
+                del names[item_id]
+        data = {"recipes": sources, "drops": sorted(drops), "pets": sorted(pets), "names": names}
+        json.dump(data, file, separators=(",", ":"))
     with open(BITS_FILE, "w", encoding="utf-8") as file:
         json.dump(shop, file, indent=1)
     with open(SKINS_FILE, "w", encoding="utf-8") as file:
         json.dump(skins, file, separators=(",", ":"))
     print(f"{len(forge)} forge recipes, {len(crafts)} crafting recipes, {len(shop)} bits shop items, "
-          f"{len(skins)} head skins")
+          f"{len(skins)} head skins, {len(sources)} items with extra recipes, {len(drops)} drops")
 
 
 if __name__ == "__main__":

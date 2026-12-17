@@ -95,11 +95,11 @@ def get_bits_rows(prices, settings, items_info=None):
         for extra_id, count in entry["extra"].items():
             extra_price, _ = get_buy_price(extra_id, prices, buy_settings)
             extra_cost += (extra_price or 0) * count
-            extra_names.append(get_display_name(extra_id, items_info, prices))
+            extra_names.append(get_display_name(extra_id, items_info))
         coins = price - tax - extra_cost if price is not None else None
         rows.append({
             "id": item_id,
-            "name": get_display_name(item_id, items_info, prices),
+            "name": get_display_name(item_id, items_info),
             "rarity": get_item_rarity(get_bazaar_id(item_id), items_info),
             "bits": entry["bits"],
             "price": price,

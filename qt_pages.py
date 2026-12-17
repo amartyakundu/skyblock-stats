@@ -15,7 +15,7 @@ from api import InvalidUsernameError, load_forge_prices, load_market_prices, loa
 from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
                   load_shop as load_bits_shop)
 from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_bazaar_id, get_skin_url,
-                      search_items)
+                      search_items, is_currency)
 from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
                    get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
 from formatting import format_money, format_level
@@ -1056,12 +1056,19 @@ class Pages:
         if text.strip() == "":
             self.craft_message = "Type an item name, like Terminator."
         elif not matches:
-            self.craft_message = f"No craftable item called \"{text.strip()}\"."
-        elif len(matches) == 1 or matches[0][1].lower() == text.strip().lower():
+            self.craft_message = f"No item called \"{text.strip()}\"."
+        elif len(matches) == 1 or matches[0][0].lower() == text.strip().lower():
+            self.pick_craft_item(matches[0][0])
+            return
+        elif matches[0][1].lower() == text.strip().lower() and matches[1][1].lower() != text.strip().lower():
             self.pick_craft_item(matches[0][0])
             return
         else:
-            self.craft_matches = matches
+            names = [name for item_id, name in matches]
+            for item_id, name in matches:
+                if names.count(name) > 1:
+                    name += f" ({item_id})"
+                self.craft_matches.append((item_id, name))
         self.redraw_market()
 
     def pick_craft_item(self, item_id):
@@ -1131,7 +1138,7 @@ class Pages:
         panel.text(x + chip_width / 2, y + height / 2, "Look up", ACCENT, size=13, bold=True, anchor="center")
         panel.link(x, y, x + chip_width, y + height, lambda: self.craft_lookup(entry.text()))
         if right - x - chip_width > px(240):
-            panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Hyperion, Null Blade", MUTED, size=12)
+            panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Fiery Crimson", MUTED, size=12)
 
         y += height + px(16)
         if self.craft_message:
@@ -1149,7 +1156,7 @@ class Pages:
         craft = result["craft"]
 
         def money(value):
-            return format_money(value) if value is not None else "no price"
+            return format_money(value) if value is not None else "—"
 
         # the materials as rows (parts made yourself are indented under what they're for)
         rows = []
@@ -1169,9 +1176,18 @@ class Pages:
         compact = right - left < px(800)
         row_height = px(56 if compact else 30)
         height = px(150) + len(rows) * row_height + (px(40) if rows else px(10))
-        if craft is not None and craft["unpriced"]:
-            height += px(26)
-        panel.outlined_box(left, top, right, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        extras = []
+        if craft and craft["unpriced"]:
+            line = "Excluded from coin cost"
+            for amount in craft["unpriced"]:
+                if panel.measure(line + " + " + amount, 13, True) > right - left - px(44):
+                    extras.append(line)
+                    line = ""
+                line += " + " + amount
+            extras.append(line)
+            height += px(22) * len(extras)
+        bottom = top + height
+        panel.outlined_box(left, top, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
 
         # name + verdict
         x = left + px(22)
@@ -1180,25 +1196,45 @@ class Pages:
             panel.picture(x, top + px(32), icon, px(34), anchor="w")
             x += px(46)
         panel.text(x, top + px(32), result["name"], RARITY_COLORS.get(result["rarity"], TEXT), size=18, bold=True)
-        if result["verdict"] == "craft" and result["difference"] is not None:
-            verdict, colour = f"Craft it: saves {format_money(result['difference'])}", GREEN
+        if craft and craft["unpriced"] and not craft["cost"]:
+            # only paid in bits / tokens / copper...: nothing to compare in coins
+            verdict, colour = "Costs " + ", ".join(craft["unpriced"]) + " instead of coins", GOLD
+            extras = []
+        elif result["difference"] is not None:
+            if result["verdict"] == "craft":
+                verdict, colour = f"Craft it: saves {format_money(result['difference'])}", GREEN
+            else:
+                verdict, colour = f"Buy it: saves {format_money(-result['difference'])}", BLUE
         elif result["verdict"] == "craft":
             verdict, colour = "Craft it: nobody is selling one right now", GREEN
-        elif result["verdict"] == "buy" and result["difference"] is not None:
-            verdict, colour = f"Buy it: {format_money(-result['difference'])} cheaper than crafting", BLUE
-        elif result["verdict"] == "buy":
-            verdict, colour = "Buy it: no recipe to craft it", BLUE
+        elif result["buy_price"] is None:
+            verdict, colour = "Not on bazaar or AH", RED
+        elif craft:
+            verdict, colour = "Buy it: some material prices are missing", BLUE
+        elif result.get("drop"):
+            verdict, colour = "It's a drop: buy it", BLUE
         else:
-            verdict, colour = "No prices for this item or its materials", RED
+            verdict, colour = "No recipe: buy it", BLUE
         panel.text(left + px(22), top + px(72), verdict, colour, size=16, bold=True)
+        for line in extras:
+            top += px(22)
+            panel.text(left + px(22), top + px(72), line, GOLD, size=13, bold=True)
 
-        where = {"bazaar": "Bazaar", "ah": "Lowest BIN"}.get(result["buy_source"], "")
+        sources = {"bazaar": "Bazaar", "ah": "Lowest BIN", "craft": "Craft it", "forge": "Forge",
+                   "npc_shop": "NPC shop", "trade": "Trade", "kat": "Kat", "prestige": "Prestige",
+                   "stars": "Stars", "coins": "Coins", "drop": "Drop"}
+        where = sources.get(result["buy_source"])
         buy_text = money(result["buy_price"]) + (f"  ({where})" if where else "")
-        craft_text = money(craft["cost"]) if craft is not None else "no recipe"
-        if craft is not None and craft["batch"] > 1:
-            craft_text += f"  (recipe makes {craft['batch']}, this is per item)"
-        if craft is not None and craft["how"] == "forge":
-            craft_text += "  (forged)"
+        if result["buy_price"] is None:
+            buy_text = "Not on bazaar or AH"
+        craft_text = "Drop" if result.get("drop") else "no recipe"
+        if craft:
+            cost = "Incomplete price" if craft.get("missing") else money(craft["cost"])
+            if craft["unpriced"] and not craft["cost"]:
+                cost = ", ".join(craft["unpriced"])
+            craft_text = f"{cost}  ({sources[craft['how']]})"
+            if craft["batch"] > 1:
+                craft_text += f"  (recipe makes {craft['batch']:g}, this is per item)"
         label_width = px(110)
         panel.text(left + px(22), top + px(104), "Buy price", MUTED, size=13)
         panel.text(left + px(22) + label_width, top + px(104), buy_text, TEXT, size=13, bold=True)
@@ -1213,7 +1249,6 @@ class Pages:
             panel.text(right - px(160), y + px(14), "Each", MUTED, size=13, bold=True, anchor="e")
             panel.text(right - px(300), y + px(14), "From", MUTED, size=13, bold=True, anchor="e")
             y += px(34)
-        sources = {"bazaar": "Bazaar", "ah": "Lowest BIN", "craft": "Craft it", "forge": "Forge it", "coins": "Coins"}
         for row in rows:
             x = left + px(22) + row["depth"] * px(28)
             if row["depth"]:
@@ -1222,18 +1257,22 @@ class Pages:
             if icon is not None:
                 panel.picture(x, y + px(15), icon, px(24), anchor="w")
             x += px(32)
-            panel.text(x, y + px(15), f"{row['count']:g}x {row['name']}", TEXT, size=13,
-                       bold=row["depth"] == 0)
-            source = sources.get(row["source"], "no price")
+            count = f"{row['count']:,.3f}".rstrip("0").rstrip(".")
+            label = f"{count}x {row['name']}"
+            if row["source"] == "coins":
+                label = "1 Coin" if row["count"] == 1 else f"{count} Coins"
+            if row["parts"] and row["parts"]["batch"] > 1:
+                label += f"  (makes {row['parts']['batch']:g})"
+            panel.text(x, y + px(15), label, TEXT, size=13, bold=row["depth"] == 0)
+            source = sources.get(row["source"], "—")
+            if row["source"] is None and row["price"] is None and is_currency(row["id"]):
+                source = "Not sold for coins"
             panel.text(right - px(300), y + row_height - px(15), source, RED if row["source"] is None else MUTED,
                        size=13, anchor="e")
             panel.text(right - px(160), y + row_height - px(15), money(row["price"]), TEXT, size=13, anchor="e")
             panel.text(right - px(22), y + row_height - px(15), money(row["total"]), GOLD, size=13, bold=True, anchor="e")
             y += row_height
-        if craft is not None and craft["unpriced"]:
-            panel.text(left + px(22), y + px(14), "No price for: " + ", ".join(craft["unpriced"])
-                       + " (left out of the craft cost)", RED, size=13)
-        return top + height
+        return bottom
 
     def add_craft_rows(self, rows, materials, depth):
         # flattens the material tree: each part made yourself is followed by its own parts
