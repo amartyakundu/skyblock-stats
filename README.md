@@ -1,4 +1,4 @@
-# SkyBlock Stats
+# Skyglass
 
 A desktop app for looking up **Hypixel SkyBlock** player stats, a bit like SkyCrypt but running on your own PC. Built in Python with PySide6 (Qt), using the Mojang and Hypixel APIs.
 
@@ -6,11 +6,11 @@ A desktop app for looking up **Hypixel SkyBlock** player stats, a bit like SkyCr
 
 **How it's made:** I write the backend (fetching and processing the data) myself as I learn Python. The desktop GUI is built with AI assistance (Claude), so I can focus on the backend.
 
-> "Skyglass" is the app's working name and may change.
+> The project started out as **SkyBlock Stats** (still the repository's name). "Skyglass" is the app's name for now and may change.
 
 ## Project Overview
 
-SkyBlock Stats is a personal project I'm developing to improve my Python skills and get practical experience with APIs, data processing and building a real desktop application.
+Skyglass is a personal project I'm developing to improve my Python skills and get practical experience with APIs, data processing and building a real desktop application.
 
 It started as a command-line tool for checking the backend logic. It now has a GUI (built with AI assistance, see above), built with PySide6 (`skyglass.py`). It started out in CustomTkinter and moved to PySide6 for smoother scrolling and animations. The command-line version (`Main.py`) still works and is useful for testing the backend.
 
@@ -19,7 +19,7 @@ It started as a command-line tool for checking the backend logic. It now has a G
 ### General
 - **Player lookup** by Minecraft username, with every SkyBlock profile the player is in.
 - **Profile switcher:** the in-game selected profile is marked with ★ and listed first.
-- **Remembers your last search** and shows it straight away on launch. Your last chosen profile is remembered for each player.
+- **Remembers your last search** and shows the saved stats straight away on launch (press **Refresh** for the latest). Your last chosen profile is remembered for each player.
 - **Refresh button** to reload everything.
 - **One long, smooth-scrolling profile page.** Click a section in the sidebar to glide to it.
 - **Banner** with the player's head, profile, SkyBlock level and a little SkyBlock island scene.
@@ -76,7 +76,7 @@ It started as a command-line tool for checking the backend logic. It now has a G
 2. Run it. Windows will probably show a blue **"Windows protected your PC"** box, because the app isn't signed (signing costs money and this is a free hobby project). Click **More info** → **Run anyway**.
 3. It installs by itself (no admin needed) and opens. Next time, find **Skyglass** in the Start menu.
 
-You don't need Python or anything else. When a new version comes out, the app tells you and updates itself in a few seconds.
+You don't need Python or anything else, just an internet connection (for player lookups, pictures, prices and updates). When a new version comes out, the app tells you and updates itself in a few seconds.
 
 Don't want to install anything? Download **`Skyglass-win-Portable.zip`** instead, unzip it and run `Skyglass.exe`. The portable version doesn't update itself.
 
@@ -84,11 +84,11 @@ To uninstall: Windows **Settings → Apps**, find Skyglass, **Uninstall**.
 
 ### Running it from the source code
 
-For if you want to look at the code or try the newest changes before a release.
+Only needed if you want to look at the code or try the newest changes before a release.
 
 #### What you need
 
-- **Windows** (Linux should work too; macOS is untested).
+- **Windows**. Other systems are untested.
 - **Python 3.14** from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), or in a terminal: `winget install -e --id Python.Python.3.14`.
 - **Git** (optional). You can also click the green **Code** button on GitHub, pick **Download ZIP** and unzip it.
 
@@ -118,7 +118,7 @@ There's also a command-line version: `py Main.py`.
 ### Good to know
 
 - **No API key needed.** Player lookups go through a small backend I run on Cloudflare Workers (the `server/` folder), which holds the Hypixel key, caches results for a few minutes and limits how many lookups each user can make.
-- **The first launch is slower.** The app downloads Hypixel's SkyBlock texture pack and builds its item pictures and heads the first time. After that it starts quickly.
+- **The first launch is slower.** The app downloads Hypixel's SkyBlock texture pack and the vanilla Minecraft pictures, and builds its item pictures and heads the first time. After that it starts quickly.
 - **Vanilla item pictures:** on the first launch the app downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB) and throws the rest away. You don't need Minecraft installed. The game itself is never stored or shared, and none of it is in this repository.
 - **Some stats show 0 or "Unavailable"?** That player has turned off their API settings in SkyBlock (Settings → API Settings), so Hypixel doesn't share that data.
 - **Prices** on the money pages and networth come from the Hypixel bazaar and auction data, so they need an internet connection.
@@ -160,22 +160,15 @@ skyblock-stats/
 ├── bits.py            # bits shop
 ├── formatting.py      # number formatting, colour codes, rarities
 ├── build_recipes.py   # builds the recipe files below from NEU
-├── *_recipes.json, bits_shop.json, item_skins.json, legacy_items.json   # data files
+├── *_recipes.json, item_sources.json, bits_shop.json, minions.json, item_skins.json, legacy_items.json   # data files
 ├── server/            # Cloudflare Worker backend: holds the Hypixel key, caching, rate limits
 ├── skyglass.spec      # PyInstaller recipe for Skyglass.exe
 ├── assets/            # app icon
 ├── .github/workflows/ # builds and publishes each release
 ├── requirements.txt
+├── LICENSE, THIRD_PARTY_NOTICES.md
 └── README.md
 ```
-
-Saved data (settings, last search and chosen profiles) is stored in `%APPDATA%\SkyblockStats\`.
-
-### Making a release
-
-1. Change `VERSION` in `version.py` (for example `"1.0.1"`) and commit it.
-2. Tag that commit with the same version and push the tag: `git tag v1.0.1` then `git push origin v1.0.1`.
-3. GitHub Actions builds `Skyglass.exe` with PyInstaller, packs the installer and update files with Velopack and publishes them on the Releases page (about 5 minutes). Installed copies pick up the update the next time they're opened.
 
 ## Development Roadmap
 
@@ -247,6 +240,6 @@ Some parts come from other projects and stay under their own MIT licences. See [
 
 ## Disclaimer
 
-SkyBlock Stats is an independent personal project and is not affiliated with or endorsed by Hypixel, Mojang or Microsoft.
+Skyglass is an independent personal project and is not affiliated with or endorsed by Hypixel, Mojang or Microsoft.
 
 All player statistics come from their respective APIs, and data availability depends on those services.
