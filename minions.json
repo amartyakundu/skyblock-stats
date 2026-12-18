@@ -3,414 +3,3127 @@
   "category": "Foraging",
   "max_tier": 12,
   "name": "Acacia Minion",
-  "skin_url": "http://textures.minecraft.net/texture/42183eaf5b133b838db13d145247e389ab4b4f33c67846363792dc3d82b524c0"
+  "skin_url": "http://textures.minecraft.net/texture/42183eaf5b133b838db13d145247e389ab4b4f33c67846363792dc3d82b524c0",
+  "upgrades": {
+   "1": {
+    "LOG_2": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG_2": 160
+   },
+   "3": {
+    "LOG_2": 320
+   },
+   "4": {
+    "LOG_2": 512
+   },
+   "5": {
+    "ENCHANTED_ACACIA_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_ACACIA_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_ACACIA_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_ACACIA_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_ACACIA_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_ACACIA_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_ACACIA_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_ACACIA_12": 1
+   }
+  }
  },
  "BIRCH": {
   "category": "Foraging",
   "max_tier": 12,
   "name": "Birch Minion",
-  "skin_url": "http://textures.minecraft.net/texture/eb74109dbb88178afb7a9874afc682904cedb3df75978a51f7beeb28f924251"
+  "skin_url": "http://textures.minecraft.net/texture/eb74109dbb88178afb7a9874afc682904cedb3df75978a51f7beeb28f924251",
+  "upgrades": {
+   "1": {
+    "LOG-2": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG-2": 160
+   },
+   "3": {
+    "LOG-2": 320
+   },
+   "4": {
+    "LOG-2": 512
+   },
+   "5": {
+    "ENCHANTED_BIRCH_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_BIRCH_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_BIRCH_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_BIRCH_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_BIRCH_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_BIRCH_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_BIRCH_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_BIRCH_12": 1
+   }
+  }
  },
  "BLAZE": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Blaze Minion",
-  "skin_url": "http://textures.minecraft.net/texture/43f32ebdc046675a936f214164dbd3c2fbd2e84b4bde737483aecd9bbbcb03f1"
+  "skin_url": "http://textures.minecraft.net/texture/43f32ebdc046675a936f214164dbd3c2fbd2e84b4bde737483aecd9bbbcb03f1",
+  "upgrades": {
+   "1": {
+    "BLAZE_ROD": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "BLAZE_ROD": 160
+   },
+   "3": {
+    "BLAZE_ROD": 320
+   },
+   "4": {
+    "BLAZE_ROD": 512
+   },
+   "5": {
+    "ENCHANTED_BLAZE_POWDER": 8
+   },
+   "6": {
+    "ENCHANTED_BLAZE_POWDER": 24
+   },
+   "7": {
+    "ENCHANTED_BLAZE_POWDER": 64
+   },
+   "8": {
+    "ENCHANTED_BLAZE_POWDER": 128
+   },
+   "9": {
+    "ENCHANTED_BLAZE_POWDER": 256
+   },
+   "10": {
+    "ENCHANTED_BLAZE_POWDER": 512
+   },
+   "11": {
+    "ENCHANTED_BLAZE_ROD": 8
+   },
+   "12": {
+    "ENCHANTED_BLAZE_ROD": 16,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "CACTUS": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Cactus Minion",
-  "skin_url": "http://textures.minecraft.net/texture/ef93ec6e67a6cd272c9a9684b67df62584cb084a265eee3cde141d20e70d7d72"
+  "skin_url": "http://textures.minecraft.net/texture/ef93ec6e67a6cd272c9a9684b67df62584cb084a265eee3cde141d20e70d7d72",
+  "upgrades": {
+   "1": {
+    "CACTUS": 128,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "CACTUS": 256
+   },
+   "3": {
+    "CACTUS": 512
+   },
+   "4": {
+    "ENCHANTED_CACTUS_GREEN": 8
+   },
+   "5": {
+    "ENCHANTED_CACTUS_GREEN": 24
+   },
+   "6": {
+    "ENCHANTED_CACTUS_GREEN": 64
+   },
+   "7": {
+    "ENCHANTED_CACTUS_GREEN": 128
+   },
+   "8": {
+    "ENCHANTED_CACTUS_GREEN": 256
+   },
+   "9": {
+    "ENCHANTED_CACTUS_GREEN": 512
+   },
+   "10": {
+    "ENCHANTED_CACTUS": 8
+   },
+   "11": {
+    "ENCHANTED_CACTUS": 16
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_CACTUS": 32
+   }
+  }
  },
  "CARROT": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Carrot Minion",
-  "skin_url": "http://textures.minecraft.net/texture/4baea990b45d330998cb0c1f8515c27b24f93bff1df0db056e647f8200d03b9d"
+  "skin_url": "http://textures.minecraft.net/texture/4baea990b45d330998cb0c1f8515c27b24f93bff1df0db056e647f8200d03b9d",
+  "upgrades": {
+   "1": {
+    "CARROT_ITEM": 128,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "CARROT_ITEM": 256
+   },
+   "3": {
+    "CARROT_ITEM": 512
+   },
+   "4": {
+    "ENCHANTED_CARROT": 8
+   },
+   "5": {
+    "ENCHANTED_CARROT": 24
+   },
+   "6": {
+    "ENCHANTED_CARROT": 64
+   },
+   "7": {
+    "ENCHANTED_CARROT": 128
+   },
+   "8": {
+    "ENCHANTED_CARROT": 256
+   },
+   "9": {
+    "ENCHANTED_CARROT": 512
+   },
+   "10": {
+    "ENCHANTED_GOLDEN_CARROT": 8
+   },
+   "11": {
+    "ENCHANTED_GOLDEN_CARROT": 16
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_GOLDEN_CARROT": 32
+   }
+  }
  },
  "CAVESPIDER": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Cave Spider Minion",
-  "skin_url": "http://textures.minecraft.net/texture/5d815df973bcd01ee8dfdb3bd74f0b7cb8fef2a70559e4faa5905127bbb4a435"
+  "skin_url": "http://textures.minecraft.net/texture/5d815df973bcd01ee8dfdb3bd74f0b7cb8fef2a70559e4faa5905127bbb4a435",
+  "upgrades": {
+   "1": {
+    "SPIDER_EYE": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "SPIDER_EYE": 160
+   },
+   "3": {
+    "SPIDER_EYE": 320
+   },
+   "4": {
+    "SPIDER_EYE": 512
+   },
+   "5": {
+    "ENCHANTED_SPIDER_EYE": 8
+   },
+   "6": {
+    "ENCHANTED_SPIDER_EYE": 24
+   },
+   "7": {
+    "ENCHANTED_SPIDER_EYE": 64
+   },
+   "8": {
+    "ENCHANTED_SPIDER_EYE": 128
+   },
+   "9": {
+    "ENCHANTED_SPIDER_EYE": 256
+   },
+   "10": {
+    "ENCHANTED_SPIDER_EYE": 512
+   },
+   "11": {
+    "ENCHANTED_FERMENTED_SPIDER_EYE": 16
+   }
+  }
  },
  "CHICKEN": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Chicken Minion",
-  "skin_url": "http://textures.minecraft.net/texture/a04b7da13b0a97839846aa5648f5ac6736ba0ca9fbf38cd366916e417153fd7f"
+  "skin_url": "http://textures.minecraft.net/texture/a04b7da13b0a97839846aa5648f5ac6736ba0ca9fbf38cd366916e417153fd7f",
+  "upgrades": {
+   "1": {
+    "RAW_CHICKEN": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "RAW_CHICKEN": 128
+   },
+   "3": {
+    "RAW_CHICKEN": 256
+   },
+   "4": {
+    "RAW_CHICKEN": 512
+   },
+   "5": {
+    "ENCHANTED_RAW_CHICKEN": 8
+   },
+   "6": {
+    "ENCHANTED_RAW_CHICKEN": 16
+   },
+   "7": {
+    "ENCHANTED_RAW_CHICKEN": 32
+   },
+   "8": {
+    "ENCHANTED_RAW_CHICKEN": 64
+   },
+   "9": {
+    "ENCHANTED_RAW_CHICKEN": 128
+   },
+   "10": {
+    "ENCHANTED_RAW_CHICKEN": 256
+   },
+   "11": {
+    "ENCHANTED_RAW_CHICKEN": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_RAW_CHICKEN": 1024
+   }
+  }
  },
  "CLAY": {
   "category": "Fishing",
   "max_tier": 12,
   "name": "Clay Minion",
-  "skin_url": "http://textures.minecraft.net/texture/af9b312c8f53da289060e6452855072e07971458abbf338ddec351e16c171ff8"
+  "skin_url": "http://textures.minecraft.net/texture/af9b312c8f53da289060e6452855072e07971458abbf338ddec351e16c171ff8",
+  "upgrades": {
+   "1": {
+    "CLAY_BALL": 80,
+    "WOOD_SPADE": 1
+   },
+   "2": {
+    "CLAY_BALL": 160
+   },
+   "3": {
+    "CLAY_BALL": 320
+   },
+   "4": {
+    "CLAY_BALL": 512
+   },
+   "5": {
+    "ENCHANTED_CLAY_BALL": 8
+   },
+   "6": {
+    "ENCHANTED_CLAY_BALL": 16
+   },
+   "7": {
+    "ENCHANTED_CLAY_BALL": 32
+   },
+   "8": {
+    "ENCHANTED_CLAY_BALL": 64
+   },
+   "9": {
+    "ENCHANTED_CLAY_BALL": 128
+   },
+   "10": {
+    "ENCHANTED_CLAY_BALL": 256
+   },
+   "11": {
+    "ENCHANTED_CLAY_BALL": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_CLAY_12": 1
+   }
+  }
  },
  "COAL": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Coal Minion",
-  "skin_url": "http://textures.minecraft.net/texture/425b8d2ea965c780652d29c26b1572686fd74f6fe6403b5a3800959feb2ad935"
+  "skin_url": "http://textures.minecraft.net/texture/425b8d2ea965c780652d29c26b1572686fd74f6fe6403b5a3800959feb2ad935",
+  "upgrades": {
+   "1": {
+    "COAL": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "COAL": 160
+   },
+   "3": {
+    "COAL": 320
+   },
+   "4": {
+    "COAL": 512
+   },
+   "5": {
+    "ENCHANTED_COAL": 8
+   },
+   "6": {
+    "ENCHANTED_COAL": 24
+   },
+   "7": {
+    "ENCHANTED_COAL": 64
+   },
+   "8": {
+    "ENCHANTED_COAL": 128
+   },
+   "9": {
+    "ENCHANTED_COAL": 256
+   },
+   "10": {
+    "ENCHANTED_COAL": 512
+   },
+   "11": {
+    "ENCHANTED_COAL_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_COAL_BLOCK": 16
+   }
+  }
  },
  "COBBLESTONE": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Cobblestone Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2f93289a82bd2a06cbbe61b733cfdc1f1bd93c4340f7a90abd9bdda774109071"
+  "skin_url": "http://textures.minecraft.net/texture/2f93289a82bd2a06cbbe61b733cfdc1f1bd93c4340f7a90abd9bdda774109071",
+  "upgrades": {
+   "1": {
+    "COBBLESTONE": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "COBBLESTONE": 160
+   },
+   "3": {
+    "COBBLESTONE": 320
+   },
+   "4": {
+    "COBBLESTONE": 512
+   },
+   "5": {
+    "ENCHANTED_COBBLESTONE": 8
+   },
+   "6": {
+    "ENCHANTED_COBBLESTONE": 16
+   },
+   "7": {
+    "ENCHANTED_COBBLESTONE": 32
+   },
+   "8": {
+    "ENCHANTED_COBBLESTONE": 64
+   },
+   "9": {
+    "ENCHANTED_COBBLESTONE": 128
+   },
+   "10": {
+    "ENCHANTED_COBBLESTONE": 256
+   },
+   "11": {
+    "ENCHANTED_COBBLESTONE": 512
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_COBBLESTONE": 1024
+   }
+  }
  },
  "COCOA": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Cocoa Beans Minion",
-  "skin_url": "http://textures.minecraft.net/texture/acb680e96f6177cd8ffaf27e9625d8b544d720afc50738801818d0e745c0e5f7"
+  "skin_url": "http://textures.minecraft.net/texture/acb680e96f6177cd8ffaf27e9625d8b544d720afc50738801818d0e745c0e5f7",
+  "upgrades": {
+   "1": {
+    "INK_SACK-3": 80,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "INK_SACK-3": 160
+   },
+   "3": {
+    "INK_SACK-3": 320
+   },
+   "4": {
+    "INK_SACK-3": 512
+   },
+   "5": {
+    "ENCHANTED_COCOA": 8
+   },
+   "6": {
+    "ENCHANTED_COCOA": 24
+   },
+   "7": {
+    "ENCHANTED_COCOA": 64
+   },
+   "8": {
+    "ENCHANTED_COCOA": 128
+   },
+   "9": {
+    "ENCHANTED_COCOA": 256
+   },
+   "10": {
+    "ENCHANTED_COCOA": 512
+   },
+   "11": {
+    "ENCHANTED_COOKIE": 8
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_COOKIE": 16
+   }
+  }
  },
  "COD": {
   "category": "Fishing",
   "max_tier": 12,
   "name": "Cod Minion",
-  "skin_url": "http://textures.minecraft.net/texture/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1"
+  "skin_url": "http://textures.minecraft.net/texture/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1",
+  "upgrades": {
+   "1": {
+    "RAW_FISH": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "RAW_FISH": 128
+   },
+   "3": {
+    "RAW_FISH": 256
+   },
+   "4": {
+    "RAW_FISH": 512
+   },
+   "5": {
+    "ENCHANTED_RAW_FISH": 8
+   },
+   "6": {
+    "ENCHANTED_RAW_FISH": 24
+   },
+   "7": {
+    "ENCHANTED_RAW_FISH": 64
+   },
+   "8": {
+    "ENCHANTED_RAW_FISH": 128
+   },
+   "9": {
+    "ENCHANTED_RAW_FISH": 256
+   },
+   "10": {
+    "ENCHANTED_RAW_FISH": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_FISH": 8
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_FISHING_12": 1
+   }
+  }
  },
  "COPPER": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Copper Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c82ff06fd33802aabfb557775a7e5acd2ac721d07f711b13e5907ee3d8517373"
+  "skin_url": "http://textures.minecraft.net/texture/c82ff06fd33802aabfb557775a7e5acd2ac721d07f711b13e5907ee3d8517373",
+  "upgrades": {
+   "1": {
+    "COPPER_INGOT": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "COPPER_INGOT": 160
+   },
+   "3": {
+    "COPPER_INGOT": 320
+   },
+   "4": {
+    "COPPER_INGOT": 512
+   },
+   "5": {
+    "ENCHANTED_COPPER_INGOT": 8
+   },
+   "6": {
+    "ENCHANTED_COPPER_INGOT": 24
+   },
+   "7": {
+    "ENCHANTED_COPPER_INGOT": 64
+   },
+   "8": {
+    "ENCHANTED_COPPER_INGOT": 128
+   },
+   "9": {
+    "ENCHANTED_COPPER_INGOT": 256
+   },
+   "10": {
+    "ENCHANTED_COPPER_INGOT": 512
+   },
+   "11": {
+    "ENCHANTED_COPPER_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_COPPER_BLOCK": 16
+   }
+  }
  },
  "COW": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Cow Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c2fd8976e1b64aebfd38afbe62aa1429914253df3417ace1f589e5cf45fbd717"
+  "skin_url": "http://textures.minecraft.net/texture/c2fd8976e1b64aebfd38afbe62aa1429914253df3417ace1f589e5cf45fbd717",
+  "upgrades": {
+   "1": {
+    "RAW_BEEF": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "RAW_BEEF": 128
+   },
+   "3": {
+    "RAW_BEEF": 256
+   },
+   "4": {
+    "RAW_BEEF": 512
+   },
+   "5": {
+    "ENCHANTED_RAW_BEEF": 8
+   },
+   "6": {
+    "ENCHANTED_RAW_BEEF": 24
+   },
+   "7": {
+    "ENCHANTED_RAW_BEEF": 64
+   },
+   "8": {
+    "ENCHANTED_RAW_BEEF": 128
+   },
+   "9": {
+    "ENCHANTED_RAW_BEEF": 256
+   },
+   "10": {
+    "ENCHANTED_RAW_BEEF": 512
+   },
+   "11": {
+    "ENCHANTED_LEATHER": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_LEATHER": 1024
+   }
+  }
  },
  "CREEPER": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Creeper Minion",
-  "skin_url": "http://textures.minecraft.net/texture/54a92c2f8c1b3774e80492200d0b2218d7b019314a73c9cb5b9f04cfcacec471"
+  "skin_url": "http://textures.minecraft.net/texture/54a92c2f8c1b3774e80492200d0b2218d7b019314a73c9cb5b9f04cfcacec471",
+  "upgrades": {
+   "1": {
+    "SULPHUR": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "SULPHUR": 160
+   },
+   "3": {
+    "SULPHUR": 320
+   },
+   "4": {
+    "SULPHUR": 512
+   },
+   "5": {
+    "ENCHANTED_GUNPOWDER": 8
+   },
+   "6": {
+    "ENCHANTED_GUNPOWDER": 24
+   },
+   "7": {
+    "ENCHANTED_GUNPOWDER": 64
+   },
+   "8": {
+    "ENCHANTED_GUNPOWDER": 128
+   },
+   "9": {
+    "ENCHANTED_GUNPOWDER": 256
+   },
+   "10": {
+    "ENCHANTED_GUNPOWDER": 512
+   },
+   "11": {
+    "ENCHANTED_FIREWORK_ROCKET": 16
+   }
+  }
  },
  "DARK_OAK": {
   "category": "Foraging",
   "max_tier": 12,
   "name": "Dark Oak Minion",
-  "skin_url": "http://textures.minecraft.net/texture/5ecdc8d6b2b7e081ed9c36609052c91879b89730b9953adbc987e25bf16c5581"
+  "skin_url": "http://textures.minecraft.net/texture/5ecdc8d6b2b7e081ed9c36609052c91879b89730b9953adbc987e25bf16c5581",
+  "upgrades": {
+   "1": {
+    "LOG_2-1": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG_2-1": 160
+   },
+   "3": {
+    "LOG_2-1": 320
+   },
+   "4": {
+    "LOG_2-1": 512
+   },
+   "5": {
+    "ENCHANTED_DARK_OAK_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_DARK_OAK_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_DARK_OAK_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_DARK_OAK_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_DARK_OAK_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_DARK_OAK_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_DARK_OAK_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_DARK_OAK_12": 1
+   }
+  }
  },
  "DIAMOND": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Diamond Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2354bbe604dfe58bf92e7729730d0c8e37844e831ee3816d7e8427c27a1824a2"
+  "skin_url": "http://textures.minecraft.net/texture/2354bbe604dfe58bf92e7729730d0c8e37844e831ee3816d7e8427c27a1824a2",
+  "upgrades": {
+   "1": {
+    "DIAMOND": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "DIAMOND": 160
+   },
+   "3": {
+    "DIAMOND": 320
+   },
+   "4": {
+    "DIAMOND": 512
+   },
+   "5": {
+    "ENCHANTED_DIAMOND": 8
+   },
+   "6": {
+    "ENCHANTED_DIAMOND": 24
+   },
+   "7": {
+    "ENCHANTED_DIAMOND": 64
+   },
+   "8": {
+    "ENCHANTED_DIAMOND": 128
+   },
+   "9": {
+    "ENCHANTED_DIAMOND": 256
+   },
+   "10": {
+    "ENCHANTED_DIAMOND": 512
+   },
+   "11": {
+    "ENCHANTED_DIAMOND_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_DIAMOND_BLOCK": 16
+   }
+  }
  },
  "EMERALD": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Emerald Minion",
-  "skin_url": "http://textures.minecraft.net/texture/9bf57f3401b130c6b53808f2b1e119cc7b984622dac7077bbd53454e1f65bbf0"
+  "skin_url": "http://textures.minecraft.net/texture/9bf57f3401b130c6b53808f2b1e119cc7b984622dac7077bbd53454e1f65bbf0",
+  "upgrades": {
+   "1": {
+    "EMERALD": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "EMERALD": 160
+   },
+   "3": {
+    "EMERALD": 320
+   },
+   "4": {
+    "EMERALD": 512
+   },
+   "5": {
+    "ENCHANTED_EMERALD": 8
+   },
+   "6": {
+    "ENCHANTED_EMERALD": 24
+   },
+   "7": {
+    "ENCHANTED_EMERALD": 64
+   },
+   "8": {
+    "ENCHANTED_EMERALD": 128
+   },
+   "9": {
+    "ENCHANTED_EMERALD": 256
+   },
+   "10": {
+    "ENCHANTED_EMERALD": 512
+   },
+   "11": {
+    "ENCHANTED_EMERALD_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_EMERALD_BLOCK": 16
+   }
+  }
  },
  "ENDERMAN": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Enderman Minion",
-  "skin_url": "http://textures.minecraft.net/texture/e460d20ba1e9cd1d4cfd6d5fb0179ff41597ac6d2461bd7ccdb58b20291ec46e"
+  "skin_url": "http://textures.minecraft.net/texture/e460d20ba1e9cd1d4cfd6d5fb0179ff41597ac6d2461bd7ccdb58b20291ec46e",
+  "upgrades": {
+   "1": {
+    "ENDER_PEARL": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "ENDER_PEARL": 128
+   },
+   "3": {
+    "ENCHANTED_ENDER_PEARL": 8
+   },
+   "4": {
+    "ENCHANTED_ENDER_PEARL": 24
+   },
+   "5": {
+    "ENCHANTED_ENDER_PEARL": 48
+   },
+   "6": {
+    "ENCHANTED_ENDER_PEARL": 96
+   },
+   "7": {
+    "ENCHANTED_EYE_OF_ENDER": 8
+   },
+   "8": {
+    "ENCHANTED_EYE_OF_ENDER": 24
+   },
+   "9": {
+    "ENCHANTED_EYE_OF_ENDER": 48
+   },
+   "10": {
+    "ENCHANTED_EYE_OF_ENDER": 96
+   },
+   "11": {
+    "ENCHANTED_EYE_OF_ENDER": 192
+   }
+  }
  },
  "ENDER_STONE": {
   "category": "Mining",
   "max_tier": 11,
   "name": "End Stone Minion",
-  "skin_url": "http://textures.minecraft.net/texture/7994be3dcfbb4ed0a5a7495b7335af1a3ced0b5888b5007286a790767c3b57e6"
+  "skin_url": "http://textures.minecraft.net/texture/7994be3dcfbb4ed0a5a7495b7335af1a3ced0b5888b5007286a790767c3b57e6",
+  "upgrades": {
+   "1": {
+    "ENDER_STONE": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "ENDER_STONE": 160
+   },
+   "3": {
+    "ENDER_STONE": 320
+   },
+   "4": {
+    "ENDER_STONE": 512
+   },
+   "5": {
+    "ENCHANTED_ENDSTONE": 8
+   },
+   "6": {
+    "ENCHANTED_ENDSTONE": 16
+   },
+   "7": {
+    "ENCHANTED_ENDSTONE": 32
+   },
+   "8": {
+    "ENCHANTED_ENDSTONE": 64
+   },
+   "9": {
+    "ENCHANTED_ENDSTONE": 128
+   },
+   "10": {
+    "ENCHANTED_ENDSTONE": 256
+   },
+   "11": {
+    "ENCHANTED_ENDSTONE": 512
+   }
+  }
  },
  "FISHING": {
   "category": "Fishing",
   "max_tier": 12,
   "name": "Fishing Minion",
-  "skin_url": "http://textures.minecraft.net/texture/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1"
+  "skin_url": "http://textures.minecraft.net/texture/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1",
+  "upgrades": {
+   "1": {
+    "RAW_FISH": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "RAW_FISH": 128
+   },
+   "3": {
+    "RAW_FISH": 256
+   },
+   "4": {
+    "RAW_FISH": 512
+   },
+   "5": {
+    "ENCHANTED_RAW_FISH": 8
+   },
+   "6": {
+    "ENCHANTED_RAW_FISH": 24
+   },
+   "7": {
+    "ENCHANTED_RAW_FISH": 64
+   },
+   "8": {
+    "ENCHANTED_RAW_FISH": 128
+   },
+   "9": {
+    "ENCHANTED_RAW_FISH": 256
+   },
+   "10": {
+    "ENCHANTED_RAW_FISH": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_FISH": 8
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_FISHING_12": 1
+   }
+  }
  },
  "FLOWER": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Flower Minion",
-  "skin_url": "http://textures.minecraft.net/texture/baa7c59b2f792d8d091aecacf47a19f8ab93f3fd3c48f6930b1c2baeb09e0f9b"
+  "skin_url": "http://textures.minecraft.net/texture/baa7c59b2f792d8d091aecacf47a19f8ab93f3fd3c48f6930b1c2baeb09e0f9b",
+  "upgrades": {
+   "2": {
+    "YELLOW_FLOWER": 160
+   },
+   "3": {
+    "YELLOW_FLOWER": 320
+   },
+   "4": {
+    "YELLOW_FLOWER": 512
+   },
+   "5": {
+    "ENCHANTED_DANDELION": 8
+   },
+   "6": {
+    "ENCHANTED_DANDELION": 24
+   },
+   "7": {
+    "ENCHANTED_DANDELION": 64
+   },
+   "8": {
+    "ENCHANTED_DANDELION": 128
+   },
+   "9": {
+    "ENCHANTED_DANDELION": 256
+   },
+   "10": {
+    "ENCHANTED_DANDELION": 512
+   },
+   "11": {
+    "ENCHANTED_POPPY": 8
+   },
+   "12": {
+    "ENCHANTED_POPPY": 16
+   }
+  }
  },
  "GHAST": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Ghast Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2478547d122ec83a818b46f3b13c5230429559e40c7d144d4ec225f92c1494b3"
+  "skin_url": "http://textures.minecraft.net/texture/2478547d122ec83a818b46f3b13c5230429559e40c7d144d4ec225f92c1494b3",
+  "upgrades": {
+   "1": {
+    "GHAST_TEAR": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "GHAST_TEAR": 128
+   },
+   "3": {
+    "GHAST_TEAR": 256
+   },
+   "4": {
+    "GHAST_TEAR": 512
+   },
+   "5": {
+    "ENCHANTED_GHAST_TEAR": 256
+   },
+   "6": {
+    "ENCHANTED_GHAST_TEAR": 512
+   },
+   "7": {
+    "SILVER_FANG": 32
+   },
+   "8": {
+    "SILVER_FANG": 64
+   },
+   "9": {
+    "SILVER_FANG": 128
+   },
+   "10": {
+    "SILVER_FANG": 256
+   },
+   "11": {
+    "SILVER_FANG": 512
+   },
+   "12": {
+    "SILVER_FANG": 1024,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "GLOWSTONE": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Glowstone Minion",
-  "skin_url": "http://textures.minecraft.net/texture/20f4d7c26b0310990a7d3a3b45948b95dd4ab407a16a4b6d3b7cb4fba031aeed"
+  "skin_url": "http://textures.minecraft.net/texture/20f4d7c26b0310990a7d3a3b45948b95dd4ab407a16a4b6d3b7cb4fba031aeed",
+  "upgrades": {
+   "1": {
+    "GLOWSTONE_DUST": 128,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "GLOWSTONE_DUST": 256
+   },
+   "3": {
+    "GLOWSTONE_DUST": 512
+   },
+   "4": {
+    "ENCHANTED_GLOWSTONE_DUST": 8
+   },
+   "5": {
+    "ENCHANTED_GLOWSTONE_DUST": 24
+   },
+   "6": {
+    "ENCHANTED_GLOWSTONE_DUST": 64
+   },
+   "7": {
+    "ENCHANTED_GLOWSTONE_DUST": 128
+   },
+   "8": {
+    "ENCHANTED_GLOWSTONE_DUST": 256
+   },
+   "9": {
+    "ENCHANTED_GLOWSTONE_DUST": 512
+   },
+   "10": {
+    "ENCHANTED_GLOWSTONE": 8
+   },
+   "11": {
+    "ENCHANTED_GLOWSTONE": 16
+   },
+   "12": {
+    "ENCHANTED_GLOWSTONE": 32,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "GOLD": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Gold Minion",
-  "skin_url": "http://textures.minecraft.net/texture/f6da04ed8c810be29bba53c62e712d65cfb25238117b94d7e85a4615775bf14f"
+  "skin_url": "http://textures.minecraft.net/texture/f6da04ed8c810be29bba53c62e712d65cfb25238117b94d7e85a4615775bf14f",
+  "upgrades": {
+   "1": {
+    "GOLD_INGOT": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "GOLD_INGOT": 160
+   },
+   "3": {
+    "GOLD_INGOT": 320
+   },
+   "4": {
+    "GOLD_INGOT": 512
+   },
+   "5": {
+    "ENCHANTED_GOLD": 8
+   },
+   "6": {
+    "ENCHANTED_GOLD": 24
+   },
+   "7": {
+    "ENCHANTED_GOLD": 64
+   },
+   "8": {
+    "ENCHANTED_GOLD": 128
+   },
+   "9": {
+    "ENCHANTED_GOLD": 256
+   },
+   "10": {
+    "ENCHANTED_GOLD": 512
+   },
+   "11": {
+    "ENCHANTED_GOLD_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_GOLD_BLOCK": 16
+   }
+  }
  },
  "GRAVEL": {
   "category": "Mining",
   "max_tier": 11,
   "name": "Gravel Minion",
-  "skin_url": "http://textures.minecraft.net/texture/7458507ed31cf9a38986ac8795173c609637f03da653f30483a721d3fbe602d"
+  "skin_url": "http://textures.minecraft.net/texture/7458507ed31cf9a38986ac8795173c609637f03da653f30483a721d3fbe602d",
+  "upgrades": {
+   "1": {
+    "GRAVEL": 80,
+    "WOOD_SPADE": 1
+   },
+   "2": {
+    "GRAVEL": 160
+   },
+   "3": {
+    "GRAVEL": 320
+   },
+   "4": {
+    "GRAVEL": 512
+   },
+   "5": {
+    "ENCHANTED_FLINT": 8
+   },
+   "6": {
+    "ENCHANTED_FLINT": 16
+   },
+   "7": {
+    "ENCHANTED_FLINT": 32
+   },
+   "8": {
+    "ENCHANTED_FLINT": 64
+   },
+   "9": {
+    "ENCHANTED_FLINT": 128
+   },
+   "10": {
+    "ENCHANTED_FLINT": 256
+   },
+   "11": {
+    "ENCHANTED_FLINT": 512
+   }
+  }
  },
  "HARD_STONE": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Hard Stone Minion",
-  "skin_url": "http://textures.minecraft.net/texture/1e8bab9493708beda34255606d5883b8762746bcbe6c94e8ca78a77a408c8ba8"
+  "skin_url": "http://textures.minecraft.net/texture/1e8bab9493708beda34255606d5883b8762746bcbe6c94e8ca78a77a408c8ba8",
+  "upgrades": {
+   "1": {
+    "HARD_STONE": 256,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "HARD_STONE": 512
+   },
+   "3": {
+    "ENCHANTED_HARD_STONE": 8
+   },
+   "4": {
+    "ENCHANTED_HARD_STONE": 16
+   },
+   "5": {
+    "ENCHANTED_HARD_STONE": 32
+   },
+   "6": {
+    "ENCHANTED_HARD_STONE": 64
+   },
+   "7": {
+    "ENCHANTED_HARD_STONE": 128
+   },
+   "8": {
+    "ENCHANTED_HARD_STONE": 256
+   },
+   "9": {
+    "ENCHANTED_HARD_STONE": 512
+   },
+   "10": {
+    "CONCENTRATED_STONE": 4
+   },
+   "11": {
+    "CONCENTRATED_STONE": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "CONCENTRATED_STONE": 16
+   }
+  }
  },
  "ICE": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Ice Minion",
-  "skin_url": "http://textures.minecraft.net/texture/e500064321b12972f8e5750793ec1c823da4627535e9d12feaee78394b86dabe"
+  "skin_url": "http://textures.minecraft.net/texture/e500064321b12972f8e5750793ec1c823da4627535e9d12feaee78394b86dabe",
+  "upgrades": {
+   "1": {
+    "ICE": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "ICE": 160
+   },
+   "3": {
+    "ICE": 320
+   },
+   "4": {
+    "ICE": 512
+   },
+   "5": {
+    "PACKED_ICE": 128
+   },
+   "6": {
+    "PACKED_ICE": 256
+   },
+   "7": {
+    "PACKED_ICE": 512
+   },
+   "8": {
+    "ENCHANTED_ICE": 64
+   },
+   "9": {
+    "ENCHANTED_ICE": 128
+   },
+   "10": {
+    "ENCHANTED_ICE": 256
+   },
+   "11": {
+    "ENCHANTED_ICE": 512
+   },
+   "12": {
+    "SKYBLOCK_NORTH_STAR": 300,
+    "SKYBLOCK_COIN": 1000000,
+    "ENCHANTED_ICE": 1024
+   }
+  }
  },
  "INFERNO": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Inferno Minion",
-  "skin_url": "http://textures.minecraft.net/texture/665c54366f88fb3280b1c3fc500ce2b799c8dd327ab6d41c9bc959488f5cfd92"
+  "skin_url": "http://textures.minecraft.net/texture/665c54366f88fb3280b1c3fc500ce2b799c8dd327ab6d41c9bc959488f5cfd92",
+  "upgrades": {
+   "1": {
+    "DERELICT_ASHE": 80,
+    "BLAZE_GENERATOR_1": 1
+   },
+   "2": {
+    "DERELICT_ASHE": 320
+   },
+   "3": {
+    "MOLTEN_POWDER": 8
+   },
+   "4": {
+    "MOLTEN_POWDER": 16
+   },
+   "5": {
+    "MOLTEN_POWDER": 32
+   },
+   "6": {
+    "MOLTEN_POWDER": 64
+   },
+   "7": {
+    "MOLTEN_POWDER": 128
+   },
+   "8": {
+    "MOLTEN_POWDER": 256
+   },
+   "9": {
+    "MOLTEN_POWDER": 256,
+    "INFERNO_VERTEX": 16
+   },
+   "10": {
+    "MOLTEN_POWDER": 256,
+    "INFERNO_VERTEX": 48
+   },
+   "11": {
+    "MOLTEN_POWDER": 256,
+    "INFERNO_APEX": 1,
+    "INFERNO_VERTEX": 48,
+    "INFERNO_GENERATOR_8": 1
+   }
+  }
  },
  "IRON": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Iron Minion",
-  "skin_url": "http://textures.minecraft.net/texture/af435022cb3809a68db0fccfa8993fc1954dc697a7181494905b03fdda035e4a"
+  "skin_url": "http://textures.minecraft.net/texture/af435022cb3809a68db0fccfa8993fc1954dc697a7181494905b03fdda035e4a",
+  "upgrades": {
+   "1": {
+    "IRON_INGOT": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "IRON_INGOT": 160
+   },
+   "3": {
+    "IRON_INGOT": 320
+   },
+   "4": {
+    "IRON_INGOT": 512
+   },
+   "5": {
+    "ENCHANTED_IRON": 8
+   },
+   "6": {
+    "ENCHANTED_IRON": 24
+   },
+   "7": {
+    "ENCHANTED_IRON": 64
+   },
+   "8": {
+    "ENCHANTED_IRON": 128
+   },
+   "9": {
+    "ENCHANTED_IRON": 256
+   },
+   "10": {
+    "ENCHANTED_IRON": 512
+   },
+   "11": {
+    "ENCHANTED_IRON_BLOCK": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_IRON_BLOCK": 16
+   }
+  }
  },
  "JUNGLE": {
   "category": "Foraging",
   "max_tier": 12,
   "name": "Jungle Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2fe73d981690c1be346a16331819c4e8800859fcdc3e5153718c6ad45861924c"
+  "skin_url": "http://textures.minecraft.net/texture/2fe73d981690c1be346a16331819c4e8800859fcdc3e5153718c6ad45861924c",
+  "upgrades": {
+   "1": {
+    "LOG-3": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG-3": 160
+   },
+   "3": {
+    "LOG-3": 320
+   },
+   "4": {
+    "LOG-3": 512
+   },
+   "5": {
+    "ENCHANTED_JUNGLE_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_JUNGLE_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_JUNGLE_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_JUNGLE_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_JUNGLE_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_JUNGLE_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_JUNGLE_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_JUNGLE_12": 1
+   }
+  }
  },
  "LAPIS": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Lapis Minion",
-  "skin_url": "http://textures.minecraft.net/texture/64fd97b9346c1208c1db3957530cdfc5789e3e65943786b0071cf2b2904a6b5c"
+  "skin_url": "http://textures.minecraft.net/texture/64fd97b9346c1208c1db3957530cdfc5789e3e65943786b0071cf2b2904a6b5c",
+  "upgrades": {
+   "1": {
+    "INK_SACK-4": 256,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "INK_SACK-4": 512
+   },
+   "3": {
+    "ENCHANTED_LAPIS_LAZULI": 8
+   },
+   "4": {
+    "ENCHANTED_LAPIS_LAZULI": 24
+   },
+   "5": {
+    "ENCHANTED_LAPIS_LAZULI": 64
+   },
+   "6": {
+    "ENCHANTED_LAPIS_LAZULI": 128
+   },
+   "7": {
+    "ENCHANTED_LAPIS_LAZULI": 256
+   },
+   "8": {
+    "ENCHANTED_LAPIS_LAZULI": 512
+   },
+   "9": {
+    "ENCHANTED_LAPIS_LAZULI_BLOCK": 8
+   },
+   "10": {
+    "ENCHANTED_LAPIS_LAZULI_BLOCK": 16
+   },
+   "11": {
+    "ENCHANTED_LAPIS_LAZULI_BLOCK": 32
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_LAPIS_LAZULI_BLOCK": 64
+   }
+  }
  },
  "LILY_PAD": {
   "category": "Fishing",
   "max_tier": 12,
   "name": "Lily Pad Minion",
-  "skin_url": "http://textures.minecraft.net/texture/413cca52523499174e53d7719d116f2a85e5953e063e426f71b1bd9e66dc395e"
+  "skin_url": "http://textures.minecraft.net/texture/413cca52523499174e53d7719d116f2a85e5953e063e426f71b1bd9e66dc395e",
+  "upgrades": {
+   "1": {
+    "WATER_LILY": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "WATER_LILY": 128
+   },
+   "3": {
+    "WATER_LILY": 256
+   },
+   "4": {
+    "WATER_LILY": 512
+   },
+   "5": {
+    "ENCHANTED_WATER_LILY": 8
+   },
+   "6": {
+    "ENCHANTED_WATER_LILY": 32
+   },
+   "7": {
+    "ENCHANTED_WATER_LILY": 64
+   },
+   "8": {
+    "ENCHANTED_WATER_LILY": 128
+   },
+   "9": {
+    "ENCHANTED_WATER_LILY": 256
+   },
+   "10": {
+    "ENCHANTED_WATER_LILY": 512
+   },
+   "11": {
+    "CONDENSED_WATER_LILY": 8
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_LILY_PAD_12": 1
+   }
+  }
  },
  "MAGMA_CUBE": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Magma Cube Minion",
-  "skin_url": "http://textures.minecraft.net/texture/18c9a7a24da7e3182e4f62fa62762e21e1680962197c7424144ae1d2c42174f7"
+  "skin_url": "http://textures.minecraft.net/texture/18c9a7a24da7e3182e4f62fa62762e21e1680962197c7424144ae1d2c42174f7",
+  "upgrades": {
+   "1": {
+    "MAGMA_CREAM": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "MAGMA_CREAM": 160
+   },
+   "3": {
+    "MAGMA_CREAM": 320
+   },
+   "4": {
+    "MAGMA_CREAM": 512
+   },
+   "5": {
+    "ENCHANTED_MAGMA_CREAM": 8
+   },
+   "6": {
+    "ENCHANTED_MAGMA_CREAM": 16
+   },
+   "7": {
+    "ENCHANTED_MAGMA_CREAM": 32
+   },
+   "8": {
+    "ENCHANTED_MAGMA_CREAM": 64
+   },
+   "9": {
+    "ENCHANTED_MAGMA_CREAM": 128
+   },
+   "10": {
+    "ENCHANTED_MAGMA_CREAM": 256
+   },
+   "11": {
+    "ENCHANTED_MAGMA_CREAM": 512
+   },
+   "12": {
+    "ENCHANTED_MAGMA_CREAM": 1024,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "MELON": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Melon Minion",
-  "skin_url": "http://textures.minecraft.net/texture/95d54539ac8d3fba9696c91f4dcc7f15c320ab86029d5c92f12359abd4df811e"
+  "skin_url": "http://textures.minecraft.net/texture/95d54539ac8d3fba9696c91f4dcc7f15c320ab86029d5c92f12359abd4df811e",
+  "upgrades": {
+   "1": {
+    "MELON": 256,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "MELON": 512
+   },
+   "3": {
+    "MELON_BLOCK": 128
+   },
+   "4": {
+    "MELON_BLOCK": 256
+   },
+   "5": {
+    "MELON_BLOCK": 512
+   },
+   "6": {
+    "ENCHANTED_MELON": 64
+   },
+   "7": {
+    "ENCHANTED_MELON": 128
+   },
+   "8": {
+    "ENCHANTED_MELON": 256
+   },
+   "9": {
+    "ENCHANTED_MELON": 512
+   },
+   "10": {
+    "ENCHANTED_MELON_BLOCK": 8
+   },
+   "11": {
+    "ENCHANTED_MELON_BLOCK": 16
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_MELON_BLOCK": 32
+   }
+  }
  },
  "MITHRIL": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Mithril Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c62fa670ff8599b32ab344195ba15f3ef64c3a8aa8a37821c08375950cb74cd0"
+  "skin_url": "http://textures.minecraft.net/texture/c62fa670ff8599b32ab344195ba15f3ef64c3a8aa8a37821c08375950cb74cd0",
+  "upgrades": {
+   "1": {
+    "MITHRIL_ORE": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "MITHRIL_ORE": 160
+   },
+   "3": {
+    "MITHRIL_ORE": 320
+   },
+   "4": {
+    "MITHRIL_ORE": 512
+   },
+   "5": {
+    "ENCHANTED_MITHRIL": 8
+   },
+   "6": {
+    "ENCHANTED_MITHRIL": 24
+   },
+   "7": {
+    "ENCHANTED_MITHRIL": 64
+   },
+   "8": {
+    "ENCHANTED_MITHRIL": 128
+   },
+   "9": {
+    "ENCHANTED_MITHRIL": 256
+   },
+   "10": {
+    "ENCHANTED_MITHRIL": 512
+   },
+   "11": {
+    "REFINED_MITHRIL": 8
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "REFINED_MITHRIL": 16
+   }
+  }
  },
  "MUSHROOM": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Mushroom Minion",
-  "skin_url": "http://textures.minecraft.net/texture/4a3b58341d196a9841ef1526b367209cbc9f96767c24f5f587cf413d42b74a93"
+  "skin_url": "http://textures.minecraft.net/texture/4a3b58341d196a9841ef1526b367209cbc9f96767c24f5f587cf413d42b74a93",
+  "upgrades": {
+   "1": {
+    "RED_MUSHROOM": 80,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "RED_MUSHROOM": 160
+   },
+   "3": {
+    "RED_MUSHROOM": 320
+   },
+   "4": {
+    "RED_MUSHROOM": 512
+   },
+   "5": {
+    "ENCHANTED_RED_MUSHROOM": 8
+   },
+   "6": {
+    "ENCHANTED_RED_MUSHROOM": 16
+   },
+   "7": {
+    "ENCHANTED_RED_MUSHROOM": 32
+   },
+   "8": {
+    "ENCHANTED_RED_MUSHROOM": 64
+   },
+   "9": {
+    "ENCHANTED_RED_MUSHROOM": 128
+   },
+   "10": {
+    "ENCHANTED_RED_MUSHROOM": 256
+   },
+   "11": {
+    "ENCHANTED_RED_MUSHROOM": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_BROWN_MUSHROOM": 512,
+    "ENCHANTED_RED_MUSHROOM": 512
+   }
+  }
  },
  "MYCELIUM": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Mycelium Minion",
-  "skin_url": "http://textures.minecraft.net/texture/fc8ebad72b77df3990e07bc869a99a8f8962d3c19c76e39d99553cae4131cc8"
+  "skin_url": "http://textures.minecraft.net/texture/fc8ebad72b77df3990e07bc869a99a8f8962d3c19c76e39d99553cae4131cc8",
+  "upgrades": {
+   "1": {
+    "MYCEL": 80,
+    "WOOD_SPADE": 1
+   },
+   "2": {
+    "MYCEL": 256
+   },
+   "3": {
+    "MYCEL": 512
+   },
+   "4": {
+    "ENCHANTED_MYCELIUM": 16
+   },
+   "5": {
+    "ENCHANTED_MYCELIUM": 32
+   },
+   "6": {
+    "ENCHANTED_MYCELIUM": 64
+   },
+   "7": {
+    "ENCHANTED_MYCELIUM": 128
+   },
+   "8": {
+    "ENCHANTED_MYCELIUM": 256
+   },
+   "9": {
+    "ENCHANTED_MYCELIUM": 512
+   },
+   "10": {
+    "ENCHANTED_MYCELIUM_CUBE": 8
+   },
+   "11": {
+    "ENCHANTED_MYCELIUM_CUBE": 16
+   },
+   "12": {
+    "ENCHANTED_MYCELIUM_CUBE": 32,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "NETHER_WARTS": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Nether Wart Minion",
-  "skin_url": "http://textures.minecraft.net/texture/71a4620bb3459c1c2fa74b210b1c07b4a02254351f75173e643a0e009a63f558"
+  "skin_url": "http://textures.minecraft.net/texture/71a4620bb3459c1c2fa74b210b1c07b4a02254351f75173e643a0e009a63f558",
+  "upgrades": {
+   "1": {
+    "NETHER_STALK": 80,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "NETHER_STALK": 160
+   },
+   "3": {
+    "NETHER_STALK": 320
+   },
+   "4": {
+    "NETHER_STALK": 512
+   },
+   "5": {
+    "ENCHANTED_NETHER_STALK": 8
+   },
+   "6": {
+    "ENCHANTED_NETHER_STALK": 16
+   },
+   "7": {
+    "ENCHANTED_NETHER_STALK": 32
+   },
+   "8": {
+    "ENCHANTED_NETHER_STALK": 64
+   },
+   "9": {
+    "ENCHANTED_NETHER_STALK": 128
+   },
+   "10": {
+    "ENCHANTED_NETHER_STALK": 256
+   },
+   "11": {
+    "ENCHANTED_NETHER_STALK": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_NETHER_STALK": 1024
+   }
+  }
  },
  "OAK": {
   "category": "Foraging",
   "max_tier": 12,
   "name": "Oak Minion",
-  "skin_url": "http://textures.minecraft.net/texture/57e4a30f361204ea9cded3fbff850160731a0081cc452cfe26aed48e97f6364b"
+  "skin_url": "http://textures.minecraft.net/texture/57e4a30f361204ea9cded3fbff850160731a0081cc452cfe26aed48e97f6364b",
+  "upgrades": {
+   "1": {
+    "LOG": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG": 160
+   },
+   "3": {
+    "LOG": 320
+   },
+   "4": {
+    "LOG": 512
+   },
+   "5": {
+    "ENCHANTED_OAK_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_OAK_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_OAK_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_OAK_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_OAK_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_OAK_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_OAK_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_OAK_12": 1
+   }
+  }
  },
  "OBSIDIAN": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Obsidian Minion",
-  "skin_url": "http://textures.minecraft.net/texture/320c29ab966637cb9aecc34ee76d5a0130461e0c4fdb08cdaf80939fa1209102"
+  "skin_url": "http://textures.minecraft.net/texture/320c29ab966637cb9aecc34ee76d5a0130461e0c4fdb08cdaf80939fa1209102",
+  "upgrades": {
+   "1": {
+    "OBSIDIAN": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "OBSIDIAN": 160
+   },
+   "3": {
+    "OBSIDIAN": 320
+   },
+   "4": {
+    "OBSIDIAN": 512
+   },
+   "5": {
+    "ENCHANTED_OBSIDIAN": 8
+   },
+   "6": {
+    "ENCHANTED_OBSIDIAN": 16
+   },
+   "7": {
+    "ENCHANTED_OBSIDIAN": 32
+   },
+   "8": {
+    "ENCHANTED_OBSIDIAN": 64
+   },
+   "9": {
+    "ENCHANTED_OBSIDIAN": 128
+   },
+   "10": {
+    "ENCHANTED_OBSIDIAN": 256
+   },
+   "11": {
+    "ENCHANTED_OBSIDIAN": 512
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_OBSIDIAN": 1024
+   }
+  }
  },
  "PIG": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Pig Minion",
-  "skin_url": "http://textures.minecraft.net/texture/a9bb5f0c56408c73cfa412345c8fc51f75b6c7311ae60e7099c4781c48760562"
+  "skin_url": "http://textures.minecraft.net/texture/a9bb5f0c56408c73cfa412345c8fc51f75b6c7311ae60e7099c4781c48760562",
+  "upgrades": {
+   "1": {
+    "PORK": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "PORK": 128
+   },
+   "3": {
+    "PORK": 256
+   },
+   "4": {
+    "PORK": 512
+   },
+   "5": {
+    "ENCHANTED_PORK": 8
+   },
+   "6": {
+    "ENCHANTED_PORK": 24
+   },
+   "7": {
+    "ENCHANTED_PORK": 64
+   },
+   "8": {
+    "ENCHANTED_PORK": 128
+   },
+   "9": {
+    "ENCHANTED_PORK": 256
+   },
+   "10": {
+    "ENCHANTED_PORK": 512
+   },
+   "11": {
+    "ENCHANTED_GRILLED_PORK": 8
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_GRILLED_PORK": 16
+   }
+  }
  },
  "POTATO": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Potato Minion",
-  "skin_url": "http://textures.minecraft.net/texture/7dda35a044cb0374b516015d991a0f65bf7d0fb6566e350496642cf2059ff1d9"
+  "skin_url": "http://textures.minecraft.net/texture/7dda35a044cb0374b516015d991a0f65bf7d0fb6566e350496642cf2059ff1d9",
+  "upgrades": {
+   "1": {
+    "POTATO_ITEM": 128,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "POTATO_ITEM": 256
+   },
+   "3": {
+    "POTATO_ITEM": 512
+   },
+   "4": {
+    "ENCHANTED_POTATO": 8
+   },
+   "5": {
+    "ENCHANTED_POTATO": 24
+   },
+   "6": {
+    "ENCHANTED_POTATO": 64
+   },
+   "7": {
+    "ENCHANTED_POTATO": 128
+   },
+   "8": {
+    "ENCHANTED_POTATO": 256
+   },
+   "9": {
+    "ENCHANTED_POTATO": 512
+   },
+   "10": {
+    "ENCHANTED_BAKED_POTATO": 8
+   },
+   "11": {
+    "ENCHANTED_BAKED_POTATO": 16
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_BAKED_POTATO": 32
+   }
+  }
  },
  "PUFFERFISH": {
   "category": "Fishing",
   "max_tier": 11,
   "name": "Pufferfish Minion",
-  "skin_url": "http://textures.minecraft.net/texture/b043dddf0d257b9c4a78134900f35a61fdd874adfaeafb097115987a55fd9b05"
+  "skin_url": "http://textures.minecraft.net/texture/b043dddf0d257b9c4a78134900f35a61fdd874adfaeafb097115987a55fd9b05",
+  "upgrades": {
+   "1": {
+    "RAW_FISH-3": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "RAW_FISH-3": 128
+   },
+   "3": {
+    "RAW_FISH-3": 256
+   },
+   "4": {
+    "RAW_FISH-3": 512
+   },
+   "5": {
+    "ENCHANTED_PUFFERFISH": 8
+   },
+   "6": {
+    "ENCHANTED_PUFFERFISH": 32
+   },
+   "7": {
+    "ENCHANTED_PUFFERFISH": 64
+   },
+   "8": {
+    "ENCHANTED_PUFFERFISH": 128
+   },
+   "9": {
+    "ENCHANTED_PUFFERFISH": 256
+   },
+   "10": {
+    "ENCHANTED_PUFFERFISH": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_PUFFERFISH": 8
+   }
+  }
  },
  "PUMPKIN": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Pumpkin Minion",
-  "skin_url": "http://textures.minecraft.net/texture/f3fb663e843a7da787e290f23c8af2f97f7b6f572fa59a0d4d02186db6eaabb7"
+  "skin_url": "http://textures.minecraft.net/texture/f3fb663e843a7da787e290f23c8af2f97f7b6f572fa59a0d4d02186db6eaabb7",
+  "upgrades": {
+   "1": {
+    "PUMPKIN": 80,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "PUMPKIN": 160
+   },
+   "3": {
+    "PUMPKIN": 320
+   },
+   "4": {
+    "PUMPKIN": 512
+   },
+   "5": {
+    "ENCHANTED_PUMPKIN": 8
+   },
+   "6": {
+    "ENCHANTED_PUMPKIN": 16
+   },
+   "7": {
+    "ENCHANTED_PUMPKIN": 32
+   },
+   "8": {
+    "ENCHANTED_PUMPKIN": 64
+   },
+   "9": {
+    "ENCHANTED_PUMPKIN": 128
+   },
+   "10": {
+    "ENCHANTED_PUMPKIN": 256
+   },
+   "11": {
+    "ENCHANTED_PUMPKIN": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_PUMPKIN": 1024
+   }
+  }
  },
  "QUARTZ": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Quartz Minion",
-  "skin_url": "http://textures.minecraft.net/texture/d270093be62dfd3019f908043db570b5dfd366fd5345fccf9da340e75c701a60"
+  "skin_url": "http://textures.minecraft.net/texture/d270093be62dfd3019f908043db570b5dfd366fd5345fccf9da340e75c701a60",
+  "upgrades": {
+   "1": {
+    "QUARTZ": 80,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "QUARTZ": 160
+   },
+   "3": {
+    "QUARTZ": 320
+   },
+   "4": {
+    "QUARTZ": 512
+   },
+   "5": {
+    "ENCHANTED_QUARTZ": 8
+   },
+   "6": {
+    "ENCHANTED_QUARTZ": 24
+   },
+   "7": {
+    "ENCHANTED_QUARTZ": 64
+   },
+   "8": {
+    "ENCHANTED_QUARTZ": 128
+   },
+   "9": {
+    "ENCHANTED_QUARTZ": 256
+   },
+   "10": {
+    "ENCHANTED_QUARTZ": 512
+   },
+   "11": {
+    "ENCHANTED_QUARTZ_BLOCK": 8
+   },
+   "12": {
+    "ENCHANTED_QUARTZ_BLOCK": 16,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "RABBIT": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Rabbit Minion",
-  "skin_url": "http://textures.minecraft.net/texture/ef59c052d339bb6305cad370fd8c52f58269a957dfaf433a255597d95e68a373"
+  "skin_url": "http://textures.minecraft.net/texture/ef59c052d339bb6305cad370fd8c52f58269a957dfaf433a255597d95e68a373",
+  "upgrades": {
+   "1": {
+    "RABBIT": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "RABBIT": 128
+   },
+   "3": {
+    "RABBIT": 256
+   },
+   "4": {
+    "RABBIT": 512
+   },
+   "5": {
+    "ENCHANTED_RABBIT": 8
+   },
+   "6": {
+    "ENCHANTED_RABBIT": 24
+   },
+   "7": {
+    "ENCHANTED_RABBIT": 64
+   },
+   "8": {
+    "ENCHANTED_RABBIT": 128
+   },
+   "9": {
+    "ENCHANTED_RABBIT": 256
+   },
+   "10": {
+    "ENCHANTED_RABBIT": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_RABBIT": 8
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_COOKED_RABBIT": 16
+   }
+  }
  },
  "REDSTONE": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Redstone Minion",
-  "skin_url": "http://textures.minecraft.net/texture/1edefcf1a89d687a0a4ecf1589977af1e520fc673c48a0434be426612e8faa67"
+  "skin_url": "http://textures.minecraft.net/texture/1edefcf1a89d687a0a4ecf1589977af1e520fc673c48a0434be426612e8faa67",
+  "upgrades": {
+   "1": {
+    "REDSTONE": 128,
+    "WOOD_PICKAXE": 1
+   },
+   "2": {
+    "REDSTONE": 256
+   },
+   "3": {
+    "REDSTONE": 512
+   },
+   "4": {
+    "ENCHANTED_REDSTONE": 8
+   },
+   "5": {
+    "ENCHANTED_REDSTONE": 24
+   },
+   "6": {
+    "ENCHANTED_REDSTONE": 64
+   },
+   "7": {
+    "ENCHANTED_REDSTONE": 128
+   },
+   "8": {
+    "ENCHANTED_REDSTONE": 256
+   },
+   "9": {
+    "ENCHANTED_REDSTONE": 512
+   },
+   "10": {
+    "ENCHANTED_REDSTONE_BLOCK": 8
+   },
+   "11": {
+    "ENCHANTED_REDSTONE_BLOCK": 16
+   },
+   "12": {
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_REDSTONE_BLOCK": 32
+   }
+  }
  },
  "RED_SAND": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Red Sand Minion",
-  "skin_url": "http://textures.minecraft.net/texture/9d24991435e4e7fb1a9ad23db75c80aec300d003ec0c5963e0ed658634027889"
+  "skin_url": "http://textures.minecraft.net/texture/9d24991435e4e7fb1a9ad23db75c80aec300d003ec0c5963e0ed658634027889",
+  "upgrades": {
+   "1": {
+    "SAND-1": 80,
+    "WOOD_SPADE": 1
+   },
+   "2": {
+    "SAND-1": 256
+   },
+   "3": {
+    "SAND-1": 512
+   },
+   "4": {
+    "ENCHANTED_RED_SAND": 16
+   },
+   "5": {
+    "ENCHANTED_RED_SAND": 32
+   },
+   "6": {
+    "ENCHANTED_RED_SAND": 64
+   },
+   "7": {
+    "ENCHANTED_RED_SAND": 128
+   },
+   "8": {
+    "ENCHANTED_RED_SAND": 256
+   },
+   "9": {
+    "ENCHANTED_RED_SAND": 512
+   },
+   "10": {
+    "ENCHANTED_RED_SAND_CUBE": 8
+   },
+   "11": {
+    "ENCHANTED_RED_SAND_CUBE": 16
+   },
+   "12": {
+    "ENCHANTED_RED_SAND_CUBE": 32,
+    "SKYBLOCK_COIN": 2000000
+   }
+  }
  },
  "REVENANT": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Revenant Minion",
-  "skin_url": "http://textures.minecraft.net/texture/a3dce8555923558d8d74c2a2b261b2b2d630559db54ef97ed3f9c30e9a20aba"
+  "skin_url": "http://textures.minecraft.net/texture/a3dce8555923558d8d74c2a2b261b2b2d630559db54ef97ed3f9c30e9a20aba",
+  "upgrades": {
+   "1": {
+    "REVENANT_FLESH": 80,
+    "CRYSTALLIZED_HEART": 1
+   },
+   "2": {
+    "REVENANT_FLESH": 140,
+    "ZOMBIE_GENERATOR_1": 1
+   },
+   "3": {
+    "REVENANT_FLESH": 280,
+    "ZOMBIE_GENERATOR_2": 1
+   },
+   "4": {
+    "REVENANT_FLESH": 448,
+    "ZOMBIE_GENERATOR_3": 1
+   },
+   "5": {
+    "REVENANT_VISCERA": 7,
+    "ZOMBIE_GENERATOR_4": 1
+   },
+   "6": {
+    "REVENANT_VISCERA": 14,
+    "ZOMBIE_GENERATOR_5": 1
+   },
+   "7": {
+    "REVENANT_VISCERA": 28,
+    "ZOMBIE_GENERATOR_6": 1
+   },
+   "8": {
+    "REVENANT_VISCERA": 56,
+    "ZOMBIE_GENERATOR_7": 1
+   },
+   "9": {
+    "REVENANT_VISCERA": 112,
+    "ZOMBIE_GENERATOR_8": 1
+   },
+   "10": {
+    "REVENANT_VISCERA": 224,
+    "ZOMBIE_GENERATOR_9": 1
+   },
+   "11": {
+    "REVENANT_VISCERA": 448,
+    "ZOMBIE_GENERATOR_10": 1
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_REVENANT_12": 1
+   }
+  }
  },
  "SALMON": {
   "category": "Fishing",
   "max_tier": 11,
   "name": "Salmon Minion",
-  "skin_url": "http://textures.minecraft.net/texture/f158eabd2e754d537398125615ccbf089ea08fd1b39c9427405c1c34fbee515c"
+  "skin_url": "http://textures.minecraft.net/texture/f158eabd2e754d537398125615ccbf089ea08fd1b39c9427405c1c34fbee515c",
+  "upgrades": {
+   "1": {
+    "RAW_FISH-1": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "RAW_FISH-1": 128
+   },
+   "3": {
+    "RAW_FISH-1": 256
+   },
+   "4": {
+    "RAW_FISH-1": 512
+   },
+   "5": {
+    "ENCHANTED_RAW_SALMON": 8
+   },
+   "6": {
+    "ENCHANTED_RAW_SALMON": 32
+   },
+   "7": {
+    "ENCHANTED_RAW_SALMON": 64
+   },
+   "8": {
+    "ENCHANTED_RAW_SALMON": 128
+   },
+   "9": {
+    "ENCHANTED_RAW_SALMON": 256
+   },
+   "10": {
+    "ENCHANTED_RAW_SALMON": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_SALMON": 8
+   }
+  }
  },
  "SAND": {
   "category": "Mining",
   "max_tier": 11,
   "name": "Sand Minion",
-  "skin_url": "http://textures.minecraft.net/texture/81f8e2ad021eefd1217e650e848b57622144d2bf8a39fbd50dab937a7eac10de"
+  "skin_url": "http://textures.minecraft.net/texture/81f8e2ad021eefd1217e650e848b57622144d2bf8a39fbd50dab937a7eac10de",
+  "upgrades": {
+   "1": {
+    "SAND": 80,
+    "WOOD_SPADE": 1
+   },
+   "2": {
+    "SAND": 160
+   },
+   "3": {
+    "SAND": 320
+   },
+   "4": {
+    "SAND": 512
+   },
+   "5": {
+    "ENCHANTED_SAND": 8
+   },
+   "6": {
+    "ENCHANTED_SAND": 16
+   },
+   "7": {
+    "ENCHANTED_SAND": 32
+   },
+   "8": {
+    "ENCHANTED_SAND": 64
+   },
+   "9": {
+    "ENCHANTED_SAND": 128
+   },
+   "10": {
+    "ENCHANTED_SAND": 256
+   },
+   "11": {
+    "ENCHANTED_SAND": 512
+   }
+  }
  },
  "SHEEP": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Sheep Minion",
-  "skin_url": "http://textures.minecraft.net/texture/fd15d4b8bce708f77f963f1b4e87b1b969fef1766a3e9b67b249c59d5e80e8c5"
+  "skin_url": "http://textures.minecraft.net/texture/fd15d4b8bce708f77f963f1b4e87b1b969fef1766a3e9b67b249c59d5e80e8c5",
+  "upgrades": {
+   "1": {
+    "MUTTON": 64,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "MUTTON": 128
+   },
+   "3": {
+    "MUTTON": 256
+   },
+   "4": {
+    "MUTTON": 512
+   },
+   "5": {
+    "ENCHANTED_MUTTON": 8
+   },
+   "6": {
+    "ENCHANTED_MUTTON": 24
+   },
+   "7": {
+    "ENCHANTED_MUTTON": 64
+   },
+   "8": {
+    "ENCHANTED_MUTTON": 128
+   },
+   "9": {
+    "ENCHANTED_MUTTON": 256
+   },
+   "10": {
+    "ENCHANTED_MUTTON": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_MUTTON": 8
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_COOKED_MUTTON": 16
+   }
+  }
  },
  "SKELETON": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Skeleton Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2fe009c5cfa44c05c88e5df070ae2533bd682a728e0b33bfc93fd92a6e5f3f64"
+  "skin_url": "http://textures.minecraft.net/texture/2fe009c5cfa44c05c88e5df070ae2533bd682a728e0b33bfc93fd92a6e5f3f64",
+  "upgrades": {
+   "1": {
+    "BONE": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "BONE": 160
+   },
+   "3": {
+    "BONE": 320
+   },
+   "4": {
+    "BONE": 512
+   },
+   "5": {
+    "ENCHANTED_BONE": 8
+   },
+   "6": {
+    "ENCHANTED_BONE": 16
+   },
+   "7": {
+    "ENCHANTED_BONE": 32
+   },
+   "8": {
+    "ENCHANTED_BONE": 64
+   },
+   "9": {
+    "ENCHANTED_BONE": 128
+   },
+   "10": {
+    "ENCHANTED_BONE": 256
+   },
+   "11": {
+    "ENCHANTED_BONE": 512
+   }
+  }
  },
  "SLIME": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Slime Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c95eced85db62c922724efca804ea0060c4a87fcdedf2fd5c4f9ac1130a6eb26"
+  "skin_url": "http://textures.minecraft.net/texture/c95eced85db62c922724efca804ea0060c4a87fcdedf2fd5c4f9ac1130a6eb26",
+  "upgrades": {
+   "1": {
+    "SLIME_BALL": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "SLIME_BALL": 160
+   },
+   "3": {
+    "SLIME_BALL": 320
+   },
+   "4": {
+    "SLIME_BALL": 512
+   },
+   "5": {
+    "ENCHANTED_SLIME_BALL": 8
+   },
+   "6": {
+    "ENCHANTED_SLIME_BALL": 24
+   },
+   "7": {
+    "ENCHANTED_SLIME_BALL": 64
+   },
+   "8": {
+    "ENCHANTED_SLIME_BALL": 128
+   },
+   "9": {
+    "ENCHANTED_SLIME_BALL": 256
+   },
+   "10": {
+    "ENCHANTED_SLIME_BALL": 512
+   },
+   "11": {
+    "ENCHANTED_SLIME_BLOCK": 8
+   }
+  }
  },
  "SNOW": {
   "category": "Mining",
   "max_tier": 12,
   "name": "Snow Minion",
-  "skin_url": "http://textures.minecraft.net/texture/f6d180684c3521c9fc89478ba4405ae9ce497da8124fa0da5a0126431c4b78c3"
+  "skin_url": "http://textures.minecraft.net/texture/f6d180684c3521c9fc89478ba4405ae9ce497da8124fa0da5a0126431c4b78c3",
+  "upgrades": {
+   "2": {
+    "SNOW_BLOCK": 32
+   },
+   "3": {
+    "SNOW_BLOCK": 64
+   },
+   "4": {
+    "SNOW_BLOCK": 128
+   },
+   "5": {
+    "SNOW_BLOCK": 256
+   },
+   "6": {
+    "SNOW_BLOCK": 512
+   },
+   "7": {
+    "ENCHANTED_SNOW_BLOCK": 8
+   },
+   "8": {
+    "ENCHANTED_SNOW_BLOCK": 16
+   },
+   "9": {
+    "ENCHANTED_SNOW_BLOCK": 32
+   },
+   "10": {
+    "ENCHANTED_SNOW_BLOCK": 64
+   },
+   "11": {
+    "ENCHANTED_SNOW_BLOCK": 128
+   },
+   "12": {
+    "SKYBLOCK_NORTH_STAR": 500,
+    "SKYBLOCK_COIN": 2000000,
+    "ENCHANTED_SNOW_BLOCK": 1024
+   }
+  }
  },
  "SPIDER": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Spider Minion",
-  "skin_url": "http://textures.minecraft.net/texture/e77c4c284e10dea038f004d7eb43ac493de69f348d46b5c1f8ef8154ec2afdd0"
+  "skin_url": "http://textures.minecraft.net/texture/e77c4c284e10dea038f004d7eb43ac493de69f348d46b5c1f8ef8154ec2afdd0",
+  "upgrades": {
+   "1": {
+    "STRING": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "STRING": 160
+   },
+   "3": {
+    "STRING": 320
+   },
+   "4": {
+    "STRING": 512
+   },
+   "5": {
+    "ENCHANTED_STRING": 8
+   },
+   "6": {
+    "ENCHANTED_STRING": 16
+   },
+   "7": {
+    "ENCHANTED_STRING": 32
+   },
+   "8": {
+    "ENCHANTED_STRING": 64
+   },
+   "9": {
+    "ENCHANTED_STRING": 128
+   },
+   "10": {
+    "ENCHANTED_STRING": 256
+   },
+   "11": {
+    "ENCHANTED_STRING": 512
+   }
+  }
  },
  "SPONGE": {
   "category": "Fishing",
   "max_tier": 11,
   "name": "Sponge Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c66f96034f7025fd0dc3b9b5c6b16c3c730d2bea2362ca7adc97ccadd7117a5f"
+  "skin_url": "http://textures.minecraft.net/texture/c66f96034f7025fd0dc3b9b5c6b16c3c730d2bea2362ca7adc97ccadd7117a5f",
+  "upgrades": {
+   "1": {
+    "SPONGE": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "SPONGE": 128
+   },
+   "3": {
+    "SPONGE": 256
+   },
+   "4": {
+    "SPONGE": 512
+   },
+   "5": {
+    "ENCHANTED_SPONGE": 8
+   },
+   "6": {
+    "ENCHANTED_SPONGE": 32
+   },
+   "7": {
+    "ENCHANTED_SPONGE": 64
+   },
+   "8": {
+    "ENCHANTED_SPONGE": 128
+   },
+   "9": {
+    "ENCHANTED_SPONGE": 256
+   },
+   "10": {
+    "ENCHANTED_SPONGE": 512
+   },
+   "11": {
+    "ENCHANTED_WET_SPONGE": 8
+   }
+  }
  },
  "SPRUCE": {
   "category": "Foraging",
   "max_tier": 12,
   "name": "Spruce Minion",
-  "skin_url": "http://textures.minecraft.net/texture/7ba04bfe516955fd43932dcb33bd5eac20b38a231d9fa8415b3fb301f60f7363"
+  "skin_url": "http://textures.minecraft.net/texture/7ba04bfe516955fd43932dcb33bd5eac20b38a231d9fa8415b3fb301f60f7363",
+  "upgrades": {
+   "1": {
+    "LOG-1": 80,
+    "WOOD_AXE": 1
+   },
+   "2": {
+    "LOG-1": 160
+   },
+   "3": {
+    "LOG-1": 320
+   },
+   "4": {
+    "LOG-1": 512
+   },
+   "5": {
+    "ENCHANTED_SPRUCE_LOG": 8
+   },
+   "6": {
+    "ENCHANTED_SPRUCE_LOG": 16
+   },
+   "7": {
+    "ENCHANTED_SPRUCE_LOG": 32
+   },
+   "8": {
+    "ENCHANTED_SPRUCE_LOG": 64
+   },
+   "9": {
+    "ENCHANTED_SPRUCE_LOG": 128
+   },
+   "10": {
+    "ENCHANTED_SPRUCE_LOG": 256
+   },
+   "11": {
+    "ENCHANTED_SPRUCE_LOG": 512
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_SPRUCE_12": 1
+   }
+  }
  },
  "SQUID": {
   "category": "Fishing",
   "max_tier": 11,
   "name": "Squid Minion",
-  "skin_url": "http://textures.minecraft.net/texture/b43d927f0563ccff936a382e4036793b6a0a0d6191f96451b33d1adce36491e9"
+  "skin_url": "http://textures.minecraft.net/texture/b43d927f0563ccff936a382e4036793b6a0a0d6191f96451b33d1adce36491e9",
+  "upgrades": {
+   "1": {
+    "INK_SACK": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "INK_SACK": 128
+   },
+   "3": {
+    "INK_SACK": 256
+   },
+   "4": {
+    "INK_SACK": 512
+   },
+   "5": {
+    "ENCHANTED_INK_SACK": 8
+   },
+   "6": {
+    "ENCHANTED_INK_SACK": 32
+   },
+   "7": {
+    "ENCHANTED_INK_SACK": 64
+   },
+   "8": {
+    "ENCHANTED_INK_SACK": 128
+   },
+   "9": {
+    "ENCHANTED_INK_SACK": 256
+   },
+   "10": {
+    "ENCHANTED_INK_SACK": 512
+   },
+   "11": {
+    "ENCHANTED_INK_PUDDLE": 8
+   }
+  }
  },
  "SUGAR_CANE": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Sugar Cane Minion",
-  "skin_url": "http://textures.minecraft.net/texture/2fced0e80f0d7a5d1f45a1a7217e6a99ea9720156c63f6efc84916d4837fabde"
+  "skin_url": "http://textures.minecraft.net/texture/2fced0e80f0d7a5d1f45a1a7217e6a99ea9720156c63f6efc84916d4837fabde",
+  "upgrades": {
+   "1": {
+    "SUGAR_CANE": 128,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "SUGAR_CANE": 256
+   },
+   "3": {
+    "SUGAR_CANE": 512
+   },
+   "4": {
+    "ENCHANTED_SUGAR": 8
+   },
+   "5": {
+    "ENCHANTED_SUGAR": 24
+   },
+   "6": {
+    "ENCHANTED_SUGAR": 64
+   },
+   "7": {
+    "ENCHANTED_SUGAR": 128
+   },
+   "8": {
+    "ENCHANTED_SUGAR": 256
+   },
+   "9": {
+    "ENCHANTED_SUGAR": 512
+   },
+   "10": {
+    "ENCHANTED_SUGAR_CANE": 8
+   },
+   "11": {
+    "ENCHANTED_SUGAR_CANE": 16
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_SUGAR_CANE": 32
+   }
+  }
  },
  "SUNFLOWER": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Sunflower Minion",
-  "skin_url": "http://textures.minecraft.net/texture/1400c11dd48e403faa03f930b2134b8d8b0e7716c876aa1997f2eb4e548d8a10"
+  "skin_url": "http://textures.minecraft.net/texture/1400c11dd48e403faa03f930b2134b8d8b0e7716c876aa1997f2eb4e548d8a10",
+  "upgrades": {
+   "1": {
+    "DOUBLE_PLANT": 128,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "DOUBLE_PLANT": 160
+   },
+   "3": {
+    "DOUBLE_PLANT": 320
+   },
+   "4": {
+    "DOUBLE_PLANT": 512
+   },
+   "5": {
+    "ENCHANTED_SUNFLOWER": 8
+   },
+   "6": {
+    "ENCHANTED_SUNFLOWER": 24
+   },
+   "7": {
+    "ENCHANTED_SUNFLOWER": 64
+   },
+   "8": {
+    "ENCHANTED_SUNFLOWER": 128
+   },
+   "9": {
+    "ENCHANTED_SUNFLOWER": 512
+   },
+   "10": {
+    "COMPACTED_SUNFLOWER": 8
+   },
+   "11": {
+    "COMPACTED_SUNFLOWER": 16
+   },
+   "12": {
+    "COMPACTED_SUNFLOWER": 32
+   }
+  }
  },
  "SVEN": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Sven Minion",
-  "skin_url": "http://textures.minecraft.net/texture/895d8084bd172e881113c312aef410e986189f8a9ed366c90f3515d3f1fdc0c"
+  "skin_url": "http://textures.minecraft.net/texture/895d8084bd172e881113c312aef410e986189f8a9ed366c90f3515d3f1fdc0c",
+  "upgrades": {
+   "1": {
+    "WOLF_TOOTH": 80,
+    "ENCHANTED_LEATHER": 1
+   },
+   "2": {
+    "WOLF_TOOTH": 140,
+    "GOLD_GENERATOR_1": 1
+   },
+   "3": {
+    "WOLF_TOOTH": 280,
+    "SHEEP_GENERATOR_2": 1
+   },
+   "4": {
+    "WOLF_TOOTH": 448,
+    "GOLD_GENERATOR_3": 1
+   },
+   "5": {
+    "GOLDEN_TOOTH": 7,
+    "SHEEP_GENERATOR_4": 1
+   },
+   "6": {
+    "GOLDEN_TOOTH": 14,
+    "GOLD_GENERATOR_5": 1
+   },
+   "7": {
+    "GOLDEN_TOOTH": 28,
+    "SHEEP_GENERATOR_6": 1
+   },
+   "8": {
+    "GOLDEN_TOOTH": 56,
+    "GOLD_GENERATOR_7": 1
+   },
+   "9": {
+    "GOLDEN_TOOTH": 112,
+    "SHEEP_GENERATOR_8": 1
+   },
+   "10": {
+    "GOLDEN_TOOTH": 224,
+    "GOLD_GENERATOR_9": 1
+   },
+   "11": {
+    "GOLDEN_TOOTH": 448,
+    "SHEEP_GENERATOR_10": 1
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_SVEN_12": 1
+   }
+  }
  },
  "TARANTULA": {
   "category": "Combat",
   "max_tier": 12,
   "name": "Tarantula Minion",
-  "skin_url": "http://textures.minecraft.net/texture/97e86007064c9ce26eb4bad8ac9aa30aac309e70a9e0b615936318dea40a721"
+  "skin_url": "http://textures.minecraft.net/texture/97e86007064c9ce26eb4bad8ac9aa30aac309e70a9e0b615936318dea40a721",
+  "upgrades": {
+   "1": {
+    "TARANTULA_WEB": 80,
+    "ENCHANTED_FERMENTED_SPIDER_EYE": 1
+   },
+   "2": {
+    "TARANTULA_WEB": 140,
+    "SPIDER_GENERATOR_1": 1
+   },
+   "3": {
+    "TARANTULA_WEB": 280,
+    "SPIDER_GENERATOR_2": 1
+   },
+   "4": {
+    "TARANTULA_WEB": 448,
+    "SPIDER_GENERATOR_3": 1
+   },
+   "5": {
+    "TARANTULA_SILK": 7,
+    "SPIDER_GENERATOR_4": 1
+   },
+   "6": {
+    "TARANTULA_SILK": 14,
+    "SPIDER_GENERATOR_5": 1
+   },
+   "7": {
+    "TARANTULA_SILK": 28,
+    "SPIDER_GENERATOR_6": 1
+   },
+   "8": {
+    "TARANTULA_SILK": 56,
+    "SPIDER_GENERATOR_7": 1
+   },
+   "9": {
+    "TARANTULA_SILK": 112,
+    "SPIDER_GENERATOR_8": 1
+   },
+   "10": {
+    "TARANTULA_SILK": 224,
+    "SPIDER_GENERATOR_9": 1
+   },
+   "11": {
+    "TARANTULA_SILK": 448,
+    "SPIDER_GENERATOR_10": 1
+   },
+   "12": {
+    "GENERATOR_UPGRADE_STONE_TARANTULA_12": 1
+   }
+  }
  },
  "TROPICAL_FISH": {
   "category": "Fishing",
   "max_tier": 11,
   "name": "Tropical Fish Minion",
-  "skin_url": "http://textures.minecraft.net/texture/c76ec2e21f25aab6d73b1b7f4148eb183ab67fc68687206ebcbe8b3691dcf913"
+  "skin_url": "http://textures.minecraft.net/texture/c76ec2e21f25aab6d73b1b7f4148eb183ab67fc68687206ebcbe8b3691dcf913",
+  "upgrades": {
+   "1": {
+    "RAW_FISH-2": 64,
+    "FISHING_ROD": 1
+   },
+   "2": {
+    "RAW_FISH-2": 128
+   },
+   "3": {
+    "RAW_FISH-2": 256
+   },
+   "4": {
+    "RAW_FISH-2": 512
+   },
+   "5": {
+    "ENCHANTED_CLOWNFISH": 8
+   },
+   "6": {
+    "ENCHANTED_CLOWNFISH": 32
+   },
+   "7": {
+    "ENCHANTED_CLOWNFISH": 64
+   },
+   "8": {
+    "ENCHANTED_CLOWNFISH": 128
+   },
+   "9": {
+    "ENCHANTED_CLOWNFISH": 256
+   },
+   "10": {
+    "ENCHANTED_CLOWNFISH": 512
+   },
+   "11": {
+    "ENCHANTED_COOKED_TROPICAL_FISH": 8
+   }
+  }
  },
  "VAMPIRE": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Vampire Minion",
-  "skin_url": "http://textures.minecraft.net/texture/5b0c2db42e90f83fae6551c96e83669211a77c2c155c54d1523af3079f9565ed"
+  "skin_url": "http://textures.minecraft.net/texture/5b0c2db42e90f83fae6551c96e83669211a77c2c155c54d1523af3079f9565ed",
+  "upgrades": {
+   "1": {
+    "HEMOVIBE": 80,
+    "BAT_PERSON_HELMET": 1
+   },
+   "2": {
+    "HEMOVIBE": 160
+   },
+   "3": {
+    "HEMOVIBE": 320
+   },
+   "4": {
+    "HEMOVIBE": 512
+   },
+   "5": {
+    "HEMOGLASS": 8
+   },
+   "6": {
+    "HEMOGLASS": 16
+   },
+   "7": {
+    "HEMOGLASS": 32
+   },
+   "8": {
+    "HEMOGLASS": 64
+   },
+   "9": {
+    "HEMOGLASS": 128
+   },
+   "10": {
+    "HEMOGLASS": 256
+   },
+   "11": {
+    "HEMOGLASS": 512
+   }
+  }
  },
  "VOIDLING": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Voidling Minion",
-  "skin_url": "http://textures.minecraft.net/texture/3a851ed2ce5c2c0523af772d206d9555e2e1383ec87946e6ff4c51186e29ef7f"
+  "skin_url": "http://textures.minecraft.net/texture/3a851ed2ce5c2c0523af772d206d9555e2e1383ec87946e6ff4c51186e29ef7f",
+  "upgrades": {
+   "1": {
+    "NULL_SPHERE": 80,
+    "ENDERMAN_GENERATOR_1": 1
+   },
+   "2": {
+    "NULL_SPHERE": 140,
+    "OBSIDIAN_GENERATOR_1": 1
+   },
+   "3": {
+    "NULL_SPHERE": 280,
+    "ENDERMAN_GENERATOR_2": 1
+   },
+   "4": {
+    "NULL_SPHERE": 448,
+    "OBSIDIAN_GENERATOR_3": 1
+   },
+   "5": {
+    "NULL_OVOID": 7,
+    "ENDERMAN_GENERATOR_4": 1
+   },
+   "6": {
+    "NULL_OVOID": 14,
+    "OBSIDIAN_GENERATOR_5": 1
+   },
+   "7": {
+    "NULL_OVOID": 28,
+    "ENDERMAN_GENERATOR_6": 1
+   },
+   "8": {
+    "NULL_OVOID": 56,
+    "OBSIDIAN_GENERATOR_7": 1
+   },
+   "9": {
+    "NULL_OVOID": 112,
+    "ENDERMAN_GENERATOR_8": 1
+   },
+   "10": {
+    "NULL_OVOID": 224,
+    "OBSIDIAN_GENERATOR_9": 1
+   },
+   "11": {
+    "NULL_OVOID": 448,
+    "ENDERMAN_GENERATOR_10": 1
+   }
+  }
  },
  "WHEAT": {
   "category": "Farming",
   "max_tier": 12,
   "name": "Wheat Minion",
-  "skin_url": "http://textures.minecraft.net/texture/bbc571c5527336352e2fee2b40a9edfa2e809f64230779aa01253c6aa535881b"
+  "skin_url": "http://textures.minecraft.net/texture/bbc571c5527336352e2fee2b40a9edfa2e809f64230779aa01253c6aa535881b",
+  "upgrades": {
+   "1": {
+    "WHEAT": 80,
+    "WOOD_HOE": 1
+   },
+   "2": {
+    "WHEAT": 160
+   },
+   "3": {
+    "WHEAT": 320
+   },
+   "4": {
+    "WHEAT": 512
+   },
+   "5": {
+    "ENCHANTED_WHEAT": 8
+   },
+   "6": {
+    "ENCHANTED_WHEAT": 16
+   },
+   "7": {
+    "ENCHANTED_WHEAT": 32
+   },
+   "8": {
+    "ENCHANTED_WHEAT": 64
+   },
+   "9": {
+    "ENCHANTED_WHEAT": 128
+   },
+   "10": {
+    "ENCHANTED_WHEAT": 256
+   },
+   "11": {
+    "ENCHANTED_WHEAT": 512
+   },
+   "12": {
+    "SKYBLOCK_PELT": 75,
+    "ENCHANTED_WHEAT": 1024
+   }
+  }
  },
  "ZOMBIE": {
   "category": "Combat",
   "max_tier": 11,
   "name": "Zombie Minion",
-  "skin_url": "http://textures.minecraft.net/texture/196063a884d3901c41f35b69a8c9f401c61ac9f6330f964f80c35352c3e8bfb0"
+  "skin_url": "http://textures.minecraft.net/texture/196063a884d3901c41f35b69a8c9f401c61ac9f6330f964f80c35352c3e8bfb0",
+  "upgrades": {
+   "1": {
+    "ROTTEN_FLESH": 80,
+    "WOOD_SWORD": 1
+   },
+   "2": {
+    "ROTTEN_FLESH": 160
+   },
+   "3": {
+    "ROTTEN_FLESH": 320
+   },
+   "4": {
+    "ROTTEN_FLESH": 512
+   },
+   "5": {
+    "ENCHANTED_ROTTEN_FLESH": 8
+   },
+   "6": {
+    "ENCHANTED_ROTTEN_FLESH": 16
+   },
+   "7": {
+    "ENCHANTED_ROTTEN_FLESH": 32
+   },
+   "8": {
+    "ENCHANTED_ROTTEN_FLESH": 64
+   },
+   "9": {
+    "ENCHANTED_ROTTEN_FLESH": 128
+   },
+   "10": {
+    "ENCHANTED_ROTTEN_FLESH": 256
+   },
+   "11": {
+    "ENCHANTED_ROTTEN_FLESH": 512
+   }
+  }
  }
 }

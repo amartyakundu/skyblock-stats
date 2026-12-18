@@ -1594,12 +1594,15 @@ class Window(QWidget, ui.Pages):
                 name = item["name"]
                 if item["kind"] == "recomb":
                     name = f"Recombobulate {item['count']} {item['rarity']} accessories"
+                # gold: what you compare by, white: the details
                 if item["kind"] == "storage":
-                    cost = "Free · move from " + item["stored_in"]
+                    cost = "Free"
+                    details = f"+{item['magical_power']} MP   ·   move it from {item['stored_in']}"
                 else:
-                    cost = f"{format_money(item['per_power'])} / MP   ·   {format_money(item['cost'])} coins"
+                    cost = f"{format_money(item['per_power'])} / MP"
+                    details = f"+{item['magical_power']} MP   ·   {format_money(item['cost'])} coins"
                 if item["kind"] == "upgrade":
-                    cost += " after selling " + item["sold"]
+                    details += " after selling " + item["sold"]
                 line = box(page, True)
                 display = item.get("display")
                 if display:
@@ -1608,10 +1611,59 @@ class Window(QWidget, ui.Pages):
                     tile.measure_tiles(30)
                     tile.setFixedWidth(30)
                     line.addWidget(tile)
-                label(line, f"{i}.  {name}", 13, tint(item), True)
-                label(line, f"{cost}   (+{item['magical_power']} MP)", 13, ui.MUTED, wrap=True)
+                else:
+                    line.addSpacing(30)             # recombs have no picture: keep the names lined up
+                label(line, f"{i}.  {name}", 13, tint(item), True).setFixedWidth(320)
+                label(line, cost, 13, ui.GOLD, True).setFixedWidth(120)
+                label(line, details, 13, ui.TEXT, wrap=True)
             page.addStretch()
             pages.addWidget(page.parentWidget())
+        turn(0)
+
+    def minion_upgrades(self, content, entries):
+        # paged list like Cheapest MP: minion, cost, what to buy (hover for the breakdown)
+        controls = box(content, True)
+        pages = QStackedWidget()
+        content.addWidget(pages)
+        previous = action(controls, "‹ Previous", lambda: turn(-1))
+        number = label(controls, "")
+        following = action(controls, "Next ›", lambda: turn(1))
+
+        def turn(step):
+            pages.setCurrentIndex(pages.currentIndex()+step)
+            number.setText(f"Page {pages.currentIndex()+1} / {pages.count()}")
+            previous.setEnabled(pages.currentIndex() > 0)
+            following.setEnabled(pages.currentIndex()+1 < pages.count())
+
+        total = 0
+        for first in range(0, len(entries), 15):
+            page = box(None)
+            for i, upgrade in enumerate(entries[first:first+15], first+1):
+                total += upgrade["cost"]
+                needs = [f"{part['count']:,} {part['name']}" for part in upgrade["parts"]]
+                lines = [f"§f{part['count']:,}x {part['name']}  §6{format_money(part['total'])}"
+                         for part in upgrade["parts"]]
+                for part in upgrade["unpriced"]:
+                    needs.append(f"+ {part['count']:,} {part['name']}")
+                    lines.append(f"§f{part['count']:,}x {part['name']}  §cno coin price")
+                lines.append(f"§7Total  §6{format_money(upgrade['cost'])} coins")
+                display = {"name": upgrade["name"], "lore": lines}
+                upgrade["display"] = display          # keeps the hover item alive
+                self.icons[id(display)] = self.icons.get(id(upgrade["minion"]))
+                line = box(page, True)
+                tile = Tiles(self, [display], 1)
+                tile.step = 30
+                tile.measure_tiles(30)
+                tile.setFixedWidth(30)
+                line.addWidget(tile)
+                label(line, f"{i}.  {upgrade['name']}", 13, ui.TEXT, True).setFixedWidth(250)
+                cost = f"{format_money(upgrade['cost'])} coins" if upgrade["parts"] else "No coin price"
+                label(line, cost, 13, ui.GOLD, True).setFixedWidth(120)
+                label(line, ", ".join(needs), 13, ui.TEXT, wrap=True)
+            page.addStretch()
+            pages.addWidget(page.parentWidget())
+        if entries:
+            label(content, f"All of these together: {format_money(total)} coins", 13, ui.MUTED)
         turn(0)
 
     def options(self, parent, data, choices, pets=False):
@@ -1627,13 +1679,19 @@ class Window(QWidget, ui.Pages):
             notes = {"inactive": "Lower tiers, copies and stored accessories. Gold marks families with no active accessory.",
                      "missing": "Gold marks items in storage. Move them to your bag for free MP.",
                      "missing_upgrades": "Next tiers sorted by cost per MP.",
-                     "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories."}
+                     "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories.",
+                     "upgrades": "Each minion's next tier, cheapest first. The minion you already have isn't counted. "
+                                  "Prices: bazaar and lowest BIN.",
+                     "slot_plan": "The cheapest crafts that get you the next minion slot, in order. "
+                                   "The same minion can show up more than once (tier V, then VI...)."}
             if key in notes:
                 label(content, notes[key], 13, ui.MUTED, wrap=True)
             if not entries:
                 label(content, "No prices loaded" if key == "cheapest" else "Nothing here")
             elif key == "cheapest":
                 self.cheapest(content, entries)
+            elif key in ("upgrades", "slot_plan"):
+                self.minion_upgrades(content, entries)
             else:
                 content.addWidget(Tiles(self, entries, pets=pets))
             switch.toggled.connect(lambda on, r=panel, c=content: r.change(c.parentWidget(), on))
@@ -1719,14 +1777,20 @@ class Window(QWidget, ui.Pages):
         if not data["categories"]:
             label(self.page_frame, "Minions unavailable", 15, ui.MUTED)
             return
-        self.stats([("Unique crafted", f"{data['unique']} / {data['possible']}"),
-                    ("Minion slots", f"{data['slots']}  (includes +{data['bonus']})"),
-                    ("Crafts to next slot", data["needed"] or "Maxed")])
+        plan = data.get("slot_plan")
+        stats = [("Unique crafted", f"{data['unique']} / {data['possible']}"),
+                 ("Minion slots", f"{data['slots']}  (includes +{data['bonus']})"),
+                 ("Crafts to next slot", data["needed"] or "Maxed")]
+        if plan:
+            stats.append(("Cheapest next slot", f"{format_money(plan['cost'])} coins"))
+        self.stats(stats)
         metrics = self.fontMetrics()
         name_width = max(metrics.horizontalAdvance(item["name"].removesuffix(" Minion"))
                          for entries in data["categories"].values() for item in entries)
         for name, entries in sorted(data["categories"].items()):
             card(self.page_frame, name).addWidget(MinionGrid(self, entries, name_width))
+        lists = {"upgrades": data.get("upgrades") or [], "slot_plan": plan["crafts"] if plan else []}
+        self.options(self.page_frame, lists, [("upgrades", "Cheapest Next Tiers"), ("slot_plan", "Next Slot Plan")])
 
     def loadouts(self):
         entries = self.p["loadouts"]

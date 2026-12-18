@@ -546,7 +546,7 @@ class Pages:
                 items_info = skyblock_data["items_info"] or {}
                 collections = get_collections(selected_profile, skyblock_data["uuid"],
                                               skyblock_data.get("collections_resource"))
-                minions = get_minions(selected_profile, load_minions())
+                minions = get_minions(selected_profile, load_minions(), skyblock_data["prices"], items_info)
                 profile_data["collections"] = collections
                 profile_data["minions"] = minions
                 icons["progress"] = {}

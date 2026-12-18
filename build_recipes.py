@@ -262,6 +262,30 @@ MINION_GROUPS = {
 }
 
 
+def add_minion_upgrades(minions, crafts, sources):
+    # what each tier costs on top of the tier below (the minion you already have isn't counted)
+    for key, entry in minions.items():
+        upgrades = {}
+        for tier in range(1, entry["max_tier"] + 1):
+            item_id = f"{key}_GENERATOR_{tier}"
+            inputs = None
+            if item_id in crafts:
+                inputs = crafts[item_id]["inputs"]
+            elif sources.get(item_id):
+                inputs = sources[item_id][0]["inputs"]      # tier 12s come from an NPC shop
+            if inputs is None:
+                continue
+            needed = {}
+            for input_id, count in inputs.items():
+                if input_id == f"{key}_GENERATOR_{tier - 1}":
+                    continue
+                if count == int(count):
+                    count = int(count)
+                needed[input_id] = count
+            upgrades[str(tier)] = needed
+        entry["upgrades"] = upgrades
+
+
 def get_recipe_id(recipe):
     return recipe["id"]
 
@@ -321,6 +345,7 @@ def main():
     for item_id in sorted(all_skins):
         skins[item_id] = all_skins[item_id].replace("http://textures.minecraft.net/texture/", "")
 
+    add_minion_upgrades(minions, crafts, sources)
     with open(os.path.join(HERE, "minions.json"), "w", encoding="utf-8") as file:
         json.dump(dict(sorted(minions.items())), file, indent=1)
 
