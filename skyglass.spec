@@ -15,7 +15,7 @@ data_files.append(("THIRD_PARTY_NOTICES.md", "."))
 analysis = Analysis(
     ["skyglass.py"],
     datas=data_files,
-    excludes=["customtkinter", "matplotlib", "pytest"],
+    excludes=["tkinter", "customtkinter", "matplotlib", "pytest"],
 )
 # Qt parts the app never uses (~37 MB): software OpenGL, Quick/QML, PDF, on-screen keyboard, translations
 UNUSED = ("opengl32sw.dll", "Qt6Quick", "Qt6Qml", "Qt6Pdf", "Qt6VirtualKeyboard", "qtvirtualkeyboard", "qpdf.dll",

@@ -88,7 +88,7 @@ Only needed if you want to look at the code or try the newest changes before a r
 
 #### What you need
 
-- **Windows**. Other systems are untested.
+- **Windows** or **Linux** (macOS is untested). On Linux this is the only way to run it for now: the download above is Windows-only.
 - **Python 3.14** from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), or in a terminal: `winget install -e --id Python.Python.3.14`.
 - **Git** (optional). You can also click the green **Code** button on GitHub, pick **Download ZIP** and unzip it.
 
