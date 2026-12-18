@@ -2,7 +2,7 @@
 
 A desktop app for looking up **Hypixel SkyBlock** player stats, a bit like SkyCrypt but running on your own PC. Built in Python with PySide6 (Qt), using the Mojang and Hypixel APIs.
 
-**Project Status:** Work in Progress. The backend and GUI are working and it's ready to try out; more pages are on the way.
+**Project Status:** Version 1.0.0 is out! **[Download Skyglass for Windows](https://github.com/amartyakundu/skyblock-stats/releases/latest)** (`Skyglass-win-Setup.exe`). It updates itself, and more features are on the way.
 
 **How it's made:** I write the backend (fetching and processing the data) myself as I learn Python. The desktop GUI is built with AI assistance (Claude), so I can focus on the backend.
 
@@ -26,7 +26,10 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **3D player skin** in the sidebar. Drag it to rotate, double-click to reset.
 - **In-game style tooltips:** hover over any item to see its lore. Left-click pins the tooltip.
 - **Right-click to copy** names, stats and tooltip text.
-- **Dark and light themes.**
+- **Dark, light or follow-Windows theme.**
+- **Current mayor** in the top bar, with their perks, the minister and when the term ends (hover it).
+- **Settings:** theme, smooth animations, what opens on start-up, UI size (90-150%) and how much space the pictures take.
+- **Updates itself:** when a new version is out, a bar at the top offers to update and restart. You can also check in Settings → About.
 - **Mouse back / forward buttons** move between pages.
 
 ### Profile sections
@@ -37,14 +40,15 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **Pets:** every pet with its level, more pets, missing pets and pet score.
 - **Dungeons:** Catacombs level, classes, secrets and every normal and Master Mode floor.
 - **Slayer:** each slayer boss with its level and kills per tier.
+- **Collections:** every collection and its tier, plus boss collections.
+- **Minions:** the minion tiers you've crafted, your minion slots and how many more crafts until the next slot.
 
 ### Money pages
 - **Forge:** profit for every forge item, with your budget, number of forges, bazaar / auction options and sorting (profit, profit per hour, time...).
-- **Craft vs Buy:** look up an item and see if it's cheaper to craft it or buy it.
+- **Craft vs Buy:** look up any item and see if it's cheaper to make it or buy it: crafting, forge, NPC shops, trades, Kat upgrades and Kuudra armour prestiges (with stars). Already own a lower Kuudra piece? Tell it and it works out the upgrade cost.
 - **Bits shop:** coins per bit for everything in the bits shop, with filters.
 
 ### Coming soon
-- Collections and Minions pages.
 - Comparing your stats and gear with another player.
 
 ## Technologies Used
@@ -60,45 +64,65 @@ It started as a command-line tool for checking the backend logic. It now has a G
 | Mojang API | Usernames to UUIDs, player skins |
 | Hypixel API | SkyBlock profiles, items, museum and the SkyBlock texture pack |
 | Git & GitHub | Version control |
+| PyInstaller | Turning the Python app into `Skyglass.exe` |
+| Velopack | The installer and automatic updates |
+| GitHub Actions | Building each release on GitHub's servers |
 
 ## Installation and Usage
 
-### What you need
+### The easy way: download the app (Windows)
+
+1. Go to the **[latest release](https://github.com/amartyakundu/skyblock-stats/releases/latest)** and download **`Skyglass-win-Setup.exe`**.
+2. Run it. Windows will probably show a blue **"Windows protected your PC"** box, because the app isn't signed (signing costs money and this is a free hobby project). Click **More info** → **Run anyway**.
+3. It installs by itself (no admin needed) and opens. Next time, find **Skyglass** in the Start menu.
+
+You don't need Python or anything else. When a new version comes out, the app tells you and updates itself in a few seconds.
+
+Don't want to install anything? Download **`Skyglass-win-Portable.zip`** instead, unzip it and run `Skyglass.exe`. The portable version doesn't update itself.
+
+To uninstall: Windows **Settings → Apps**, find Skyglass, **Uninstall**.
+
+### Running it from the source code
+
+For if you want to look at the code or try the newest changes before a release.
+
+#### What you need
 
 - **Windows** (Linux should work too; macOS is untested).
-- **Python 3.14** from [python.org](https://www.python.org/downloads/). When installing, tick **"Add python.exe to PATH"**.
+- **Python 3.14** from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), or in a terminal: `winget install -e --id Python.Python.3.14`.
 - **Git** (optional). You can also click the green **Code** button on GitHub, pick **Download ZIP** and unzip it.
 
-### 1. Download it
+#### 1. Download it
 
 ```bash
 git clone https://github.com/amartyakundu/skyblock-stats.git
 cd skyblock-stats
 ```
 
-### 2. Install what it needs
+#### 2. Install what it needs
 
 ```bash
-pip install -r requirements.txt
+py -m pip install -r requirements.txt
 ```
 
-### 3. Run it
+#### 3. Run it
 
 ```bash
-python skyglass.py
+py skyglass.py
 ```
 
-Run it from inside the project folder. Type a Minecraft username in the box at the top and press **Enter**.
+Run it from inside the project folder (if you downloaded the ZIP, that's the inner `skyblock-stats-main` folder). Use `py` rather than `python`: on some PCs plain `python` opens the Microsoft Store instead. Type a Minecraft username in the box at the top and press **Enter**.
 
-There's also a command-line version: `python Main.py`.
+There's also a command-line version: `py Main.py`.
 
 ### Good to know
 
 - **No API key needed.** Player lookups go through a small backend I run on Cloudflare Workers (the `server/` folder), which holds the Hypixel key, caches results for a few minutes and limits how many lookups each user can make.
 - **The first launch is slower.** The app downloads Hypixel's SkyBlock texture pack and builds its item pictures and heads the first time. After that it starts quickly.
-- **Vanilla item pictures:** on the first launch the app downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB, in `texture_cache/`) and throws the rest away. You don't need Minecraft installed. The game itself is never stored or shared, and none of it is in this repository.
+- **Vanilla item pictures:** on the first launch the app downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB) and throws the rest away. You don't need Minecraft installed. The game itself is never stored or shared, and none of it is in this repository.
 - **Some stats show 0 or "Unavailable"?** That player has turned off their API settings in SkyBlock (Settings → API Settings), so Hypixel doesn't share that data.
 - **Prices** on the money pages and networth come from the Hypixel bazaar and auction data, so they need an internet connection.
+- **Where things are saved:** your settings and last search are in `%APPDATA%\SkyblockStats\`. Downloaded pictures are in `%LOCALAPPDATA%\Skyglass\data\` for the installed app, or in the project folder (`texture_cache/` and `heads/`) when you run it from source. Updates never delete them, and Settings → Pictures shows how much space they take.
 - The app is still in development, so you might hit the odd bug. Please open an issue if you do!
 
 ## Project Structure
@@ -114,6 +138,9 @@ skyblock-stats/
 ├── textures.py        # item pictures, pet heads and player heads
 ├── build_heads.py     # builds the head pictures in the background
 ├── storage.py         # saves the last search and chosen profiles
+├── paths.py           # where files live (code folder vs downloads folder)
+├── updater.py         # checks GitHub Releases for a new version and installs it
+├── version.py         # the app's version number
 ├── Main.py            # gathers all profile data; command-line version
 ├── api.py             # every internet request (Mojang, my server, prices, NEU)
 ├── networth.py        # networth calculation (SkyHelper-Networth port)
@@ -125,6 +152,9 @@ skyblock-stats/
 ├── skills.py          # skill levels
 ├── dungeons.py        # Catacombs, classes and floors
 ├── slayer.py          # slayer bosses
+├── collection_tiers.py # collections and boss collections
+├── minions.py         # crafted minions and minion slots
+├── mayor.py           # current mayor, minister and term end
 ├── forge.py           # forge profits
 ├── crafting.py        # craft vs buy
 ├── bits.py            # bits shop
@@ -132,11 +162,20 @@ skyblock-stats/
 ├── build_recipes.py   # builds the recipe files below from NEU
 ├── *_recipes.json, bits_shop.json, item_skins.json, legacy_items.json   # data files
 ├── server/            # Cloudflare Worker backend: holds the Hypixel key, caching, rate limits
+├── skyglass.spec      # PyInstaller recipe for Skyglass.exe
+├── assets/            # app icon
+├── .github/workflows/ # builds and publishes each release
 ├── requirements.txt
 └── README.md
 ```
 
-Saved data (last search and chosen profiles) is stored in `%APPDATA%\SkyblockStats\`.
+Saved data (settings, last search and chosen profiles) is stored in `%APPDATA%\SkyblockStats\`.
+
+### Making a release
+
+1. Change `VERSION` in `version.py` (for example `"1.0.1"`) and commit it.
+2. Tag that commit with the same version and push the tag: `git tag v1.0.1` then `git push origin v1.0.1`.
+3. GitHub Actions builds `Skyglass.exe` with PyInstaller, packs the installer and update files with Velopack and publishes them on the Releases page (about 5 minutes). Installed copies pick up the update the next time they're opened.
 
 ## Development Roadmap
 
@@ -150,7 +189,7 @@ Saved data (last search and chosen profiles) is stored in `%APPDATA%\SkyblockSta
 - [x] Split the backend into modules.
 - [x] Profile switching.
 
-### Phase 2: GUI, built with AI assistance (In Progress)
+### Phase 2: GUI, built with AI assistance (Mostly done)
 
 - [x] Player search, profile switcher, banner and overview.
 - [x] Loadouts, Inventory, Accessories, Pets, Dungeons and Slayer sections.
@@ -160,14 +199,17 @@ Saved data (last search and chosen profiles) is stored in `%APPDATA%\SkyblockSta
 - [x] Forge, Craft vs Buy and Bits shop pages.
 - [x] Dark and light themes.
 - [x] Moved from CustomTkinter to PySide6 for smooth scrolling and animations.
-- [ ] Collections and Minions pages.
+- [x] Collections and Minions pages.
+- [x] Settings page and the current mayor.
+- [x] Craft vs Buy for any item (forge, NPC shops, trades, Kat, Kuudra prestiges).
 - [ ] Compare with another player.
 
-### Phase 3: Testing and Release (Planned)
+### Phase 3: Testing and Release (In Progress)
 
+- [x] Package the app as an `.exe` with an installer.
+- [x] Automatic updates from GitHub Releases.
 - [ ] Test across lots of different players and profiles.
 - [ ] Clearer error messages.
-- [ ] Package the app as an `.exe` for easier installation.
 
 ## What I'm Learning
 
@@ -186,7 +228,10 @@ Through the backend of this project, I'm getting practical experience with:
 - [Hypixel API](https://api.hypixel.net/) and Hypixel's SkyBlock texture pack. The pack's art belongs to Hypixel; it's used under their terms for free apps.
 - [SkyHelper-Networth](https://github.com/Altpapier/SkyHelper-Networth) (MIT) for the networth logic and SkyHelper's item prices.
 - [NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (MIT) for pet numbers, accessory data, and pet, dungeon and slayer boss heads.
-- [SkyCrypt](https://github.com/SkyCryptWebsite) for the inspiration.
+- [SkyCrypt](https://github.com/SkyCryptWebsite) for the inspiration and some constants (slayer heads, boss collections).
+- [SkyCofl](https://sky.coflnet.com/) for auction house prices on the money pages.
+- The [Hypixel SkyBlock Wiki](https://hypixelskyblock.minecraft.wiki/) for the Kuudra armour prestige costs.
+- [Velopack](https://velopack.io/) (MIT) for the installer and updates.
 - [PrismarineJS minecraft-data](https://github.com/PrismarineJS/minecraft-data) (MIT) for the legacy item names.
 - Mojang for player skins and the vanilla item pictures (downloaded from Mojang's servers on your PC).
 
