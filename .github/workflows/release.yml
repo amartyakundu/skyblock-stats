@@ -1,0 +1,52 @@
+# Builds Skyglass-win-Setup.exe and the update files, then puts them on GitHub Releases.
+# Runs when a version tag is pushed: git tag v1.0.0 && git push origin v1.0.0
+# The tag has to match VERSION in version.py.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Tag matches version.py
+        shell: pwsh
+        run: |
+          $version = python -c "from version import VERSION; print(VERSION)"
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} but version.py says $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Install Python packages
+        run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+
+      - name: Build the app folder
+        run: pyinstaller skyglass.spec --noconfirm
+
+      - name: Install Velopack
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      # last release, so vpk can make a small delta update from it (none the first time)
+      - name: Get previous release
+        continue-on-error: true
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} -o Releases
+
+      - name: Pack installer + updates
+        run: vpk pack --packId Skyglass --packVersion ${{ env.VERSION }} --packDir dist/Skyglass --mainExe Skyglass.exe --packTitle Skyglass --packAuthors "Amartya Kundu" --icon assets/skyglass.ico -o Releases
+
+      - name: Upload to GitHub Releases
+        run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} -o Releases --publish --releaseName "Skyglass ${{ github.ref_name }}" --tag ${{ github.ref_name }}

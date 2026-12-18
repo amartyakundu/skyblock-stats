@@ -12,3 +12,6 @@ heads/*
 archive/
 qt_shots/
 qt_check.py
+build/
+dist/
+Releases/

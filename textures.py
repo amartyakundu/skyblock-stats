@@ -26,6 +26,8 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from PIL import Image, ImageDraw
 
+from paths import DATA_FOLDER
+
 
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
 
@@ -41,8 +43,8 @@ HEAD_ICON_SIZE = 50
 LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE_FOLDER = os.path.join(HERE, "texture_cache")   # downloaded skins + Hypixel's pack
-HEADS_FOLDER = os.path.join(HERE, "heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
+CACHE_FOLDER = os.path.join(DATA_FOLDER, "texture_cache")   # downloaded skins + Hypixel's pack
+HEADS_FOLDER = os.path.join(DATA_FOLDER, "heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
 PET_HEADS_FILE = os.path.join(HEADS_FOLDER, "pet_heads.json")
 VANILLA_FILE = os.path.join(CACHE_FOLDER, f"minecraft_{MINECRAFT_VERSION}_pictures.zip")   # only the picture files
 
@@ -267,7 +269,9 @@ class TextureLoader:
         if self.pet_heads is None:
             self.pet_heads = {}
             # the old spot in texture_cache first, so nothing found before is lost
-            for path in (os.path.join(CACHE_FOLDER, "pet_heads.json"), PET_HEADS_FILE):
+            # then the copy shipped with the app, then the one saved since
+            shipped = os.path.join(HERE, "heads", "pet_heads.json")
+            for path in (os.path.join(CACHE_FOLDER, "pet_heads.json"), shipped, PET_HEADS_FILE):
                 try:
                     with open(path, encoding="utf-8") as file:
                         self.pet_heads.update(json.load(file))

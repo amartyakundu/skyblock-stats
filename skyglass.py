@@ -29,6 +29,10 @@ from html import escape
 import textwrap
 from mayor import load_mayor, time_left
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
+from paths import DATA_FOLDER, FROZEN
+import build_heads
+import updater
+import version
 
 SIZES = (90, 100, 110, 125, 150)
 
@@ -417,7 +421,7 @@ def progress(parent, name, value, fraction):
 
 
 def picture_usage(clear=False):
-    project = Path(__file__).resolve().parent
+    project = Path(DATA_FOLDER).resolve()
     sizes = {"Hypixel pack": 0, "Minecraft pictures": 0, "Skins": 0, "Heads": 0}
 
     def scan(folder, root):
@@ -661,6 +665,31 @@ class Window(QWidget, ui.Pages):
         self.mayor_timer.timeout.connect(self.show_mayor)
         action(top, "☀ / ☾", self.toggle_theme)
         self.status.connect(self.note.setText)
+        self.update_bar = QWidget()
+        self.update_bar.setObjectName("card")       # same look as the cards, and themes swap it for free
+        update_row = QHBoxLayout(self.update_bar)
+        update_row.setContentsMargins(12, 5, 12, 5)
+        self.update_text = label(update_row, "", 13, ui.TEXT, True)
+        self.update_text.setCursor(Qt.PointingHandCursor)
+        self.update_text.hover_item = {"html": ""}
+        update_row.addStretch()
+        self.update_now = action(update_row, "Update now", self.download_update)
+        self.update_now.setObjectName("solid")
+        self.update_later = action(update_row, "Later", self.hide_update_bar)
+        self.update_progress = QProgressBar()
+        self.update_progress.setFixedWidth(150)
+        self.update_progress.setFixedHeight(8)
+        self.update_progress.setTextVisible(False)
+        update_row.addWidget(self.update_progress)
+        self.update_progress.hide()
+        self.update_close = action(update_row, "Close", self.hide_update_bar)
+        self.update_close.hide()
+        body.addWidget(self.update_bar)
+        self.update_bar.hide()
+        self.pending_update = None
+        self.download_value = 0
+        self.download_poll = QTimer(self)
+        self.download_poll.timeout.connect(self.poll_update_progress)
         self.banner = Banner()
         body.addWidget(self.banner)
         self.banner.setFixedHeight(132)
@@ -773,6 +802,15 @@ class Window(QWidget, ui.Pages):
             button.setObjectName("solid")       # looks like a button, not plain text
         self.picture_restart.hide()
         row.addStretch()
+        about = card(page, "About")
+        about_row = box(about, True)
+        label(about_row, f"Skyglass {version.VERSION}", 14, ui.TEXT, True)
+        about_row.addStretch()
+        self.check_updates_button = action(about_row, "Check for updates", self.check_for_update)
+        self.update_status = label(about, "", 13, ui.MUTED)
+        if not updater.can_update():
+            self.check_updates_button.setEnabled(False)
+            self.update_status.setText("Updates work in the installed app")
         self.confirm_clear = QTimer(self)
         self.confirm_clear.setSingleShot(True)
         self.confirm_clear.timeout.connect(self.reset_clear)
@@ -935,6 +973,64 @@ class Window(QWidget, ui.Pages):
         task.finished.connect(task.deleteLater)
         self.jobs.append(task)
         task.start()
+
+    def check_for_update(self):
+        if not updater.can_update():
+            self.update_status.setText("Updates work in the installed app")
+            return
+        self.update_status.setText("Checking...")
+        def checked(result, error):
+            if error or not result:
+                self.update_status.setText("You're up to date" if not error else "Couldn't check for updates")
+            else:
+                self.update_status.setText(f"{result['version']} is out")
+                self.show_update(result)
+        self.background(updater.check_for_update, checked)
+
+    def show_update(self, update):
+        self.pending_update = update
+        self.update_text.setText(f"Skyglass {update['version']} is out")
+        notes = escape(update.get("notes") or "No notes for this one").replace("\n", "<br>")
+        self.update_text.hover_item = {"html": f"<b>What's new in {escape(update['version'])}</b><br>{notes}"}
+        self.update_now.show()
+        self.update_later.show()
+        self.update_close.hide()
+        self.update_progress.hide()
+        self.update_bar.show()
+
+    def hide_update_bar(self):
+        self.update_bar.hide()
+
+    def poll_update_progress(self):
+        self.update_progress.setValue(self.download_value)
+        self.update_text.setText(f"Downloading update... {self.download_value}%")
+
+    def download_update(self):
+        update = self.pending_update
+        if not update:
+            return
+        self.update_now.hide()
+        self.update_later.hide()
+        self.update_text.setText("Downloading update... 0%")
+        self.update_progress.setValue(0)
+        self.update_progress.show()
+        self.download_poll.start(100)
+        def work():
+            return updater.download_update(update, lambda value: setattr(self, "download_value", value))
+        def finished(result, error):
+            self.download_poll.stop()
+            if error:
+                self.update_text.setText("Update failed. Try again later.")
+                self.update_progress.hide()
+                self.update_close.show()
+                return
+            self.update_progress.setValue(100)
+            self.update_text.setText("Restarting...")
+            # head builder runs from the install folder: stop it so the swap isn't blocked
+            if self.head_builder and self.head_builder.poll() is None:
+                self.head_builder.kill()
+            QTimer.singleShot(300, lambda: updater.install_and_restart(update))   # let "Restarting..." paint first
+        self.background(work, finished)
 
     @Slot(object, object)
     def load_mayor(self):
@@ -1902,6 +1998,13 @@ class Splash(QFrame):
 
 
 if __name__ == "__main__":
+    if FROZEN:
+        # Velopack's install / update / uninstall steps run here and exit by themselves
+        import velopack
+        velopack.App().run()
+    if build_heads.BUILD_FLAG in sys.argv:
+        build_heads.main()      # the .exe started itself as the hidden head builder
+        sys.exit()
     settings = ui.load_settings()
     Window.start_size = configure_size(settings)
     app = QApplication(sys.argv)
@@ -1912,4 +2015,9 @@ if __name__ == "__main__":
     if not offline:
         QTimer.singleShot(5000, window.start_heads)
         QTimer.singleShot(1500, window.load_mayor)
+    if updater.can_update():
+        QTimer.singleShot(8000, window.check_for_update)
+        window.update_check_timer = QTimer(window)
+        window.update_check_timer.timeout.connect(window.check_for_update)
+        window.update_check_timer.start(6 * 60 * 60 * 1000)
     sys.exit(app.exec())

@@ -12,7 +12,7 @@ A desktop app for looking up **Hypixel SkyBlock** player stats, a bit like SkyCr
 
 SkyBlock Stats is a personal project I'm developing to improve my Python skills and get practical experience with APIs, data processing and building a real desktop application.
 
-It started as a command-line tool for checking the backend logic. It now has a GUI (built with AI assistance, see above), built with PySide6 (`qt_gui.py`). It started out in CustomTkinter and moved to PySide6 for smoother scrolling and animations. The command-line version (`Main.py`) still works and is useful for testing the backend.
+It started as a command-line tool for checking the backend logic. It now has a GUI (built with AI assistance, see above), built with PySide6 (`skyglass.py`). It started out in CustomTkinter and moved to PySide6 for smoother scrolling and animations. The command-line version (`Main.py`) still works and is useful for testing the backend.
 
 ## Features
 
@@ -85,7 +85,7 @@ pip install -r requirements.txt
 ### 3. Run it
 
 ```bash
-python qt_gui.py
+python skyglass.py
 ```
 
 Run it from inside the project folder. Type a Minecraft username in the box at the top and press **Enter**.
@@ -105,7 +105,7 @@ There's also a command-line version: `python Main.py`.
 
 ```text
 skyblock-stats/
-├── qt_gui.py          # the desktop app (PySide6): window, banner, search, pages
+├── skyglass.py        # the desktop app (PySide6): window, banner, search, pages
 ├── qt_pages.py        # PySide6 app: profile sections and money pages
 ├── qt_widgets.py      # PySide6 app: switches, animations, drawn panels
 ├── startscreen.py     # loading screen
