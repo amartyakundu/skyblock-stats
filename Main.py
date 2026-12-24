@@ -1,8 +1,7 @@
 import json
-import httpx
 
 from formatting import format_money, format_level
-from api import InvalidUsernameError, load_skyblock_data
+from api import InvalidUsernameError, RequestError, load_skyblock_data
 from gear import get_armor_and_equipment
 from dungeons import format_dungeons, get_dungeons_data
 from skills import get_player_skills
@@ -301,7 +300,7 @@ def main():
         except InvalidUsernameError as error:
             print(error)
             print("Please try again.")
-        except (RuntimeError, httpx.RequestError, json.JSONDecodeError) as error:
+        except (RuntimeError, RequestError, json.JSONDecodeError) as error:
             print(error)
             return
 

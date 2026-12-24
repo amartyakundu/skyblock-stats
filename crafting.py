@@ -7,7 +7,9 @@
 import json
 import os
 
-from forge import PET_RARITIES, get_item_name, get_item_rarity, load_recipes
+from forge import load_recipes
+from items import PET_RARITIES, get_bazaar_id, get_item_name, get_item_rarity, recipe_id
+from prices import get_buy_price
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
@@ -83,41 +85,7 @@ def load_craft_recipes(items_info=None):
     return recipes
 
 
-def recipe_id(item_id):
-    # Hypixel's WOOL:1 is NEU's WOOL-1
-    return item_id.replace(":", "-")
-
-
-# ---------- prices ----------
-
-def get_bazaar_id(item_id):
-    # NEU writes enchanted books as "EXPERTISE;1", the bazaar as "ENCHANTMENT_EXPERTISE_1",
-    # and vanilla items with a damage value as "INK_SACK-4" (Hypixel: "INK_SACK:4")
-    if ";" in item_id:
-        name, _, level = item_id.partition(";")
-        return f"ENCHANTMENT_{name}_{level}"
-    if "-" in item_id:
-        name, _, damage = item_id.rpartition("-")
-        if damage.isdigit():
-            return f"{name}:{damage}"
-    return item_id
-
-
-def get_buy_price(item_id, prices, settings):
-    # (price for one, "bazaar" / "ah" / "coins") or (None, None) when nobody sells it
-    if item_id == "SKYBLOCK_COIN":
-        return 1, "coins"
-    market_id = get_bazaar_id(item_id)
-    if ";" in item_id and item_id.partition(";")[0] in pet_types:
-        market_id = item_id
-    bazaar = prices["bazaar"].get(market_id) or prices["bazaar"].get(item_id)
-    if bazaar and bazaar[settings["buy"]] > 0:
-        return bazaar[settings["buy"]], "bazaar"
-    lowest_bin = prices["ah"].get(item_id) or prices["ah"].get(market_id)
-    if lowest_bin:
-        return lowest_bin, "ah"
-    return None, None
-
+# ---------- names ----------
 
 def get_rarity(item_id, items_info):
     name, _, level = item_id.partition(";")
@@ -191,7 +159,7 @@ def get_material(input_id, count, prices, settings, items_info, depth, seen):
             "name": f"Your {get_display_name(input_id, items_info)} ({owned['stars']}★)",
             "count": count, "price": 0, "total": 0, "source": "owned", "parts": None,
         }
-    price, source = get_buy_price(input_id, prices, settings)
+    price, source = get_buy_price(input_id, prices, settings, pet_types)
     parts = None
     recipes = load_craft_recipes()
     # a tier between yours and the one you want has to be made from yours
@@ -289,7 +257,7 @@ def compare_craft_and_buy(item_id, prices, settings, items_info):
     # everything the craft page shows for one item
     item_id = recipe_id(item_id)
     craft = get_craft_cost(item_id, prices, settings, items_info)
-    buy_price, buy_source = get_buy_price(item_id, prices, settings)
+    buy_price, buy_source = get_buy_price(item_id, prices, settings, pet_types)
     verdict = None
     difference = None
     if craft is not None and not craft.get("missing"):

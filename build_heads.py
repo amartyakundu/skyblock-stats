@@ -14,12 +14,9 @@ import subprocess
 import sys
 import time
 
-import httpx
-
+from api import get_items_list, get_pet_numbers, make_client
 from textures import TextureLoader, PET_TIER_NUMBERS, HEADS_FOLDER, get_head_file
 
-ITEMS_URL = "https://api.hypixel.net/v2/resources/skyblock/items"   # no API key needed
-PET_NUMBERS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/petnums.json"
 PET_TIERS = ("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
 DONE_FILE = os.path.join(HEADS_FOLDER, "built.txt")   # only there once a whole build finished
 BUILD_FLAG = "--build-heads"   # how the .exe (later) knows to be the head builder
@@ -39,7 +36,8 @@ def main():
     os.makedirs(HEADS_FOLDER, exist_ok=True)
 
     # every head item, pet skins included
-    items = httpx.get(ITEMS_URL, timeout=60).json()["items"]
+    with make_client(60) as client:
+        items = get_items_list(client)
     urls = set()
     pet_heads = loader.load_pet_heads()
     for item in items:
@@ -51,7 +49,8 @@ def main():
     print(f"{len(urls)} head items")
 
     # every pet at every rarity (NEU), missing rarities fall back to the nearest one
-    pet_types = httpx.get(PET_NUMBERS_URL, timeout=30).json().keys()
+    with make_client(30) as client:
+        pet_types = get_pet_numbers(client).keys()
     requested_heads = set()
     for pet_type in pet_types:
         for tier in PET_TIERS:

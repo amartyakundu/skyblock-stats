@@ -5,33 +5,15 @@
 # skin picture. For each picture pixel we keep whichever face is nearest to us (a "depth
 # buffer"), so it looks right from any angle - that's what lets you rotate it freely.
 
-import base64
-import json
 import math
 
-import httpx
 import numpy
 from PIL import Image
-
-PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"   # no key needed
 
 DEFAULT_YAW = 25       # degrees: turned a bit to the side
 DEFAULT_PITCH = 10     # degrees: looking a bit down
 CENTER_Y = 16          # we turn around the middle of the body (skin pixels from the feet)
 RADIUS = 18.5          # furthest any part gets from that middle: the picture is this big all round
-
-
-def get_skin_info(uuid):
-    # uuid -> (skin url, slim arms?) from Mojang. Raises on network errors.
-    response = httpx.get(PROFILE_URL + uuid.replace("-", ""), timeout=10)
-    response.raise_for_status()
-    for prop in response.json().get("properties") or []:
-        if prop.get("name") == "textures":
-            textures = json.loads(base64.b64decode(prop["value"]))["textures"]
-            skin = textures.get("SKIN") or {}
-            slim = (skin.get("metadata") or {}).get("model") == "slim"
-            return skin.get("url"), slim
-    return None, False
 
 
 # ---------- the model ----------

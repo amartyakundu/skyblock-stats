@@ -17,9 +17,8 @@ import re
 import sys
 import zipfile
 
-import httpx
+from api import download_neu_repo
 
-REPO_ZIP = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORGE_FILE = os.path.join(HERE, "forge_recipes.json")
 CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
@@ -294,7 +293,7 @@ def main():
     if len(sys.argv) > 1:
         source = sys.argv[1]
     else:
-        source = io.BytesIO(httpx.get(REPO_ZIP, timeout=120, follow_redirects=True).content)
+        source = io.BytesIO(download_neu_repo())
     categories = {}
     for group, keys in MINION_GROUPS.items():
         for candidate_key in keys.split():

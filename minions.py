@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from forge import get_item_name
+from items import get_bazaar_id, get_item_name
 
 
 SLOT_THRESHOLDS = [5, 15, 30, 50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 300,
@@ -25,7 +25,7 @@ def get_part_name(item_id, items_info):
         return "Coins"
     if item_id.startswith("SKYBLOCK_"):
         return item_id[9:].replace("_", " ").title()          # pelts, north stars
-    return get_item_name(item_id.replace("-", ":"), items_info, {})
+    return get_item_name(get_bazaar_id(item_id), items_info, {})
 
 
 def get_part_price(item_id, prices, minions_data, depth):
@@ -40,7 +40,7 @@ def get_part_price(item_id, prices, minions_data, depth):
         if depth >= 2:
             return None
         return get_minion_cost(match.group(1), int(match.group(2)), prices, minions_data, depth + 1)
-    return prices.get(item_id.replace("-", ":"))      # NEU's LOG-1 is LOG:1 in the prices
+    return prices.get(get_bazaar_id(item_id))      # NEU's LOG-1 is LOG:1 in the prices
 
 
 def get_minion_cost(key, tier, prices, minions_data, depth):

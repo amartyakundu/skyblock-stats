@@ -23,20 +23,16 @@ import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
 from PIL import Image, ImageDraw
 
+from api import HTTPError, RequestError, download, download_all, get_minecraft_client, get_neu_item, get_pack_list
 from paths import DATA_FOLDER
 
 
-HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"   # no API key needed
-
 # No Minecraft install? Get the same version's pictures from Mojang's own servers
 MINECRAFT_VERSION = "26.2"
-VERSION_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 
 # Pet heads: NEU's item files hold each pet's head skin (MIT licence)
-NEU_ITEMS_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/items/"
 PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
                     "DIVINE": 6, "SPECIAL": 7, "VERY_SPECIAL": 8, "ULTIMATE": 9}
 HEAD_ICON_SIZE = 50
@@ -145,24 +141,17 @@ class TextureLoader:
     def download_vanilla_pictures(self, on_status):
         # Download the Minecraft client from Mojang once and keep only the
         # picture files (models + textures), not the game itself
-        manifest = httpx.get(VERSION_MANIFEST_URL, timeout=15).json()
-        version = None
-        for version_data in manifest["versions"]:
-            if version_data["id"] == MINECRAFT_VERSION:
-                version = version_data
-                break
-        if version is None:
+        client = get_minecraft_client(MINECRAFT_VERSION)
+        if client is None:
             raise StopIteration     # Mojang doesn't list our version
-        client = httpx.get(version["url"], timeout=15).json()["downloads"]["client"]
         if on_status:
             on_status("Downloading Minecraft's item pictures (first time only)...")
-        download = httpx.get(client["url"], timeout=180)
-        download.raise_for_status()
-        if hashlib.sha1(download.content).hexdigest() != client["sha1"]:
+        content = download(client["url"], 180)
+        if hashlib.sha1(content).hexdigest() != client["sha1"]:
             return None     # broken download: try again next launch
 
         os.makedirs(CACHE_FOLDER, exist_ok=True)
-        jar = open_slim_zip(io.BytesIO(download.content))
+        jar = open_slim_zip(io.BytesIO(content))
         temp_file = VANILLA_FILE + ".tmp"
         with zipfile.ZipFile(temp_file, "w", zipfile.ZIP_DEFLATED) as pictures:
             for info in jar.filelist:
@@ -173,10 +162,8 @@ class TextureLoader:
     def get_hypixel_pack_file(self, on_status):
         os.makedirs(CACHE_FOLDER, exist_ok=True)
         try:
-            response = httpx.get(HYPIXEL_PACKS_URL, timeout=15)
-            response.raise_for_status()
             pack = None
-            for pack_data in response.json()["packs"]:
+            for pack_data in get_pack_list():
                 if pack_data["id"] == "SkyBlock":
                     pack = pack_data
                     break
@@ -190,13 +177,12 @@ class TextureLoader:
             if not os.path.exists(pack_file):
                 if on_status:
                     on_status("Downloading Hypixel's texture pack (first time only)...")
-                download = httpx.get(version["url"], timeout=120)
-                download.raise_for_status()
+                content = download(version["url"], 120)
                 with open(pack_file, "wb") as file:
-                    file.write(download.content)
+                    file.write(content)
             return pack_file
 
-        except (httpx.HTTPError, KeyError, StopIteration, ValueError):
+        except (HTTPError, KeyError, StopIteration, ValueError):
             # Offline? Use the newest pack we downloaded before, if any
             saved = []
             for pack_name in os.listdir(CACHE_FOLDER):
@@ -286,12 +272,12 @@ class TextureLoader:
     def fetch_pet_head(self, file_name):
         # one NEU item file -> the head's skin url (None if the file doesn't exist)
         try:
-            response = httpx.get(NEU_ITEMS_URL + file_name.replace(";", "%3B") + ".json", timeout=10)
-        except httpx.RequestError:
+            item = get_neu_item(file_name)
+        except RequestError:
             return file_name, False         # False = try again next time
-        if response.status_code != 200:
+        if item is None:
             return file_name, None
-        match = re.search(r'Value:"([A-Za-z0-9+/=]+)"', response.json().get("nbttag", ""))
+        match = re.search(r'Value:"([A-Za-z0-9+/=]+)"', item.get("nbttag", ""))
         if not match:
             return file_name, None
         try:
@@ -746,31 +732,23 @@ class TextureLoader:
         if not missing:
             return
 
-        def download(client, skin_url):
+        def save_skin(url, content):
             try:
-                response = client.get(skin_url.replace("http://", "https://"))
-                response.raise_for_status()
-                save_file(os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png"), response.content)
-            except (httpx.HTTPError, OSError):
+                save_file(os.path.join(CACHE_FOLDER, url.rsplit("/", 1)[-1] + ".png"), content)
+            except OSError:
                 pass                       # load_skin tries again later; worst case no picture
 
-        # waiting on the internet doesn't block Python, so threads help here;
-        # 8 at once was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
-        workers = min(8, len(missing))
-        with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=workers) as pool:
-            def download_skin(url):
-                return download(client, url)
-
-            list(pool.map(download_skin, missing))
+        urls = []
+        for skin_url in missing:
+            urls.append(skin_url.replace("http://", "https://"))
+        download_all(urls, save_skin)
 
     def load_skin(self, skin_url):
         os.makedirs(CACHE_FOLDER, exist_ok=True)
         cache_file = os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
 
         if not os.path.exists(cache_file):
-            response = httpx.get(skin_url.replace("http://", "https://"), timeout=10)
-            response.raise_for_status()
-            save_file(cache_file, response.content)
+            save_file(cache_file, download(skin_url.replace("http://", "https://"), 10))
 
         return Image.open(cache_file).convert("RGBA")
 

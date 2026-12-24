@@ -7,6 +7,7 @@ hypixel-data-structure.md
 texture_cache/
 texture pack hypixel/
 handover.md
+todo.md
 heads/*
 !heads/pet_heads.json
 archive/

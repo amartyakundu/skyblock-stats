@@ -8,13 +8,14 @@ import json
 import os
 import re
 
+from items import get_item_name, get_item_rarity
+from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECIPES_FILE = os.path.join(HERE, "forge_recipes.json")
 
 # Heart of the Mountain xp needed for tiers 1 to 10
 HOTM_XP = [0, 3000, 12000, 37000, 97000, 197000, 347000, 557000, 847000, 1247000]
-BAZAAR_TAX = 0.0125      # 1.25% off every bazaar sale (less with the Bazaar Flipper upgrade)
-PET_RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
 
 DEFAULT_SETTINGS = {
     "buy": "insta_buy",        # materials: "insta_buy" or "buy_order"
@@ -160,84 +161,7 @@ def get_player_forge_info(member, collections_resource, purse, bank):
     }
 
 
-# ---------- prices ----------
-
-def get_bazaar_prices(bazaar):
-    # Hypixel's names are backwards: sell_summary holds the BUY orders (what you insta-sell into)
-    products = {}
-    for item_id, product in (bazaar or {}).get("products", {}).items():
-        buy_orders = product.get("sell_summary") or []
-        sell_offers = product.get("buy_summary") or []
-        quick = product.get("quick_status") or {}
-        top_order = buy_orders[0]["pricePerUnit"] if buy_orders else quick.get("sellPrice", 0)
-        top_offer = sell_offers[0]["pricePerUnit"] if sell_offers else quick.get("buyPrice", 0)
-        products[item_id] = {
-            "insta_buy": top_offer,
-            "buy_order": top_order,
-            "insta_sell": top_order,
-            "sell_offer": top_offer,
-            "sales_week": quick.get("buyMovingWeek", 0),
-        }
-    return products
-
-
-def get_ah_tax(price):
-    # listing fee (1% / 2% / 2.5% by price) + 1% when collecting anything over 1M
-    if price < 10_000_000:
-        listing = 0.01
-    elif price < 100_000_000:
-        listing = 0.02
-    else:
-        listing = 0.025
-    claim = 0.01 if price > 1_000_000 else 0
-    return price * (listing + claim)
-
-
-def get_buy_price(item_id, prices, settings):
-    # (price for one, where it's bought) or (None, None) when nobody sells it
-    if item_id == "SKYBLOCK_COIN":
-        return 1, "coins"
-    bazaar = prices["bazaar"].get(item_id)
-    if bazaar and bazaar[settings["buy"]] > 0:
-        return bazaar[settings["buy"]], "bazaar"
-    lowest_bin = prices["ah"].get(item_id)
-    if lowest_bin:
-        return lowest_bin, "ah"
-    return None, None
-
-
-# ---------- names and kinds ----------
-
-def get_pet_parts(item_id):
-    # "TYRANNOSAURUS;4" -> ("TYRANNOSAURUS", "LEGENDARY"), anything else -> None
-    if ";" not in item_id:
-        return None
-    pet_type, _, number = item_id.partition(";")
-    rarity = PET_RARITIES[int(number)] if number.isdigit() and int(number) < len(PET_RARITIES) else "COMMON"
-    return pet_type, rarity
-
-
-def get_item_name(item_id, items_info, recipe_names):
-    pet = get_pet_parts(item_id)
-    if pet:
-        name = recipe_names.get(item_id, pet[0].title())
-        name = re.sub(r"\[Lvl [^\]]*\]\s*", "", name)
-        return f"{pet[1].title()} {name} Pet"
-    if item_id in recipe_names:
-        return recipe_names[item_id]
-    info = (items_info or {}).get(item_id)
-    if info and info.get("name"):
-        return re.sub("§.", "", info["name"])
-    return item_id.replace("_", " ").title()
-
-
-def get_item_rarity(item_id, items_info):
-    pet = get_pet_parts(item_id)
-    if pet:
-        return pet[1].title()
-    tier = ((items_info or {}).get(item_id) or {}).get("tier")
-    return tier.replace("_", " ").title() if tier else "Common"
-
+# ---------- kinds ----------
 
 def is_drill(item_id):
     return re.search(r"DRILL_\d$", item_id) is not None

@@ -11,18 +11,19 @@ from PIL import Image, ImageDraw, ImageChops
 from PySide6.QtWidgets import QLineEdit
 from startscreen import blend
 from accessories import get_resource_display
-from api import InvalidUsernameError, load_forge_prices, load_market_prices, load_skyblock_data
+from api import InvalidUsernameError, get_skin_info, is_stale, load_forge_prices, load_market_prices, load_skyblock_data
 from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
                   load_shop as load_bits_shop)
-from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_bazaar_id, get_skin_url,
+from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_skin_url,
                       search_items, is_currency, get_lower_tiers)
 from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
-                   get_pet_parts, get_player_forge_info, load_recipes, parse_coins)
+                   get_player_forge_info, load_recipes, parse_coins)
+from items import get_bazaar_id, get_pet_parts
 from formatting import format_money, format_level
 from Main import get_selected_profile, get_profile_data, get_player_profiles, find_profile
 from textures import HEAD_ICON_SIZE, LARGE_HEAD_SIZE, TextureLoader, render_head
 from banner import skyblock_scene, SCENES, ISLAND_LEFT
-from skin_render import get_skin_info, SkinModel, DEFAULT_YAW, DEFAULT_PITCH
+from skin_render import SkinModel, DEFAULT_YAW, DEFAULT_PITCH
 from storage import (save_last_search, load_last_search, get_saved_age_text,
                      get_profile_choice, save_profile_choice, SAVE_FOLDER)
 # Everything is drawn with those names, so switching = rebuilding the window.
@@ -221,7 +222,6 @@ FORGE_TOGGLES = [("hide_drills", "Hide drills"), ("hide_gemstones", "Hide gemsto
                  ("chains", "Forge parts myself")]
 FORGE_CARD_WIDTH = 250        # cards are at least this wide; as many columns as fit
 FORGE_ROWS_PER_PAGE = 4       # rows of cards per page, then Next
-FORGE_REFRESH_SECONDS = 5 * 60
 
 # Bits page: the "Ignore ..." options (setting, chip text)
 BITS_TOGGLES = [("ignore_enrichments", "Enrichments"), ("ignore_abicases", "Abicases"),
@@ -951,8 +951,7 @@ class Pages:
         return icons
 
     def market_prices_old(self):
-        prices = self.market_prices
-        return prices is None or time.time() - prices["fetched"] > FORGE_REFRESH_SECONDS
+        return is_stale(self.market_prices)
 
     def save_market_setting(self, page, settings):
         saved = load_settings()

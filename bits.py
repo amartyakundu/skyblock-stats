@@ -8,8 +8,9 @@
 import json
 import os
 
-from crafting import get_bazaar_id, get_buy_price, get_display_name
-from forge import BAZAAR_TAX, get_ah_tax, get_item_rarity
+from crafting import get_display_name
+from items import get_bazaar_id, get_item_rarity
+from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOP_FILE = os.path.join(HERE, "bits_shop.json")

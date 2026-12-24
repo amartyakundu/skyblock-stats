@@ -1,6 +1,6 @@
 # Work out networth for a SkyBlock profile member.
 #
-# Prices come from SkyHelper's price list (the same one SkyCrypt uses).
+# Prices come from SkyHelper's price list (the same one SkyCrypt uses), fetched in prices.py.
 # Networth logic ported from SkyHelper-Networth (MIT, (c) Altpapier):
 # https://github.com/Altpapier/SkyHelper-Networth
 # The ported parts stay under MIT, see THIRD_PARTY_NOTICES.md.
@@ -13,18 +13,12 @@
 import gzip
 import io
 import json
-import time
 
 import nbtlib
 
-from forge import get_forge_item_ids
+from formatting import remove_minecraft_color_codes
 from inventory import decode_inventory_data, get_inventory_items
 
-
-PRICES_URL = "https://raw.githubusercontent.com/SkyHelperBot/Prices/main/pricesV2.json"
-ITEMS_URL = "https://api.hypixel.net/v2/resources/skyblock/items"
-PRICES_CACHE_SECONDS = 5 * 60
-ITEMS_CACHE_SECONDS = 60 * 60
 
 # Upgrades stuck on an item are worth less than buying them new,
 # you can't take them back off and sell them. Numbers from SkyHelper.
@@ -196,67 +190,6 @@ for rarity, offset in RARITY_OFFSET.items():
     XP_TO_LEVEL_100[rarity] = sum(PET_LEVELS[offset:offset + 99])
 
 
-# kept between searches so GitHub/Hypixel aren't asked every time
-cached_prices = None
-cached_prices_time = 0
-cached_items = None
-cached_items_time = 0
-
-
-def get_prices(client):
-    #prices api (no key needed)
-    global cached_prices, cached_prices_time
-
-    if cached_prices is not None and time.time() - cached_prices_time < PRICES_CACHE_SECONDS:
-        return cached_prices
-
-    prices_response = client.get(PRICES_URL)
-
-    if prices_response.status_code != 200:
-        raise RuntimeError(f"Prices API Error: {prices_response.status_code}")
-
-    cached_prices = prices_response.json()
-    cached_prices_time = time.time()
-    return cached_prices
-
-
-# the only parts of Hypixel's item list the app reads (the rest is ~60% of it)
-FORGE_ITEM_IDS = get_forge_item_ids()
-
-ITEM_FIELDS = ("id", "name", "tier", "category", "material", "durability", "item_model",
-               "origin", "rift_transferrable", "upgrade_costs", "gemstone_slots")
-
-
-def slim_item(item):
-    slim = {}
-    for field in ITEM_FIELDS:
-        if field in item:
-            slim[field] = item[field]
-    if "skin" in item and (item.get("category") == "ACCESSORY" or item["id"] in FORGE_ITEM_IDS):
-        slim["skin"] = item["skin"]      # head picture: missing accessories and forge items need it
-    return slim
-
-
-def get_items_info(client):
-    #hypixel item list: star costs, gem slots, categories (no key needed)
-    global cached_items, cached_items_time
-
-    if cached_items is not None and time.time() - cached_items_time < ITEMS_CACHE_SECONDS:
-        return cached_items
-
-    items_response = client.get(ITEMS_URL)
-
-    if items_response.status_code != 200:
-        raise RuntimeError(f"Items API Error: {items_response.status_code}")
-
-    new_items = {}
-    for current_item in items_response.json().get("items") or []:
-        new_items[current_item["id"]] = slim_item(current_item)
-    cached_items = new_items
-    cached_items_time = time.time()
-    return cached_items
-
-
 def get_extra_attributes(item):
     #all the skyblock info lives inside tag -> ExtraAttributes
     tag = item.get("tag") or {}
@@ -271,14 +204,6 @@ def to_int(value):
             digit_chars.append(character)
     digits = "".join(digit_chars)
     return int(digits) if digits else 0
-
-
-def remove_color_codes(text):
-    pieces = str(text).split("§")
-    suffixes = []
-    for gear_piece in pieces[1:]:
-        suffixes.append(gear_piece[1:])
-    return pieces[0] + "".join(suffixes)
 
 
 # ================= upgrade handlers =================
@@ -827,7 +752,7 @@ def get_item_value(item_data, prices, items_info, non_cosmetic=False):
         "extra": extra,
         "info": items_info.get(item_id) or {},
         "lore": lore_lines,
-        "name": remove_color_codes(display.get("Name", "")),
+        "name": remove_minecraft_color_codes(display.get("Name", "")),
         "count": int(item_data.get("Count", 1)),
         "non_cosmetic": non_cosmetic,
         "soulbound_portion": 0,

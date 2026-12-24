@@ -27,7 +27,8 @@ from build_heads import start_in_background
 from formatting import format_money
 from html import escape
 import textwrap
-from mayor import load_mayor, time_left
+from api import load_mayor
+from mayor import time_left
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
 from paths import DATA_FOLDER, FROZEN
 import build_heads
@@ -1365,7 +1366,7 @@ class Window(QWidget, ui.Pages):
         if not index:
             self.jump(ui.SCROLL_PAGES.index(name))
         if index == 1:
-            if not self.forge_prices or time.time() - self.forge_prices["fetched"] > 300:
+            if ui.is_stale(self.forge_prices):
                 self.load_forge_prices()
             else:
                 self.redraw_forge()

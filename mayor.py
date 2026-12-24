@@ -3,10 +3,6 @@
 import re
 import time
 
-import httpx
-
-ELECTION_URL = "https://api.hypixel.net/v2/resources/skyblock/election"     # no key needed
-
 # SkyBlock calendar: year 1 began at this real time, a year is 124 h, a day is 20 min
 YEAR_ONE = 1560275700
 YEAR_SECONDS = 124 * 60 * 60
@@ -35,12 +31,9 @@ def term_end(now=None):
     return end
 
 
-def load_mayor():
-    with httpx.Client(timeout=15) as client:
-        response = client.get(ELECTION_URL)
-    if response.status_code != 200:
-        raise RuntimeError(f"Election API Error: {response.status_code}")
-    mayor = response.json()["mayor"]
+def read_election(election):
+    # Hypixel's election answer (fetched in api.py) -> what the mayor label shows
+    mayor = election["mayor"]
 
     minister = None
     if mayor.get("minister"):

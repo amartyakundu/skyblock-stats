@@ -1,42 +1,78 @@
-# Talk to the Mojang and Hypixel APIs.
+# Every call the app makes to the internet lives here: Mojang, Hypixel, my server, SkyHelper, SkyCofl, NEU.
+# Other files only read what comes back (prices.py, items.py, mayor.py, textures.py...).
+#
+# One cache for the whole app (resource_cache) and one table for how long each thing stays fresh (FRESH_FOR).
 
+import base64
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from networth import get_prices, get_items_info
-from forge import get_bazaar_prices, load_recipes
+from forge import get_forge_item_ids, load_recipes
+from items import PET_RARITIES, slim_item
+from mayor import read_election
+from prices import get_bazaar_prices
 
 
 # my Cloudflare Worker: holds the Hypixel key, so the app doesn't need one
 SERVER_URL = "https://skyblock-stats.skyglass-sb.workers.dev"
 
+# no key needed for any of these
+MOJANG_LOOKUP_URL = "https://api.minecraftservices.com/minecraft/profile/lookup/name/"
+MOJANG_PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"
+VERSION_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+SKILLS_URL = "https://api.hypixel.net/v2/resources/skyblock/skills"
+COLLECTIONS_URL = "https://api.hypixel.net/v2/resources/skyblock/collections"
+ITEMS_URL = "https://api.hypixel.net/v2/resources/skyblock/items"
+ELECTION_URL = "https://api.hypixel.net/v2/resources/skyblock/election"
+BAZAAR_URL = "https://api.hypixel.net/v2/skyblock/bazaar"
+HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"
+SKYHELPER_URL = "https://raw.githubusercontent.com/SkyHelperBot/Prices/main/pricesV2.json"
+COFLNET = "https://sky.coflnet.com/api/"           # auction house data, credited on the money pages
+NEU_REPO = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/"
+NEU_REPO_ZIP = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master"
 
-# files that are the same for every player: fetched once, then kept a while
-RESOURCE_CACHE_SECONDS = 60 * 60
-FORGE_PRICE_SECONDS = 5 * 60      # bazaar moves fast: forge prices are fetched again after 5 min
-BAZAAR_URL = "https://api.hypixel.net/v2/skyblock/bazaar"                          # no key needed
-COLLECTIONS_URL = "https://api.hypixel.net/v2/resources/skyblock/collections"      # no key needed
-COFLNET = "https://sky.coflnet.com/api/"           # auction house data, credited on the forge page
-AH_SALES_SECONDS = 60 * 60                          # sales numbers barely move: one SkyCofl ask per item per hour
-PET_RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
-resource_cache = {}     # name -&gt; (time fetched, data)
-uuid_cache = {}         # lowercase username -&gt; uuid, names hardly ever change
+# seconds each cached thing stays fresh before it's asked for again
+FRESH_FOR = {
+    "skyhelper_prices": 5 * 60,
+    "bazaar": 5 * 60,           # bazaar prices change by the minute
+    "ah_prices": 5 * 60,
+    "ah_sales": 60 * 60,        # sales numbers barely move: one SkyCofl ask per item per hour
+    "items": 60 * 60,
+    "skills": 60 * 60,
+    "collections": 60 * 60,
+    "pets": 60 * 60,
+    "accessories": 60 * 60,
+}
+resource_cache = {}     # name -> (time fetched, data)
+uuid_cache = {}         # lowercase username -> uuid, names hardly ever change
+
+# other files catch these without importing httpx
+HTTPError = httpx.HTTPError
+RequestError = httpx.RequestError
 
 
 class InvalidUsernameError(Exception):
     pass
 
 
-def get_cached(name, fetch, client, seconds=RESOURCE_CACHE_SECONDS):
+# ---------- the cache ----------
+
+def get_cached(name, fetch, client):
     # resource from this session if it's fresh, else fetch it again
     saved = resource_cache.get(name)
-    if saved and time.time() - saved[0] < seconds:
+    if saved and time.time() - saved[0] < FRESH_FOR[name]:
         return saved[1]
     data = fetch(client)
     resource_cache[name] = (time.time(), data)
     return data
+
+
+def is_stale(prices):
+    # money page prices older than the bazaar cache: time to load them again
+    return not prices or time.time() - prices["fetched"] > FRESH_FOR["bazaar"]
 
 
 def try_fetch(fetch, client):
@@ -46,6 +82,44 @@ def try_fetch(fetch, client):
     except (RuntimeError, httpx.RequestError, ValueError):
         return None
 
+
+# ---------- plain requests ----------
+
+def make_client(timeout=30):
+    return httpx.Client(timeout=timeout)
+
+
+def get_json(client, url, what):
+    response = client.get(url)
+    if response.status_code != 200:
+        raise RuntimeError(f"{what} Error: {response.status_code}")
+    return response.json()
+
+
+def download(url, timeout):
+    # one file's bytes; raises if it fails
+    response = httpx.get(url, timeout=timeout)
+    response.raise_for_status()
+    return response.content
+
+
+def download_all(urls, save, workers=8):
+    # many files at once, save(url, content) for each one that arrives; failed ones are skipped
+    # waiting on the internet doesn't block Python, so threads help here;
+    # 8 at once was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
+    with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=min(workers, len(urls))) as pool:
+        def fetch_one(url):
+            try:
+                response = client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPError:
+                return                     # tried again later; worst case no picture
+            save(url, response.content)
+
+        list(pool.map(fetch_one, urls))
+
+
+# ---------- players ----------
 
 def get_from_server(client, path, what):
     # one request to my server; its error message is used when it says no
@@ -73,8 +147,7 @@ def get_minecraft_uuid(client, username):
     if username.lower() in uuid_cache:
         return uuid_cache[username.lower()]
 
-    mojang_url = f"https://api.minecraftservices.com/minecraft/profile/lookup/name/{username}"
-    mojang_response = client.get(mojang_url)
+    mojang_response = client.get(MOJANG_LOOKUP_URL + username)
 
     if mojang_response.status_code == 200:
         mojang_data = mojang_response.json()
@@ -87,15 +160,35 @@ def get_minecraft_uuid(client, username):
     raise RuntimeError(f"Mojang API Error: {mojang_response.status_code}")
 
 
+def get_skin_info(uuid):
+    # uuid -> (skin url, slim arms?) from Mojang. Raises on network errors.
+    response = httpx.get(MOJANG_PROFILE_URL + uuid.replace("-", ""), timeout=10)
+    response.raise_for_status()
+    for prop in response.json().get("properties") or []:
+        if prop.get("name") == "textures":
+            textures = json.loads(base64.b64decode(prop["value"]))["textures"]
+            skin = textures.get("SKIN") or {}
+            slim = (skin.get("metadata") or {}).get("model") == "slim"
+            return skin.get("url"), slim
+    return None, False
+
+
 def get_hypixel_data(client, uuid):
     # hypixel profiles, through my server
     return get_from_server(client, f"/profiles?uuid={uuid}", "Hypixel API")
 
 
+def get_museum_data(client, profile_id):
+    # museum, through my server (one call per profile)
+    museum_data = get_from_server(client, f"/museum?profile={profile_id}", "Museum API")
+    return museum_data.get("members") or {}
+
+
+# ---------- game data (same for every player) ----------
+
 def get_skills_resource(client):
     #skills api
-    skills_url = "https://api.hypixel.net/v2/resources/skyblock/skills"
-    skills_response = client.get(skills_url)
+    skills_response = client.get(SKILLS_URL)
 
     if skills_response.status_code != 200:
         raise RuntimeError(f"Skills API Error: {skills_response.status_code}")
@@ -103,10 +196,27 @@ def get_skills_resource(client):
     return skills_response.json().get("skills") or {}
 
 
+def get_collections_resource(client):
+    return get_json(client, COLLECTIONS_URL, "Collections API")
+
+
+def get_items_list(client):
+    # hypixel item list, every field of every item
+    return get_json(client, ITEMS_URL, "Items API").get("items") or []
+
+
+def get_items_info(client):
+    # hypixel item list: star costs, gem slots, categories; forge items keep their head picture too
+    skin_ids = get_forge_item_ids()
+    items = {}
+    for current_item in get_items_list(client):
+        items[current_item["id"]] = slim_item(current_item, skin_ids)
+    return items
+
+
 def get_pet_numbers(client):
     # NEU pet list + stats per level (no key needed)
-    pets_url = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/petnums.json"
-    pets_response = client.get(pets_url)
+    pets_response = client.get(NEU_REPO + "constants/petnums.json")
 
     if pets_response.status_code != 200:
         raise RuntimeError(f"Pet data Error: {pets_response.status_code}")
@@ -116,8 +226,7 @@ def get_pet_numbers(client):
 
 def get_accessory_constants(client):
     # NEU: which accessory upgrades into which (Talisman -> Ring -> Artifact), no key needed
-    misc_url = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/misc.json"
-    misc_response = client.get(misc_url)
+    misc_response = client.get(NEU_REPO + "constants/misc.json")
 
     if misc_response.status_code != 200:
         raise RuntimeError(f"Accessory data Error: {misc_response.status_code}")
@@ -130,25 +239,52 @@ def get_accessory_constants(client):
     }
 
 
-def get_museum_data(client, profile_id):
-    # museum, through my server (one call per profile)
-    museum_data = get_from_server(client, f"/museum?profile={profile_id}", "Museum API")
-    return museum_data.get("members") or {}
-
-
-def get_json(client, url, what):
-    response = client.get(url)
+def get_neu_item(file_name):
+    # one NEU item file, None if it doesn't exist; raises RequestError when offline
+    response = httpx.get(NEU_REPO + "items/" + file_name.replace(";", "%3B") + ".json", timeout=10)
     if response.status_code != 200:
-        raise RuntimeError(f"{what} Error: {response.status_code}")
+        return None
     return response.json()
+
+
+def download_neu_repo():
+    # the whole NEU repo as a zip (~25 MB), for build_recipes.py
+    return httpx.get(NEU_REPO_ZIP, timeout=120, follow_redirects=True).content
+
+
+def load_mayor():
+    # current mayor + minister (no key needed)
+    with httpx.Client(timeout=15) as client:
+        return read_election(get_json(client, ELECTION_URL, "Election API"))
+
+
+# ---------- pictures ----------
+
+def get_minecraft_client(version_id):
+    # Mojang's download info for one version's game file, None if Mojang doesn't list it
+    manifest = httpx.get(VERSION_MANIFEST_URL, timeout=15).json()
+    for version_data in manifest["versions"]:
+        if version_data["id"] == version_id:
+            return httpx.get(version_data["url"], timeout=15).json()["downloads"]["client"]
+    return None
+
+
+def get_pack_list():
+    # Hypixel's official resource packs
+    response = httpx.get(HYPIXEL_PACKS_URL, timeout=15)
+    response.raise_for_status()
+    return response.json()["packs"]
+
+
+# ---------- prices ----------
+
+def get_skyhelper_prices(client):
+    # SkyHelper price list: item id -> coins
+    return get_json(client, SKYHELPER_URL, "Prices API")
 
 
 def get_bazaar(client):
     return get_bazaar_prices(get_json(client, BAZAAR_URL, "Bazaar API"))
-
-
-def get_collections_resource(client):
-    return get_json(client, COLLECTIONS_URL, "Collections API")
 
 
 def get_ah_prices(client):
@@ -186,18 +322,36 @@ def get_ah_sales(client, item_ids):
     return sales
 
 
+# ---------- everything a page needs, at once ----------
+
 def fetch_ah_prices(c):
-    return get_cached("ah_prices", get_ah_prices, c, FORGE_PRICE_SECONDS)
+    return get_cached("ah_prices", get_ah_prices, c)
 
 
 def fetch_collections(c):
     return get_cached("collections", get_collections_resource, c)
 
 
+def fetch_skyhelper_prices(c):
+    return get_cached("skyhelper_prices", get_skyhelper_prices, c)
+
+
+def fetch_items(c):
+    return get_cached("items", get_items_info, c)
+
+
+def fetch_pets(c):
+    return get_cached("pets", get_pet_numbers, c)
+
+
+def fetch_accessories(c):
+    return get_cached("accessories", get_accessory_constants, c)
+
+
 def load_forge_prices():
     # Everything the forge page needs that isn't the player: bazaar, AH, sales, collections.
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=3) as pool:
-        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
+        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client)
         ah_job = pool.submit(try_fetch, fetch_ah_prices, client)
         collections_job = pool.submit(try_fetch, fetch_collections, client)
         bazaar = bazaar_job.result()
@@ -213,7 +367,7 @@ def load_forge_prices():
         def fetch_sales(c):
             return get_ah_sales(c, on_ah)
 
-        sales = get_cached("ah_sales", fetch_sales, client, AH_SALES_SECONDS)
+        sales = get_cached("ah_sales", fetch_sales, client)
 
     return {"bazaar": bazaar, "ah": ah_prices, "sales": sales, "collections": collections,
             "fetched": time.time()}
@@ -222,17 +376,9 @@ def load_forge_prices():
 def load_market_prices():
     # bazaar + lowest BINs for the craft and bits pages; shares the forge page's cache
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=2) as pool:
-        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client, FORGE_PRICE_SECONDS)
-        ah_job = pool.submit(get_cached, "ah_prices", get_ah_prices, client, FORGE_PRICE_SECONDS)
+        bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client)
+        ah_job = pool.submit(get_cached, "ah_prices", get_ah_prices, client)
         return {"bazaar": bazaar_job.result(), "ah": ah_job.result(), "fetched": time.time()}
-
-
-def fetch_pets(c):
-    return get_cached("pets", get_pet_numbers, c)
-
-
-def fetch_accessories(c):
-    return get_cached("accessories", get_accessory_constants, c)
 
 
 def load_skyblock_data(username):
@@ -248,8 +394,8 @@ def load_skyblock_data(username):
         collections_job = pool.submit(try_fetch, fetch_collections, client)
         skills_job = pool.submit(get_cached, "skills", get_skills_resource, client)
         # prices + item list are a bonus: if GitHub is down, everything else still works
-        prices_job = pool.submit(try_fetch, get_prices, client)
-        items_job = pool.submit(try_fetch, get_items_info, client)
+        prices_job = pool.submit(try_fetch, fetch_skyhelper_prices, client)
+        items_job = pool.submit(try_fetch, fetch_items, client)
         # pet stats + full pet list (for missing pets)
         pets_job = pool.submit(try_fetch, fetch_pets, client)
         # accessory upgrade chains (for missing accessories)
