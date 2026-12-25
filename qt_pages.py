@@ -1561,8 +1561,10 @@ class Pages:
 
         size = min(px(220), height - px(90), round(width * 0.45))
         donut_x, donut_y = left + px(24), top + px(66) + (height - px(66) - size) // 2 - px(8)
-        donut = make_donut([value for _, value in parts], colors, size, px(22))
-        panel.image(donut_x, donut_y, anchor="nw", image=donut)
+        # made at the screen's real pixel size (125% scaling = 1.25x): Qt never stretches it, edges stay smooth
+        scale = panel.devicePixelRatioF()
+        donut = make_donut([value for _, value in parts], colors, round(size * scale), round(px(22) * scale))
+        panel.picture(donut_x, donut_y, donut, size)
         middle_x, middle_y = donut_x + size / 2, donut_y + size / 2
         panel.text(middle_x, middle_y - px(10), format_money(networth["total"]), size=22, bold=True, anchor="center")
         panel.text(middle_x, middle_y + px(16), "Total coins", MUTED, size=12, anchor="center")
