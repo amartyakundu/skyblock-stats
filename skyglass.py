@@ -1038,7 +1038,6 @@ class Window(QWidget, ui.Pages):
             QTimer.singleShot(300, lambda: updater.install_and_restart(update))   # let "Restarting..." paint first
         self.background(work, finished)
 
-    @Slot(object, object)
     def load_mayor(self):
         if self.mayor_loading:
             return
@@ -1102,6 +1101,7 @@ class Window(QWidget, ui.Pages):
         self.election_label.hover_item = {"html": "<br>".join(lines)}
         self.election_label.show()
 
+    @Slot(object, object)
     def deliver(self, result, error):
         self.sender().callback(result, error)
 
@@ -1124,14 +1124,21 @@ class Window(QWidget, ui.Pages):
         self.note.setToolTip("")
 
         def fetch():
-            data = saved["data"] if saved else ui.load_skyblock_data(name)
+            selected = choice or previous or ui.get_profile_choice(name)
+            data = saved["data"] if saved else ui.load_skyblock_data(name, selected)
             # save straight away: a slow first picture download shouldn't lose the search
             try:
                 if not saved:
                     ui.save_last_search(name, data)
             except OSError:
                 pass
-            selected = choice or previous or ui.get_profile_choice(name)
+            # profile switched in the menu: its museum wasn't loaded yet
+            museum = data.get("museum") or {}
+            if choice and museum.get("profile_id") != choice and not self.offline:
+                try:
+                    data = dict(data, museum=ui.load_museum(data, choice) or data.get("museum"))
+                except (RuntimeError, ui.RequestError, ValueError):
+                    pass        # no internet: museum counts as 0, same as before
             self.textures.begin_player()
             status = None
             try:
@@ -1714,7 +1721,8 @@ class Window(QWidget, ui.Pages):
                      "missing": "Gold marks items in storage. Move them to your bag for free MP.",
                      "missing_upgrades": "Next tiers sorted by cost per MP.",
                      "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories.",
-                     "upgrades": "Each minion's next tier, cheapest first. The minion you already have isn't counted. "
+                     "upgrades": "Each minion's next tier and any tier you skipped, cheapest first. "
+                                 "The minion you already have isn't counted. "
                                   "Prices: bazaar and lowest BIN.",
                      "slot_plan": "The cheapest crafts that get you the next minion slot, in order. "
                                    "The same minion can show up more than once (tier V, then VI...)."}

@@ -11,7 +11,8 @@ from PIL import Image, ImageDraw, ImageChops
 from PySide6.QtWidgets import QLineEdit
 from startscreen import blend
 from accessories import get_resource_display
-from api import InvalidUsernameError, get_skin_info, is_stale, load_forge_prices, load_market_prices, load_skyblock_data
+from api import (InvalidUsernameError, RequestError, get_skin_info, is_stale, load_forge_prices, load_market_prices,
+                 load_museum, load_skyblock_data)
 from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
                   load_shop as load_bits_shop)
 from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_skin_url,

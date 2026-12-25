@@ -46,6 +46,7 @@ FRESH_FOR = {
     "pets": 60 * 60,
     "accessories": 60 * 60,
     "election": 10 * 60,        # votes move all the time while an election is on
+    "museum": 5 * 60,           # switching profiles back and forth asks once
 }
 # seconds to wait on a server before giving up, by how much comes back
 QUICK_TIMEOUT = 10      # one small file: a skin, one NEU item
@@ -59,6 +60,9 @@ DOWNLOAD_WORKERS = 8
 SKYCOFL_WORKERS = 4
 resource_cache = {}     # name -> (time fetched, data)
 uuid_cache = {}         # lowercase username -> uuid, names hardly ever change
+museum_cache = {}       # profile id -> (time fetched, museum)
+# museums kept at once: low RAM, so only the profile on screen + the one before
+MUSEUMS_KEPT = 2
 
 # other files catch these without importing httpx
 HTTPError = httpx.HTTPError
@@ -192,6 +196,36 @@ def get_museum_data(client, profile_id):
     # museum, through my server (one call per profile)
     museum_data = get_from_server(client, f"/museum?profile={profile_id}", "Museum API")
     return museum_data.get("members") or {}
+
+
+def get_museum(client, profile_id, use_saved=True):
+    # one profile's museum, kept so switching back doesn't ask again
+    saved = museum_cache.get(profile_id)
+    if use_saved and saved and time.time() - saved[0] < FRESH_FOR["museum"]:
+        return saved[1]
+    museum = {"profile_id": profile_id, "members": get_museum_data(client, profile_id)}
+    museum_cache[profile_id] = (time.time(), museum)
+
+    # too many kept: drop the oldest
+    while len(museum_cache) > MUSEUMS_KEPT:
+        oldest = None
+        for key, value in museum_cache.items():
+            if oldest is None or value[0] < museum_cache[oldest][0]:
+                oldest = key
+        del museum_cache[oldest]
+    return museum
+
+
+def load_museum(skyblock_data, profile_id):
+    # museum for a profile picked in the menu; None if it's not one of this player's
+    found = False
+    for profile in skyblock_data.get("profiles") or []:
+        if profile.get("profile_id") == profile_id:
+            found = True
+    if not found:
+        return None
+    with make_client() as client:
+        return get_museum(client, profile_id)
 
 
 # ---------- game data (same for every player) ----------
@@ -392,7 +426,7 @@ def load_market_prices():
         return {"bazaar": bazaar_job.result(), "ah": ah_job.result(), "fetched": time.time()}
 
 
-def load_skyblock_data(username):
+def load_skyblock_data(username, profile_id=None):
     #load profile data
     with httpx.Client(
         http2=False,
@@ -414,17 +448,21 @@ def load_skyblock_data(username):
 
         hypixel_data = hypixel_job.result()
 
-        # museum only for the selected profile, that's the one we show
-        museum = None
+        # museum only for the profile we show: the one picked in the menu, else the selected one
+        museum_id = None
         for profile in hypixel_data.get("profiles") or []:
             if profile.get("selected"):
-                try:
-                    museum = {
-                        "profile_id": profile.get("profile_id"),
-                        "members": get_museum_data(client, profile.get("profile_id")),
-                    }
-                except (RuntimeError, httpx.RequestError, ValueError):
-                    museum = None
+                museum_id = profile.get("profile_id")
+        for profile in hypixel_data.get("profiles") or []:
+            if profile_id and profile.get("profile_id") == profile_id:
+                museum_id = profile_id
+
+        museum = None
+        if museum_id:
+            try:
+                museum = get_museum(client, museum_id, use_saved=False)    # a search always asks again
+            except (RuntimeError, httpx.RequestError, ValueError):
+                museum = None
 
         skills_data = skills_job.result()
         prices = prices_job.result()

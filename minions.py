@@ -60,12 +60,15 @@ def get_minion_cost(key, tier, prices, minions_data, depth):
     return total
 
 
-def get_next_tier(minion):
-    # one above the highest tier crafted, None when maxed
-    highest = max(minion["crafted"], default=0)
-    if highest >= minion["max_tier"]:
-        return None
-    return highest + 1
+def get_open_tiers(minion):
+    # tiers not crafted yet that sit right above one you have (or tier I), so skipped tiers count too
+    tiers = []
+    for tier in range(1, minion["max_tier"] + 1):
+        if tier in minion["crafted"]:
+            continue
+        if tier == 1 or tier - 1 in minion["crafted"]:
+            tiers.append(tier)
+    return tiers
 
 
 def price_upgrade(minion, tier, prices, minions_data, items_info):
@@ -95,16 +98,14 @@ def get_upgrade_rank(upgrade):
 
 
 def get_upgrades(categories, prices, minions_data, items_info):
-    # every minion's next tier, cheapest first
+    # every minion's next tier + skipped ones, cheapest first
     upgrades = []
     for entries in categories.values():
         for minion in entries:
-            tier = get_next_tier(minion)
-            if tier is None:
-                continue
-            upgrade = price_upgrade(minion, tier, prices, minions_data, items_info)
-            if upgrade is not None:
-                upgrades.append(upgrade)
+            for tier in get_open_tiers(minion):
+                upgrade = price_upgrade(minion, tier, prices, minions_data, items_info)
+                if upgrade is not None:
+                    upgrades.append(upgrade)
     upgrades.sort(key=get_upgrade_rank)
     return upgrades
 
@@ -113,15 +114,13 @@ def get_slot_plan(categories, needed, prices, minions_data, items_info):
     # cheapest crafts to reach the next slot; one minion can go up more than one tier
     if not needed:
         return None
-    waiting = {}
+    waiting = {}        # (minion id, tier) -> upgrade
     for entries in categories.values():
         for minion in entries:
-            tier = get_next_tier(minion)
-            if tier is None:
-                continue
-            upgrade = price_upgrade(minion, tier, prices, minions_data, items_info)
-            if upgrade is not None and not upgrade["unpriced"]:
-                waiting[minion["id"]] = upgrade
+            for tier in get_open_tiers(minion):
+                upgrade = price_upgrade(minion, tier, prices, minions_data, items_info)
+                if upgrade is not None and not upgrade["unpriced"]:
+                    waiting[(minion["id"], tier)] = upgrade
     crafts = []
     total = 0
     while len(crafts) < needed and waiting:
@@ -132,11 +131,13 @@ def get_slot_plan(categories, needed, prices, minions_data, items_info):
         upgrade = waiting.pop(best)
         crafts.append(upgrade)
         total += upgrade["cost"]
+        # the tier above opens up, unless it's already crafted or waiting
         minion = upgrade["minion"]
-        if upgrade["tier"] < minion["max_tier"]:
-            following = price_upgrade(minion, upgrade["tier"] + 1, prices, minions_data, items_info)
+        tier = upgrade["tier"] + 1
+        if tier <= minion["max_tier"] and tier not in minion["crafted"] and (minion["id"], tier) not in waiting:
+            following = price_upgrade(minion, tier, prices, minions_data, items_info)
             if following is not None and not following["unpriced"]:
-                waiting[best] = following
+                waiting[(minion["id"], tier)] = following
     if len(crafts) < needed:
         return None            # not enough priced crafts left to get there
     return {"crafts": crafts, "cost": total}
