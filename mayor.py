@@ -1,4 +1,4 @@
-# Current SkyBlock mayor + minister, and when the term ends.
+# Current SkyBlock mayor + minister, when the term ends, and who's winning the open election.
 
 import re
 import time
@@ -31,6 +31,30 @@ def term_end(now=None):
     return end
 
 
+def get_votes(candidate):
+    return candidate["votes"]
+
+
+def read_candidates(current):
+    # open election: candidates by votes, most first, with their share; None when no election is on
+    if not current:
+        return None
+    total = 0
+    for candidate in current.get("candidates") or []:
+        total += candidate.get("votes") or 0
+    candidates = []
+    for candidate in current.get("candidates") or []:
+        votes = candidate.get("votes") or 0
+        perks = []
+        for candidate_perk in candidate.get("perks") or []:
+            # minister = the one perk they keep if they come second
+            perks.append((candidate_perk["name"], bool(candidate_perk.get("minister"))))
+        candidates.append({"name": candidate["name"], "votes": votes,
+                           "share": votes / total if total else 0, "perks": perks})
+    candidates.sort(key=get_votes, reverse=True)
+    return {"year": current.get("year"), "candidates": candidates}
+
+
 def read_election(election):
     # Hypixel's election answer (fetched in api.py) -> what the mayor label shows
     mayor = election["mayor"]
@@ -47,7 +71,8 @@ def read_election(election):
     return {"name": mayor["name"],
             "perks": perks,
             "minister": minister,
-            "ends": term_end()}
+            "ends": term_end(),
+            "election": read_candidates(election.get("current"))}
 
 
 def time_left(seconds):

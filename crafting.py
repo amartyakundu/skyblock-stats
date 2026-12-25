@@ -8,6 +8,9 @@ import json
 import os
 
 from forge import load_recipes
+
+# stars a piece needs before it can be prestiged
+PRESTIGE_STARS = 10
 from items import PET_RARITIES, get_bazaar_id, get_item_name, get_item_rarity, recipe_id
 from prices import get_buy_price
 
@@ -196,10 +199,10 @@ def price_recipe(item_id, recipe, prices, settings, items_info, depth, seen):
         owned = settings.get("owned")
         if owned and owned["id"] == get_previous_piece(item_id):
             first = owned["stars"] + 1
-        if first <= 10:
+        if first <= PRESTIGE_STARS:
             stars = {"how": "stars", "inputs": add_star_costs(recipe["stars"], first)}
             parts = price_recipe(item_id, stars, prices, settings, items_info, depth, seen)
-            name = "Star 10" if first == 10 else f"Stars {first}–10"
+            name = f"Star {PRESTIGE_STARS}" if first == PRESTIGE_STARS else f"Stars {first}–{PRESTIGE_STARS}"
             materials.insert(1, {
                 "id": "STARS", "name": name, "count": 1, "price": parts["cost"],
                 "total": parts["cost"], "source": "stars", "parts": parts,

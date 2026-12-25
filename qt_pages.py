@@ -336,9 +336,15 @@ def slot_color(item):
     return blend(colour, EMPTY_SLOT, 0.68) if colour else EMPTY_SLOT
 
 
+# dungeon score needed for each end-of-run grade, below 100 is D
+SCORE_GRADES = ((300, "§6S+"), (270, "§eS"), (230, "§aA"), (160, "§9B"), (100, "§5C"))
+# networth donut: the biggest 5 parts + "Other"
+DONUT_SLICES = 6
+
+
 def get_score_grade(score):
     # dungeon score -> coloured grade, like the end-of-run screen
-    for minimum, grade in ((300, "§6S+"), (270, "§eS"), (230, "§aA"), (160, "§9B"), (100, "§5C")):
+    for minimum, grade in SCORE_GRADES:
         if score >= minimum:
             return grade
     return "§cD"
@@ -1555,8 +1561,9 @@ class Pages:
         parts = [("Purse", networth["purse"]), ("Bank", networth["bank"])]
         parts += [(name.replace("_", " ").title(), value) for name, value in networth["containers"].items()]
         parts = sorted((part for part in parts if part[1] > 0), key=lambda part: part[1], reverse=True)
-        if len(parts) > 6:                     # biggest five, the rest as "Other"
-            parts = parts[:5] + [("Other", sum(value for _, value in parts[5:]))]
+        if len(parts) > DONUT_SLICES:          # biggest five, the rest as "Other"
+            biggest = DONUT_SLICES - 1
+            parts = parts[:biggest] + [("Other", sum(value for _, value in parts[biggest:]))]
         colors = DONUT_COLORS[:len(parts)]
 
         size = min(px(220), height - px(90), round(width * 0.45))

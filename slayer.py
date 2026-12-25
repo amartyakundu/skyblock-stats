@@ -3,6 +3,10 @@
 from formatting import get_skill_progress
 
 
+# boss tiers I-V, Hypixel counts them from 0 (boss_kills_tier_0 = tier I)
+SLAYER_TIERS = 5
+
+
 # Hypixel's boss keys -> the names shown in game
 SLAYER_NAMES = {
     "zombie": "Revenant Horror",
@@ -35,7 +39,7 @@ def get_slayer_data(slayer):
         boss_xp = boss_data.get("xp", 0)
 
         tier_kills = []
-        for tier in range(5):
+        for tier in range(SLAYER_TIERS):
             kills = boss_data.get(f"boss_kills_tier_{tier}", 0)
             tier_kills.append(kills)
 

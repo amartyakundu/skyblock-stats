@@ -20,6 +20,10 @@ from textures import TextureLoader, PET_TIER_NUMBERS, HEADS_FOLDER, get_head_fil
 PET_TIERS = ("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
 DONE_FILE = os.path.join(HEADS_FOLDER, "built.txt")   # only there once a whole build finished
 BUILD_FLAG = "--build-heads"   # how the .exe (later) knows to be the head builder
+# first run, the full item list on what may be a slow connection: twice the app's usual wait
+ITEMS_TIMEOUT = 60
+# how much the builder gives way to other programs (higher = lower priority, 19 at most)
+BACKGROUND_NICENESS = 10
 
 
 def skin_url_from_value(value):
@@ -36,7 +40,7 @@ def main():
     os.makedirs(HEADS_FOLDER, exist_ok=True)
 
     # every head item, pet skins included
-    with make_client(60) as client:
+    with make_client(ITEMS_TIMEOUT) as client:
         items = get_items_list(client)
     urls = set()
     pet_heads = loader.load_pet_heads()
@@ -49,7 +53,7 @@ def main():
     print(f"{len(urls)} head items")
 
     # every pet at every rarity (NEU), missing rarities fall back to the nearest one
-    with make_client(30) as client:
+    with make_client() as client:
         pet_types = get_pet_numbers(client).keys()
     requested_heads = set()
     for pet_type in pet_types:
@@ -108,7 +112,7 @@ def main():
 
 
 def lower_priority():
-    return os.nice(10)
+    return os.nice(BACKGROUND_NICENESS)
 
 
 def start_in_background():

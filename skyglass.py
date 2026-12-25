@@ -27,7 +27,7 @@ from build_heads import start_in_background
 from formatting import format_money
 from html import escape
 import textwrap
-from api import load_mayor
+from api import FRESH_FOR, load_mayor
 from mayor import time_left
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
 from paths import DATA_FOLDER, FROZEN
@@ -662,6 +662,11 @@ class Window(QWidget, ui.Pages):
         self.mayor = None
         self.mayor_label = label(top, "", 13, ui.MUTED)
         self.mayor_label.hide()
+        # open election next to it: who's winning on hover
+        self.election_label = label(top, "", 13, ui.MUTED)
+        self.election_label.hide()
+        self.mayor_loaded = 0
+        self.mayor_loading = False
         self.mayor_timer = QTimer(self)
         self.mayor_timer.timeout.connect(self.show_mayor)
         action(top, "☀ / ☾", self.toggle_theme)
@@ -1035,9 +1040,15 @@ class Window(QWidget, ui.Pages):
 
     @Slot(object, object)
     def load_mayor(self):
+        if self.mayor_loading:
+            return
+        self.mayor_loading = True
+
         def loaded(result, error):
+            self.mayor_loading = False
             if result:
                 self.mayor = result
+                self.mayor_loaded = time.time()
                 self.show_mayor()
                 self.mayor_timer.start(60 * 1000)
             else:
@@ -1056,6 +1067,7 @@ class Window(QWidget, ui.Pages):
         if left <= 0:
             self.mayor_timer.stop()
             self.mayor_label.setText("New mayor...")
+            self.election_label.hide()
             QTimer.singleShot(60 * 1000, self.load_mayor)
             return
         self.mayor_label.setText(f"Mayor {self.mayor['name']}  ·  {time_left(left)}")
@@ -1068,6 +1080,27 @@ class Window(QWidget, ui.Pages):
         lines += ["", "Leaves " + time.strftime("%a %d %b, %H:%M", time.localtime(self.mayor["ends"]))]
         self.mayor_label.hover_item = {"html": "<br>".join(lines)}
         self.mayor_label.show()
+        self.show_election()
+
+    def show_election(self):
+        # "Election: Aatrox 62%" with every candidate's votes and perks in a hover box
+        election = self.mayor.get("election")
+        if not election or not election["candidates"]:
+            self.election_label.hide()
+            return
+        if time.time() - self.mayor_loaded > FRESH_FOR["election"]:
+            self.load_mayor()                # fresh vote counts
+        leader = election["candidates"][0]
+        self.election_label.setText(f"Election: {leader['name']} {leader['share']:.0%}")
+        lines = [f"<b>Election, year {election['year']}</b>"]
+        for place, candidate in enumerate(election["candidates"], 1):
+            lines.append(f"{place}. <b>{escape(candidate['name'])}</b>  {candidate['votes']:,} votes  ({candidate['share']:.1%})")
+            for name, minister in candidate["perks"]:
+                lines.append("&nbsp;&nbsp;&nbsp;" + escape(name) + ("  (if minister)" if minister else ""))
+        lines += ["", "Winner takes over " + time.strftime("%a %d %b, %H:%M", time.localtime(self.mayor["ends"])),
+                  "Second place becomes minister with their \"if minister\" perk"]
+        self.election_label.hover_item = {"html": "<br>".join(lines)}
+        self.election_label.show()
 
     def deliver(self, result, error):
         self.sender().callback(result, error)

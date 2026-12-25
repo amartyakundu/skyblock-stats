@@ -5,6 +5,10 @@ from itertools import accumulate
 from formatting import get_skill_progress
 
 
+# floors 1-7, plus Entrance as floor 0 on normal mode (master mode has no Entrance)
+TOP_FLOOR = 7
+
+
 # XP per level (1-50), shared by Catacombs and dungeon classes.
 # Source: https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/blob/master/constants/leveling.json
 DUNGEON_XP = (
@@ -88,10 +92,10 @@ def get_dungeons_data(dungeons):
         "highest_floor_normal": catacombs.get("highest_tier_completed"),
         "highest_floor_master": master_catacombs.get("highest_tier_completed"),
         "normal_floors": get_dungeon_floors(
-            catacombs, "F", range(8)
+            catacombs, "F", range(TOP_FLOOR + 1)
         ),
         "master_floors": get_dungeon_floors(
-            master_catacombs, "M", range(1, 8)
+            master_catacombs, "M", range(1, TOP_FLOOR + 1)
         ),
     }
 

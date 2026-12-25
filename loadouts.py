@@ -3,8 +3,10 @@ from pets import format_pet
 
 
 ARMOR = ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS")
+# necklace, cloak, belt, gloves
+EQUIPMENT_SLOTS = 4
 equipment_keys = []
-for i in range(1, 5):
+for i in range(1, EQUIPMENT_SLOTS + 1):
     equipment_keys.append(f"EQUIPMENT_SLOT_{i}")
 EQUIPMENT = tuple(equipment_keys)
 STATS = [

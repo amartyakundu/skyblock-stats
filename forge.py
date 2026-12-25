@@ -16,6 +16,14 @@ RECIPES_FILE = os.path.join(HERE, "forge_recipes.json")
 
 # Heart of the Mountain xp needed for tiers 1 to 10
 HOTM_XP = [0, 3000, 12000, 37000, 97000, 197000, 347000, 557000, 847000, 1247000]
+# forge opens at HOTM 2, one more slot per tier up to 7
+FORGE_OPENS_AT = 2
+MAX_FORGE_SLOTS = 7
+# Quick Forge perk: 10% off forge time + 0.5% per level, maxed at level 20 = 30%
+QUICK_FORGE_BASE = 0.10
+QUICK_FORGE_PER_LEVEL = 0.005
+QUICK_FORGE_MAX_LEVEL = 20
+QUICK_FORGE_MAX = 0.30
 
 DEFAULT_SETTINGS = {
     "buy": "insta_buy",        # materials: "insta_buy" or "buy_order"
@@ -111,9 +119,9 @@ def get_forge_speedup(level):
     # Quick Forge: 10% + 0.5% per level, and level 20 jumps to 30%
     if level <= 0:
         return 0
-    if level >= 20:
-        return 0.30
-    return 0.10 + 0.005 * level
+    if level >= QUICK_FORGE_MAX_LEVEL:
+        return QUICK_FORGE_MAX
+    return QUICK_FORGE_BASE + QUICK_FORGE_PER_LEVEL * level
 
 
 def get_collection_tiers(member, collections_resource):
@@ -136,9 +144,9 @@ def get_collection_tiers(member, collections_resource):
 
 def get_forge_slots(hotm):
     # one slot per HOTM tier from 2 (where the Forge opens) up to 7
-    if hotm < 2:
+    if hotm < FORGE_OPENS_AT:
         return 0
-    return min(hotm, 7)
+    return min(hotm, MAX_FORGE_SLOTS)
 
 
 def get_forge_count(player, settings):

@@ -45,7 +45,18 @@ FRESH_FOR = {
     "collections": 60 * 60,
     "pets": 60 * 60,
     "accessories": 60 * 60,
+    "election": 10 * 60,        # votes move all the time while an election is on
 }
+# seconds to wait on a server before giving up, by how much comes back
+QUICK_TIMEOUT = 10      # one small file: a skin, one NEU item
+TIMEOUT = 15            # Mojang and Hypixel lists: versions, packs, election
+SLOW_TIMEOUT = 30       # player profiles and price lists, a few MB each
+ZIP_TIMEOUT = 120       # zips: NEU repo (~25 MB), Hypixel's texture pack
+MINECRAFT_TIMEOUT = 180  # the whole Minecraft game file, first run only
+# downloads at once: 8 was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
+DOWNLOAD_WORKERS = 8
+# SkyCofl sales asks at once: 4 keeps well under its limit of 100 a minute
+SKYCOFL_WORKERS = 4
 resource_cache = {}     # name -> (time fetched, data)
 uuid_cache = {}         # lowercase username -> uuid, names hardly ever change
 
@@ -85,7 +96,7 @@ def try_fetch(fetch, client):
 
 # ---------- plain requests ----------
 
-def make_client(timeout=30):
+def make_client(timeout=SLOW_TIMEOUT):
     return httpx.Client(timeout=timeout)
 
 
@@ -103,11 +114,10 @@ def download(url, timeout):
     return response.content
 
 
-def download_all(urls, save, workers=8):
+def download_all(urls, save, workers=DOWNLOAD_WORKERS):
     # many files at once, save(url, content) for each one that arrives; failed ones are skipped
-    # waiting on the internet doesn't block Python, so threads help here;
-    # 8 at once was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
-    with httpx.Client(timeout=10) as client, ThreadPoolExecutor(max_workers=min(workers, len(urls))) as pool:
+    # waiting on the internet doesn't block Python, so threads help here
+    with httpx.Client(timeout=QUICK_TIMEOUT) as client, ThreadPoolExecutor(max_workers=min(workers, len(urls))) as pool:
         def fetch_one(url):
             try:
                 response = client.get(url)
@@ -162,7 +172,7 @@ def get_minecraft_uuid(client, username):
 
 def get_skin_info(uuid):
     # uuid -> (skin url, slim arms?) from Mojang. Raises on network errors.
-    response = httpx.get(MOJANG_PROFILE_URL + uuid.replace("-", ""), timeout=10)
+    response = httpx.get(MOJANG_PROFILE_URL + uuid.replace("-", ""), timeout=QUICK_TIMEOUT)
     response.raise_for_status()
     for prop in response.json().get("properties") or []:
         if prop.get("name") == "textures":
@@ -241,7 +251,7 @@ def get_accessory_constants(client):
 
 def get_neu_item(file_name):
     # one NEU item file, None if it doesn't exist; raises RequestError when offline
-    response = httpx.get(NEU_REPO + "items/" + file_name.replace(";", "%3B") + ".json", timeout=10)
+    response = httpx.get(NEU_REPO + "items/" + file_name.replace(";", "%3B") + ".json", timeout=QUICK_TIMEOUT)
     if response.status_code != 200:
         return None
     return response.json()
@@ -249,12 +259,12 @@ def get_neu_item(file_name):
 
 def download_neu_repo():
     # the whole NEU repo as a zip (~25 MB), for build_recipes.py
-    return httpx.get(NEU_REPO_ZIP, timeout=120, follow_redirects=True).content
+    return httpx.get(NEU_REPO_ZIP, timeout=ZIP_TIMEOUT, follow_redirects=True).content
 
 
 def load_mayor():
     # current mayor + minister (no key needed)
-    with httpx.Client(timeout=15) as client:
+    with httpx.Client(timeout=TIMEOUT) as client:
         return read_election(get_json(client, ELECTION_URL, "Election API"))
 
 
@@ -262,16 +272,16 @@ def load_mayor():
 
 def get_minecraft_client(version_id):
     # Mojang's download info for one version's game file, None if Mojang doesn't list it
-    manifest = httpx.get(VERSION_MANIFEST_URL, timeout=15).json()
+    manifest = httpx.get(VERSION_MANIFEST_URL, timeout=TIMEOUT).json()
     for version_data in manifest["versions"]:
         if version_data["id"] == version_id:
-            return httpx.get(version_data["url"], timeout=15).json()["downloads"]["client"]
+            return httpx.get(version_data["url"], timeout=TIMEOUT).json()["downloads"]["client"]
     return None
 
 
 def get_pack_list():
     # Hypixel's official resource packs
-    response = httpx.get(HYPIXEL_PACKS_URL, timeout=15)
+    response = httpx.get(HYPIXEL_PACKS_URL, timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()["packs"]
 
@@ -309,8 +319,7 @@ def get_week_sales(client, item_id):
 
 
 def get_ah_sales(client, item_ids):
-    # 4 at a time keeps well under SkyCofl's limit (100 a minute)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=SKYCOFL_WORKERS) as pool:
         def fetch_week_sales(item_id):
             return get_week_sales(client, item_id)
 
@@ -350,7 +359,8 @@ def fetch_accessories(c):
 
 def load_forge_prices():
     # Everything the forge page needs that isn't the player: bazaar, AH, sales, collections.
-    with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=3) as pool:
+    # one thread per job: bazaar, AH, collections
+    with httpx.Client(timeout=SLOW_TIMEOUT) as client, ThreadPoolExecutor(max_workers=3) as pool:
         bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client)
         ah_job = pool.submit(try_fetch, fetch_ah_prices, client)
         collections_job = pool.submit(try_fetch, fetch_collections, client)
@@ -375,7 +385,8 @@ def load_forge_prices():
 
 def load_market_prices():
     # bazaar + lowest BINs for the craft and bits pages; shares the forge page's cache
-    with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=2) as pool:
+    # one thread per job: bazaar, AH
+    with httpx.Client(timeout=SLOW_TIMEOUT) as client, ThreadPoolExecutor(max_workers=2) as pool:
         bazaar_job = pool.submit(get_cached, "bazaar", get_bazaar, client)
         ah_job = pool.submit(get_cached, "ah_prices", get_ah_prices, client)
         return {"bazaar": bazaar_job.result(), "ah": ah_job.result(), "fetched": time.time()}
@@ -385,8 +396,8 @@ def load_skyblock_data(username):
     #load profile data
     with httpx.Client(
         http2=False,
-        timeout=30
-    ) as client, ThreadPoolExecutor(max_workers=6) as pool:
+        timeout=SLOW_TIMEOUT
+    ) as client, ThreadPoolExecutor(max_workers=6) as pool:    # one thread per job below
         uuid = get_minecraft_uuid(client, username)
 
         # everything below only needs the uuid, so it all runs at once

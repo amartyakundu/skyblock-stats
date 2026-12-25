@@ -169,9 +169,16 @@ REFORGES = {
 
 # ---------- pets ----------
 TIERS = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY_SPECIAL", "ULTIMATE"]
-SPECIAL_LEVELS = {"GOLDEN_DRAGON": 200, "JADE_DRAGON": 200, "ROSE_DRAGON": 200}
+MAX_PET_LEVEL = 100
+MAX_DRAGON_LEVEL = 200     # golden, jade and rose dragons go past 100
+SPECIAL_LEVELS = {"GOLDEN_DRAGON": MAX_DRAGON_LEVEL, "JADE_DRAGON": MAX_DRAGON_LEVEL, "ROSE_DRAGON": MAX_DRAGON_LEVEL}
 SOULBOUND_PETS = ["GRANDMA_WOLF", "KUUDRA", "BINGO"]
 BLOCKED_CANDY_REDUCE_PETS = ["ENDER_DRAGON", "GOLDEN_DRAGON", "SCATHA", "JADE_DRAGON", "ROSE_DRAGON"]
+# candyUsed is only a count, not which candy: each one taken as 1M XP, same as SkyHelper so totals match other sites
+CANDY_XP = 1_000_000
+# biggest price cut for a candied pet, double at level 100
+CANDY_MAX_CUT = 2_500_000
+CANDY_MAX_CUT_LV100 = 5_000_000
 RARITY_OFFSET = {"COMMON": 0, "UNCOMMON": 6, "RARE": 11, "EPIC": 16, "LEGENDARY": 20,
                  "MYTHIC": 20, "SPECIAL": 20, "VERY_SPECIAL": 20}
 # XP needed for each pet level (all rarities share it, starting at their offset)
@@ -187,7 +194,8 @@ PET_LEVELS = [
 ] + [1886700] * 100
 XP_TO_LEVEL_100 = {}
 for rarity, offset in RARITY_OFFSET.items():
-    XP_TO_LEVEL_100[rarity] = sum(PET_LEVELS[offset:offset + 99])
+    # level 1 to 100 is 99 level-ups
+    XP_TO_LEVEL_100[rarity] = sum(PET_LEVELS[offset:offset + MAX_PET_LEVEL - 1])
 
 
 def get_extra_attributes(item):
@@ -213,11 +221,34 @@ def to_int(value):
 # base_price, soulbound_portion, non_cosmetic
 
 
+# first 10 potato books are Hot Potato Books, the next 5 Fuming
+HOT_POTATO_LIMIT = 10
+# pickonimbus breaks after 2000 blocks, unused = full durability
+PICKONIMBUS_DURABILITY = 2000
+# crown of avarice tops out at 1B coins collected, the "_1B" price
+AVARICE_MAX_COINS = 1_000_000_000
+# max bid on the Dark Auction for each midas weapon: paying that much gets its own price entry
+MIDAS_MAX_BIDS = {
+    "MIDAS_SWORD": (50_000_000, "MIDAS_SWORD_50M"),
+    "STARRED_MIDAS_SWORD": (250_000_000, "STARRED_MIDAS_SWORD_250M"),
+    "MIDAS_STAFF": (100_000_000, "MIDAS_STAFF_100M"),
+    "STARRED_MIDAS_STAFF": (500_000_000, "STARRED_MIDAS_STAFF_500M"),
+}
+# enchanting table stops at Efficiency 5, each level past it is one Sil Ex (Stonk comes with 6)
+EFFICIENCY_WITHOUT_SILEX = 5
+STONK_EFFICIENCY = 6
+# pulse ring: every 50k thunder charge is one Thunder in a Bottle, 5M charge = the max of 100 bottles
+THUNDER_PER_BOTTLE = 50_000
+THUNDER_CHARGE_MAX = 5_000_000
+# dungeon stars 1-5 come from essence, stars 6-10 are master stars
+ESSENCE_STARS = 5
+
+
 def get_potato_books_value(extra, prices, item):
     # Hot Potato Books: first 10 are normal, the rest (up to 5) are fuming
     potato_count = int(extra.get("hot_potato_count", 0))
 
-    hot_count = min(potato_count, 10)
+    hot_count = min(potato_count, HOT_POTATO_LIMIT)
     fuming_count = potato_count - hot_count
 
     hot_value = (
@@ -269,24 +300,18 @@ def get_pickonimbus_value(extra, prices, item):
         return 0
 
     durability = int(extra["pickonimbus_durability"])
-    if durability >= 2000:
+    if durability >= PICKONIMBUS_DURABILITY:
         return 0
 
-    return item["base_price"] * (durability / 2000 - 1)
+    return item["base_price"] * (durability / PICKONIMBUS_DURABILITY - 1)
 
 
 def get_midas_value(extra, prices, item):
     # max-bid midas weapons have their own price
-    midas = {
-        "MIDAS_SWORD": (50_000_000, "MIDAS_SWORD_50M"),
-        "STARRED_MIDAS_SWORD": (250_000_000, "STARRED_MIDAS_SWORD_250M"),
-        "MIDAS_STAFF": (100_000_000, "MIDAS_STAFF_100M"),
-        "STARRED_MIDAS_STAFF": (500_000_000, "STARRED_MIDAS_STAFF_500M"),
-    }
-    if item["id"] not in midas:
+    if item["id"] not in MIDAS_MAX_BIDS:
         return 0
 
-    max_bid, price_id = midas[item["id"]]
+    max_bid, price_id = MIDAS_MAX_BIDS[item["id"]]
     paid = int(extra.get("winning_bid", 0)) + int(extra.get("additional_coins", 0))
     if paid >= max_bid and prices.get(price_id):
         item["base_price"] = prices[price_id]
@@ -302,8 +327,8 @@ def get_avarice_value(extra, prices, item):
 
     zero_price = prices.get("CROWN_OF_AVARICE", 0)
     billion_price = prices.get("CROWN_OF_AVARICE_1B", 0)
-    collected = min(collected, 1_000_000_000)
-    item["base_price"] = zero_price + (billion_price - zero_price) * (collected / 1_000_000_000)
+    collected = min(collected, AVARICE_MAX_COINS)
+    item["base_price"] = zero_price + (billion_price - zero_price) * (collected / AVARICE_MAX_COINS)
 
     return 0
 
@@ -345,8 +370,8 @@ def get_enchantments_value(extra, prices, item):
             level = 1
 
         # efficiency above 5 needs Sil Ex
-        if name == "EFFICIENCY" and level >= 6 and item["id"] not in IGNORE_SILEX:
-            silex_count = level - (6 if item["id"] == "STONK_PICKAXE" else 5)
+        if name == "EFFICIENCY" and level > EFFICIENCY_WITHOUT_SILEX and item["id"] not in IGNORE_SILEX:
+            silex_count = level - (STONK_EFFICIENCY if item["id"] == "STONK_PICKAXE" else EFFICIENCY_WITHOUT_SILEX)
             if silex_count > 0:
                 total += prices.get("SIL_EX", 0) * silex_count * APPLICATION_WORTH["silex"]
 
@@ -396,7 +421,7 @@ def get_simple_upgrades_value(extra, prices, item):
 
     # pulse ring: every 50k thunder charge is one Thunder in a Bottle
     if item["id"] == "PULSE_RING" and to_int(extra.get("thunder_charge", 0)) > 0:
-        bottles = min(to_int(extra["thunder_charge"]), 5_000_000) // 50_000
+        bottles = min(to_int(extra["thunder_charge"]), THUNDER_CHARGE_MAX) // THUNDER_PER_BOTTLE
         total += prices.get("THUNDER_IN_A_BOTTLE", 0) * bottles * APPLICATION_WORTH["thunder_in_a_bottle"]
 
     return total
@@ -493,10 +518,11 @@ def get_master_stars_value(extra, prices, item):
     #stars 6-10 are master stars
     upgrade_costs = item["info"].get("upgrade_costs")
     level = get_upgrade_level(extra)
-    if not upgrade_costs or level <= 5 or len(upgrade_costs) > 5:
+    # items with more than 5 upgrade costs (Kuudra armour) star past 5 without master stars
+    if not upgrade_costs or level <= ESSENCE_STARS or len(upgrade_costs) > ESSENCE_STARS:
         return 0
 
-    master_star_count = min(level - 5, 5)
+    master_star_count = min(level - ESSENCE_STARS, len(MASTER_STARS))
     total = 0
     for star_id in MASTER_STARS[:master_star_count]:
         total += prices.get(star_id, 0) * APPLICATION_WORTH["master_star"]
@@ -782,9 +808,10 @@ def get_item_value(item_data, prices, items_info, non_cosmetic=False):
 def get_pet_level(pet):
     #level from XP: each rarity starts at a different point in PET_LEVELS
     pet_type = pet.get("type")
-    max_level = SPECIAL_LEVELS.get(pet_type, 100)
+    max_level = SPECIAL_LEVELS.get(pet_type, MAX_PET_LEVEL)
     rarity = "COMMON" if pet_type == "BINGO" else get_boosted_tier(pet)
-    offset = RARITY_OFFSET.get(rarity, 20)
+    # unknown rarity: counted as legendary
+    offset = RARITY_OFFSET.get(rarity, RARITY_OFFSET["LEGENDARY"])
     levels = PET_LEVELS[offset:offset + max_level - 1]
 
     level = 1
@@ -832,15 +859,15 @@ def get_pet_value(pet, prices, non_cosmetic=False):
         lvl_100 = max(prices.get(f"LVL_100_{skinned_id}", 0), lvl_100)
         lvl_200 = max(prices.get(f"LVL_200_{skinned_id}", 0), lvl_200)
 
-    base_price = lvl_100 if level["level"] <= 100 else (lvl_200 or lvl_100)
+    base_price = lvl_100 if level["level"] <= MAX_PET_LEVEL else (lvl_200 or lvl_100)
 
-    if level["level"] < 100 and level["xp_max"] and level["xp_max_to_100"]:
+    if level["level"] < MAX_PET_LEVEL and level["xp_max"] and level["xp_max_to_100"]:
         per_xp = (lvl_100 - lvl_1) / level["xp_max_to_100"]
         if per_xp:
             base_price = per_xp * level["xp"] + lvl_1
 
-    if 100 < level["level"] < 200:
-        per_level = (lvl_200 - lvl_100) / 100
+    if MAX_PET_LEVEL < level["level"] < MAX_DRAGON_LEVEL:
+        per_level = (lvl_200 - lvl_100) / (MAX_DRAGON_LEVEL - MAX_PET_LEVEL)
         if per_level:
             base_price = per_level * int(str(level["level"])[1:]) + lvl_100
 
@@ -860,9 +887,9 @@ def get_pet_value(pet, prices, non_cosmetic=False):
 
     # candied pets sell for less
     candy_used = pet.get("candyUsed") or 0
-    xp_without_candy = pet["exp"] - candy_used * 1_000_000
+    xp_without_candy = pet["exp"] - candy_used * CANDY_XP
     if candy_used > 0 and pet_type not in BLOCKED_CANDY_REDUCE_PETS and xp_without_candy < level["xp_max"]:
-        max_reduction = 5_000_000 if level["level"] == 100 else 2_500_000
+        max_reduction = CANDY_MAX_CUT_LV100 if level["level"] == MAX_PET_LEVEL else CANDY_MAX_CUT
         extra_price -= min(base_price * (1 - APPLICATION_WORTH["pet_candy"]), max_reduction)
 
     return {"price": base_price + extra_price, "soulbound": soulbound, "soulbound_portion": 0}

@@ -22,6 +22,12 @@ MAGICAL_POWER = {
 RARITY_ORDER = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
                 "SPECIAL", "VERY_SPECIAL"]
 RECOMB_ID = "RECOMBOBULATOR_3000"
+# a recombobulator works up to mythic (mythic -> divine), not on divine or special ones
+RECOMB_RARITIES = RARITY_ORDER[:RARITY_ORDER.index("DIVINE")]
+# abicase: 1 magical power per 2 Abiphone contacts
+CONTACTS_PER_POWER = 2
+# Rift Prism, eaten in the Rift: flat 11 magical power
+RIFT_PRISM_POWER = 11
 
 
 def get_rarity_key(rarity_name):
@@ -54,7 +60,7 @@ def get_magical_power(rarity_key, accessory_id):
 
 def next_rarity(rarity_key):
     # one rarity up (what a recombobulator does)
-    if rarity_key not in RARITY_ORDER[:6]:
+    if rarity_key not in RECOMB_RARITIES:
         return None
     return RARITY_ORDER[RARITY_ORDER.index(rarity_key) + 1]
 
@@ -253,9 +259,9 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
             break
     if has_abicase:
         contacts = ((player.get("nether_island_player_data") or {}).get("abiphone") or {}).get("active_contacts") or []
-        magical_power += len(contacts) // 2
+        magical_power += len(contacts) // CONTACTS_PER_POWER
     if ((player.get("rift") or {}).get("access") or {}).get("consumed_prism"):
-        magical_power += 11
+        magical_power += RIFT_PRISM_POWER
 
     # ---- what's missing, with prices ----
     counted_families = []

@@ -4,6 +4,13 @@ import io
 import nbtlib
 
 
+# player inventory: 9 hotbar slots + 27 above them
+INVENTORY_SLOTS = 36
+HOTBAR_SLOTS = 9
+# ender chest page: 5 rows of 9
+ENDER_CHEST_PAGE = 45
+
+
 def decode_inventory_data(encoded_data):
     raw_data = base64.b64decode(encoded_data)
 
@@ -37,16 +44,16 @@ def get_inventory_grid(inventory_data):
     from gear import get_item_display_data
 
     raw_items = list(get_inventory_items(inventory_data["data"]))
-    raw_items += [None] * (36 - len(raw_items))      # pad short lists
+    raw_items += [None] * (INVENTORY_SLOTS - len(raw_items))      # pad short lists
 
     slots = []
-    for item in raw_items[:36]:
+    for item in raw_items[:INVENTORY_SLOTS]:
         display = get_item_display_data(item, "")
         display["count"] = int(item.get("Count", 1)) if item else 0   # stack size
         slots.append(display)
 
     # slots 0-8 = hotbar, 9-35 = the 3 rows above it
-    return {"main": slots[9:], "hotbar": slots[:9]}
+    return {"main": slots[HOTBAR_SLOTS:], "hotbar": slots[:HOTBAR_SLOTS]}
 
 
 def get_inventory_data(player):
@@ -88,8 +95,8 @@ def get_ender_chest(inventory):
         return []
     slots = get_slots(data)
     pages = []
-    for start in range(0, len(slots), 45):
-        pages.append(slots[start:start + 45])
+    for start in range(0, len(slots), ENDER_CHEST_PAGE):
+        pages.append(slots[start:start + ENDER_CHEST_PAGE])
     return pages
 
 

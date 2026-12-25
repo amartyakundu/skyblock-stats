@@ -3,7 +3,7 @@
 # Pet stats and the full pet list come from the NEU repo (MIT):
 # https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO
 
-from networth import PET_LEVELS, RARITY_OFFSET, SPECIAL_LEVELS, TIERS, get_boosted_tier
+from networth import MAX_PET_LEVEL, PET_LEVELS, RARITY_OFFSET, SPECIAL_LEVELS, TIERS, get_boosted_tier
 
 
 CUSTOM_PET_NAMES = {
@@ -33,8 +33,9 @@ def get_rarity_rank(rarity):
 
 def get_pet_level_progress(pet_type, rarity, exp):
     #level + XP into the next level
-    max_level = SPECIAL_LEVELS.get(pet_type, 100)
-    offset = RARITY_OFFSET.get("COMMON" if pet_type == "BINGO" else rarity, 20)
+    max_level = SPECIAL_LEVELS.get(pet_type, MAX_PET_LEVEL)
+    # unknown rarity: counted as legendary
+    offset = RARITY_OFFSET.get("COMMON" if pet_type == "BINGO" else rarity, RARITY_OFFSET["LEGENDARY"])
     levels = PET_LEVELS[offset:offset + max_level - 1]
 
     level = 1
@@ -66,7 +67,8 @@ def get_pet_stats(pet_numbers, pet_type, rarity, level):
 
     level_1 = (table.get("1") or {}).get("statNums") or {}
     level_100 = (table.get("100") or {}).get("statNums") or {}
-    progress = (min(level, 100) - 1) / 99
+    # 0 at level 1, 1 at level 100
+    progress = (min(level, MAX_PET_LEVEL) - 1) / (MAX_PET_LEVEL - 1)
 
     stats = {}
     for stat, value_100 in level_100.items():

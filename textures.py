@@ -25,7 +25,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw
 
-from api import HTTPError, RequestError, download, download_all, get_minecraft_client, get_neu_item, get_pack_list
+from api import (DOWNLOAD_WORKERS, MINECRAFT_TIMEOUT, QUICK_TIMEOUT, ZIP_TIMEOUT, HTTPError, RequestError,
+                 download, download_all, get_minecraft_client, get_neu_item, get_pack_list)
 from paths import DATA_FOLDER
 
 
@@ -146,7 +147,7 @@ class TextureLoader:
             raise StopIteration     # Mojang doesn't list our version
         if on_status:
             on_status("Downloading Minecraft's item pictures (first time only)...")
-        content = download(client["url"], 180)
+        content = download(client["url"], MINECRAFT_TIMEOUT)
         if hashlib.sha1(content).hexdigest() != client["sha1"]:
             return None     # broken download: try again next launch
 
@@ -177,7 +178,7 @@ class TextureLoader:
             if not os.path.exists(pack_file):
                 if on_status:
                     on_status("Downloading Hypixel's texture pack (first time only)...")
-                content = download(version["url"], 120)
+                content = download(version["url"], ZIP_TIMEOUT)
                 with open(pack_file, "wb") as file:
                     file.write(content)
             return pack_file
@@ -301,7 +302,7 @@ class TextureLoader:
         if not wanted:
             return
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
             results = list(pool.map(self.fetch_pet_head, set(wanted)))
         for file_name, url in results:
             if url is not False:
@@ -748,7 +749,7 @@ class TextureLoader:
         cache_file = os.path.join(CACHE_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
 
         if not os.path.exists(cache_file):
-            save_file(cache_file, download(skin_url.replace("http://", "https://"), 10))
+            save_file(cache_file, download(skin_url.replace("http://", "https://"), QUICK_TIMEOUT))
 
         return Image.open(cache_file).convert("RGBA")
 

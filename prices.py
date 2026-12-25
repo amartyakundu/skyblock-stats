@@ -10,6 +10,12 @@
 from items import get_bazaar_id
 
 BAZAAR_TAX = 0.0125      # 1.25% off every bazaar sale (less with the Bazaar Flipper upgrade)
+# AH listing fee: (sold for under this, fee), past the last one AH_TOP_FEE
+AH_LISTING_FEES = [(10_000_000, 0.01), (100_000_000, 0.02)]
+AH_TOP_FEE = 0.025
+# 1% more when collecting coins from a sale over 1M
+AH_CLAIM_TAX = 0.01
+AH_CLAIM_TAX_FROM = 1_000_000
 
 
 def get_bazaar_prices(bazaar):
@@ -35,13 +41,12 @@ def get_bazaar_prices(bazaar):
 
 def get_ah_tax(price):
     # listing fee (1% / 2% / 2.5% by price) + 1% when collecting anything over 1M
-    if price < 10_000_000:
-        listing = 0.01
-    elif price < 100_000_000:
-        listing = 0.02
-    else:
-        listing = 0.025
-    claim = 0.01 if price > 1_000_000 else 0
+    listing = AH_TOP_FEE
+    for under, fee in AH_LISTING_FEES:
+        if price < under:
+            listing = fee
+            break
+    claim = AH_CLAIM_TAX if price > AH_CLAIM_TAX_FROM else 0
     return price * (listing + claim)
 
 

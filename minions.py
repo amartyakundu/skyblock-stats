@@ -5,6 +5,8 @@ from pathlib import Path
 from items import get_bazaar_id, get_item_name
 
 
+# every player starts with 5 minion slots, +1 at each unique-minion count below
+BASE_MINION_SLOTS = 5
 SLOT_THRESHOLDS = [5, 15, 30, 50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 300,
                    350, 400, 450, 500, 550, 600, 650, 700]
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
@@ -169,7 +171,7 @@ def get_minions(profile, minions_data, prices=None, items_info=None):
     slot_flags = []
     for slot_threshold in SLOT_THRESHOLDS:
         slot_flags.append(unique >= slot_threshold)
-    slots = 5 + sum(slot_flags)
+    slots = BASE_MINION_SLOTS + sum(slot_flags)
     needed = None
     for slot_threshold in SLOT_THRESHOLDS:
         if slot_threshold > unique:
