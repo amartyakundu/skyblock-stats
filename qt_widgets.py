@@ -3,11 +3,27 @@ from PySide6.QtCore import Qt, QCoreApplication, QEvent, QRectF, QPointF, QVaria
 from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF, QPainter, QPicture, QPen, QColor, QPixmap, QImage
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget, QLabel, QPushButton, QSizePolicy, QGraphicsOpacityEffect
 import qt_pages as ui
+from gear import MASTER_STAR_SYMBOLS
+
+# master star count -> its symbol (1 -> ➊)
+MASTER_SYMBOLS = {number: symbol for symbol, number in MASTER_STAR_SYMBOLS.items()}
 
 
 def pix(image):
     rgba = image.convert("RGBA")
     return QPixmap.fromImage(QImage(rgba.tobytes(), *rgba.size, QImage.Format_RGBA8888))
+
+
+def star_text(item):
+    # stars back on the name like in-game: gold ✪ then a red master star number
+    stars = item.get("stars") or 0
+    if not stars:
+        return ""
+    text = " §6§l" + "✪" * stars
+    master = item.get("master_stars") or 0
+    if master:
+        text += "§c§l" + MASTER_SYMBOLS[master]
+    return text
 
 
 def lore(item):
@@ -31,7 +47,7 @@ def lore(item):
                 rows.append("<br>Missing " + name)
         return "".join(rows)
     code = ui.RARITY_CODES.get(item.get("rarity"), "§f")
-    lines = [code + "§l" + item["name"]] + list(item.get("lore") or [])
+    lines = [code + "§l" + item["name"] + star_text(item)] + list(item.get("lore") or [])
     if item.get("count", 1) > 1:
         lines.append(f"Quantity §e{item['count']:,}")
     rows = []

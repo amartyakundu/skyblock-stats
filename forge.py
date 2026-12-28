@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from collection_tiers import get_coop_collections
 from items import get_item_name, get_item_rarity
 from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
 
@@ -124,21 +125,29 @@ def get_forge_speedup(level):
     return QUICK_FORGE_BASE + QUICK_FORGE_PER_LEVEL * level
 
 
-def get_collection_tiers(member, collections_resource):
-    # collection name ("Mithril") -> (tier reached, top tier); None when the collection API is off
-    counts = member.get("collection")
-    if counts is None or not collections_resource:
+def get_collection_tiers(profile, collections_resource):
+    # collection name ("Mithril") -> (tier reached, top tier) for the whole coop
+    # None when there's nothing to go on: no counts (collection API off for everyone) and no unlocked tiers
+    shared = False
+    for member in (profile.get("members") or {}).values():
+        if member.get("collection") is not None or (member.get("player_data") or {}).get("unlocked_coll_tiers"):
+            shared = True
+    if not shared or not collections_resource:
         return None
+    coop = get_coop_collections(profile)
+    counts = coop["amounts"]
     tiers = {}
     for category in collections_resource.get("collections", {}).values():
         for item_id, info in category.get("items", {}).items():
             amount = counts.get(item_id, 0)
-            tier = 0
+            tier = coop["unlocked"].get(item_id, 0)       # a tier the coop already unlocked stays unlocked
             for step in info.get("tiers", []):
                 if amount >= step["amountRequired"]:
-                    tier = step["tier"]
+                    tier = max(tier, step["tier"])
+            # Hypixel keeps old unlocks past today's top tier (Redstone 16, max is 9): capped like the collections page
+            top = info.get("maxTiers", tier)
             # NEU asks for some tiers past the top one (Mithril X, max is IX): the top tier counts
-            tiers[info["name"]] = (tier, info.get("maxTiers", tier))
+            tiers[info["name"]] = (min(tier, top), top)
     return tiers
 
 
@@ -156,7 +165,10 @@ def get_forge_count(player, settings):
     return max(player["slots"], 1)
 
 
-def get_player_forge_info(member, collections_resource, purse, bank):
+def get_player_forge_info(member, collections_resource, purse, bank, profile=None):
+    # profile: the whole coop, for collections (only this member's counts without it)
+    if profile is None:
+        profile = {"members": {"me": member}}
     quick_forge = get_quick_forge(member)
     hotm = get_hotm_tier(member)
     return {
@@ -164,7 +176,7 @@ def get_player_forge_info(member, collections_resource, purse, bank):
         "slots": get_forge_slots(hotm),
         "quick_forge": quick_forge,
         "speedup": get_forge_speedup(quick_forge),
-        "collections": get_collection_tiers(member, collections_resource),
+        "collections": get_collection_tiers(profile, collections_resource),
         "balance": (purse or 0) + (bank or 0),
     }
 

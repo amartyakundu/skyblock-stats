@@ -60,6 +60,7 @@ DOWNLOAD_WORKERS = 8
 SKYCOFL_WORKERS = 4
 resource_cache = {}     # name -> (time fetched, data)
 uuid_cache = {}         # lowercase username -> uuid, names hardly ever change
+name_cache = {}         # uuid -> username, for coop members
 museum_cache = {}       # profile id -> (time fetched, museum)
 # museums kept at once: low RAM, so only the profile on screen + the one before
 MUSEUMS_KEPT = 2
@@ -185,6 +186,38 @@ def get_skin_info(uuid):
             slim = (skin.get("metadata") or {}).get("model") == "slim"
             return skin.get("url"), slim
     return None, False
+
+
+def get_player_name(client, uuid):
+    # uuid -> username from Mojang (coop members only come as uuids)
+    if uuid in name_cache:
+        return name_cache[uuid]
+    response = client.get(MOJANG_PROFILE_URL + uuid.replace("-", ""), timeout=QUICK_TIMEOUT)
+    response.raise_for_status()
+    name = response.json().get("name")
+    name_cache[uuid] = name
+    return name
+
+
+def get_coop_names(client, pool, profiles):
+    # uuid -> username for everyone in a coop with more than one member; failed ones are left out
+    jobs = {}
+    for profile in profiles:
+        members = profile.get("members") or {}
+        if len(members) < 2:
+            continue
+        for uuid in members:
+            if uuid not in jobs:
+                jobs[uuid] = pool.submit(get_player_name, client, uuid)
+    names = {}
+    for uuid, job in jobs.items():
+        try:
+            name = job.result()
+        except (httpx.HTTPError, ValueError):
+            continue
+        if name:
+            names[uuid] = name
+    return names
 
 
 def get_hypixel_data(client, uuid):
@@ -457,6 +490,9 @@ def load_skyblock_data(username, profile_id=None):
             if profile_id and profile.get("profile_id") == profile_id:
                 museum_id = profile_id
 
+        # coop names for the collection hover, asked at once while the museum loads
+        names_job = pool.submit(get_coop_names, client, pool, hypixel_data.get("profiles") or [])
+
         museum = None
         if museum_id:
             try:
@@ -469,6 +505,7 @@ def load_skyblock_data(username, profile_id=None):
         items_info = items_job.result()
         pet_numbers = pets_job.result()
         accessory_constants = misc_job.result()
+        names = names_job.result()
 
     return {
         "uuid": uuid,
@@ -478,6 +515,7 @@ def load_skyblock_data(username, profile_id=None):
         "prices": prices,
         "items_info": items_info,
         "museum": museum,
+        "names": names,
         "pet_numbers": pet_numbers,
         "accessory_constants": accessory_constants,
         "profiles": hypixel_data.get("profiles") or [],

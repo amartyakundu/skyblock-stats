@@ -96,6 +96,31 @@ def boss_collections(member):
     return items
 
 
+def get_coop_collections(profile):
+    # every coop member's counts added up, who got how much, and the highest tier anyone unlocked
+    amounts = {}
+    by_member = {}
+    unlocked = {}
+    for uuid, member in (profile.get("members") or {}).items():
+        left = bool((member.get("profile") or {}).get("deletion_notice"))     # left or got kicked
+        for key, amount in (member.get("collection") or {}).items():
+            amounts[key] = amounts.get(key, 0) + amount
+            if amount > 0:
+                by_member.setdefault(key, []).append({"uuid": uuid, "amount": amount, "left": left})
+        for value in (member.get("player_data") or {}).get("unlocked_coll_tiers") or []:
+            key, _, tier = value.rpartition("_")
+            if tier.isdigit():
+                unlocked[key] = max(unlocked.get(key, 0), int(tier))
+    for shares in by_member.values():
+        shares.sort(key=get_share_order)
+    return {"amounts": amounts, "by_member": by_member, "unlocked": unlocked}
+
+
+def get_share_order(share):
+    # most first
+    return -share["amount"]
+
+
 def get_category_order(k):
     return CATEGORIES.index(k) if k in CATEGORIES else len(CATEGORIES)
 
@@ -108,15 +133,9 @@ def get_collections(profile, member_uuid, resource):
     groups = (resource or {}).get("collections") or {}
     members = profile.get("members") or {}
     mine = members.get(member_uuid, {}).get("collection") or {}
-    amounts = {}
-    unlocked = {}
-    for member in members.values():
-        for key, amount in (member.get("collection") or {}).items():
-            amounts[key] = amounts.get(key, 0) + amount
-        for value in (member.get("player_data") or {}).get("unlocked_coll_tiers") or []:
-            key, _, tier = value.rpartition("_")
-            if tier.isdigit():
-                unlocked[key] = max(unlocked.get(key, 0), int(tier))
+    coop = get_coop_collections(profile)
+    amounts = coop["amounts"]
+    unlocked = coop["unlocked"]
 
     categories = []
     for group in sorted(groups, key=get_category_order):
@@ -142,7 +161,8 @@ def get_collections(profile, member_uuid, resource):
                     target = tier_data["amountRequired"]
                     break
             items.append({"id": key, "name": data.get("name") or key, "amount": amount,
-                          "your_amount": mine.get(key, 0), "tier": tier, "max_tier": maximum,
+                          "your_amount": mine.get(key, 0), "members": coop["by_member"].get(key, []),
+                          "tier": tier, "max_tier": maximum,
                           "next_amount": target, "maxed": maximum > 0 and tier == maximum})
         if items:
             item_flags = []

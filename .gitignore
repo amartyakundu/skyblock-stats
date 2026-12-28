@@ -16,3 +16,4 @@ qt_check.py
 build/
 dist/
 Releases/
+journal.md

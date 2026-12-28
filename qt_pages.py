@@ -2,8 +2,6 @@ from collection_tiers import get_collections
 from minions import get_minions, load_minions
 from inventory import get_slots
 from loadouts import get_loadouts
-import os
-import json
 import io
 import time
 import webbrowser
@@ -13,11 +11,9 @@ from startscreen import blend
 from accessories import get_resource_display
 from api import (InvalidUsernameError, RequestError, get_skin_info, is_stale, load_forge_prices, load_market_prices,
                  load_museum, load_skyblock_data)
-from bits import (DEFAULT_SETTINGS as BITS_DEFAULTS, filter_and_sort as filter_bits, get_bits_rows,
-                  load_shop as load_bits_shop)
-from crafting import (DEFAULT_SETTINGS as CRAFT_DEFAULTS, compare_craft_and_buy, get_skin_url,
-                      search_items, is_currency, get_lower_tiers)
-from forge import (DEFAULT_SETTINGS as FORGE_DEFAULTS, filter_and_sort, format_duration, get_forge_count, get_forge_profits,
+from bits import filter_and_sort as filter_bits, get_bits_rows, load_shop as load_bits_shop
+from crafting import compare_craft_and_buy, get_skin_url, search_items, is_currency, get_lower_tiers
+from forge import (filter_and_sort, format_duration, get_forge_count, get_forge_profits,
                    get_player_forge_info, load_recipes, parse_coins)
 from items import get_bazaar_id, get_pet_parts
 from formatting import format_money, format_level
@@ -26,96 +22,11 @@ from textures import HEAD_ICON_SIZE, LARGE_HEAD_SIZE, TextureLoader, render_head
 from banner import skyblock_scene, SCENES, ISLAND_LEFT
 from skin_render import SkinModel, DEFAULT_YAW, DEFAULT_PITCH
 from storage import (save_last_search, load_last_search, get_saved_age_text,
-                     get_profile_choice, save_profile_choice, SAVE_FOLDER)
-# Everything is drawn with those names, so switching = rebuilding the window.
-THEMES = {
-    "dark": {
-        "BACKGROUND": "#0c1019",      # window
-        "SIDEBAR": "#0f1520",
-        "CARD": "#151c29",
-        "CARD_OUTLINE": "#253043",
-        "ACCENT": "#5de5bd",          # mint: maxed bars, Search button, chosen tab text
-        "ACCENT_TEXT": "#0c1019",     # text on an ACCENT button
-        "SELECTED": "#17312f",        # chosen menu item / segment background
-        "BUTTON": "#1a2232",
-        "BUTTON_HOVER": "#243047",
-        "TEXT": "#f0f4ff",
-        "MUTED": "#a1afc4",
-        "FAINT": "#5d6a80",
-        "GOLD": "#ffd375",
-        "GREEN": "#5de5bd",
-        "BLUE": "#76b6ff",            # bars still levelling
-        "PINK": "#ff8ec6",
-        "LILAC": "#c099ff",
-        "RED": "#ff6b6b",
-        "ROW_HOVER": "#1f2a3c",
-        "EMPTY_SLOT": "#1a2231",
-        "BAR_BACKGROUND": "#263145",
-        "DONUT_COLORS": ["#5de5bd", "#76b6ff", "#c099ff", "#ffd375", "#fa899a", "#667995"],
-        "FLOOR_OUTLINES": {"normal_floors": "#3fbf5f", "master_floors": "#e04848"},
-        # player banner (dusk scene): text sits on a dark fade
-        "LEVEL_COLOR": "#5ee6b8", "BANNER_FADE": (20, 20, 28), "BANNER_NAME": "#ffffff",
-        "BANNER_SUBTEXT": "#c8c8d4", "BANNER_CHIP": (40, 40, 56, 230), "BANNER_TILE": (24, 24, 34, 215),
-        "BANNER_BAR": "#2b2b3a", "BANNER_MENU": ("#16161e", "#282838", "#33334a", "#44445e"),
-        "RARITY_COLORS": {
-            "Common": "#f0f4ff", "Uncommon": "#55ff55", "Rare": "#6b8cff", "Epic": "#c34fd6",
-            "Legendary": "#ffaa00", "Mythic": "#ff55ff", "Divine": "#55ffff",
-            "Special": "#ff5555", "Very Special": "#ff5555",
-        },
-    },
-    "light": {
-        "BACKGROUND": "#eef2f8",
-        "SIDEBAR": "#ffffff",
-        "CARD": "#ffffff",
-        "CARD_OUTLINE": "#d8e0eb",
-        "ACCENT": "#12a37f",
-        "ACCENT_TEXT": "#ffffff",
-        "SELECTED": "#dcf4ec",
-        "BUTTON": "#e6ecf4",
-        "BUTTON_HOVER": "#d8e0eb",
-        "TEXT": "#18202e",
-        "MUTED": "#5c6a80",
-        "FAINT": "#9aa6b8",
-        "GOLD": "#c98a00",
-        "GREEN": "#12a37f",
-        "BLUE": "#2f7de1",
-        "PINK": "#d63f8c",
-        "LILAC": "#7c4ddb",
-        "RED": "#d64545",
-        "ROW_HOVER": "#e8eef6",
-        "EMPTY_SLOT": "#e4eaf2",
-        "BAR_BACKGROUND": "#e0e6ef",
-        "DONUT_COLORS": ["#12a37f", "#2f7de1", "#8b5cf6", "#e0a000", "#e0607a", "#8391a7"],
-        "FLOOR_OUTLINES": {"normal_floors": "#2e9e4a", "master_floors": "#cf3c3c"},
-        # player banner (day scene): text sits on a pale fade
-        "LEVEL_COLOR": "#0f9a77", "BANNER_FADE": (244, 248, 255), "BANNER_NAME": "#18202e",
-        "BANNER_SUBTEXT": "#4a5568", "BANNER_CHIP": (255, 255, 255, 215), "BANNER_TILE": (255, 255, 255, 190),
-        "BANNER_BAR": "#d3deec", "BANNER_MENU": ("#f4f8ff", "#ffffff", "#e6ecf4", "#d8e0eb"),
-        # Minecraft's colours are made for a dark screen: deeper ones read on white
-        "RARITY_COLORS": {
-            "Common": "#4a5568", "Uncommon": "#1f9d45", "Rare": "#2f5fe0", "Epic": "#9431b8",
-            "Legendary": "#d98200", "Mythic": "#cc33c0", "Divine": "#139bb5",
-            "Special": "#d64545", "Very Special": "#d64545",
-        },
-    },
-}
+                     get_profile_choice, save_profile_choice)
+from settings import load_settings, get_setting, save_setting
+from themes import THEMES, resolve_theme
+# Everything is drawn with the theme's colour names, copied in here by apply_theme
 THEME = "dark"
-SETTINGS_FILE = os.path.join(SAVE_FOLDER, "settings.json")
-
-
-def load_settings():
-    try:
-        with open(SETTINGS_FILE, encoding="utf-8") as file:
-            settings = json.load(file)
-    except (OSError, ValueError):
-        return {}
-    return settings if isinstance(settings, dict) else {}
-
-
-def save_settings(settings):
-    os.makedirs(SAVE_FOLDER, exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as file:
-        json.dump(settings, file)
 
 
 def apply_theme(name):
@@ -124,22 +35,9 @@ def apply_theme(name):
     THEME = name if name in THEMES else "dark"
     globals().update(THEMES[THEME])
 
-def resolve_theme(name):
-    if name != "windows":
-        return "light" if name == "light" else "dark"
-    if os.name == "nt":
-        import winreg
-        path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-                if winreg.QueryValueEx(key, "AppsUseLightTheme")[0]:
-                    return "light"
-        except OSError:
-            pass
-    return "dark"
 
 
-apply_theme(resolve_theme(load_settings().get("theme")))
+apply_theme(resolve_theme(get_setting(load_settings(), "theme")))
 smooth = True
 TILE_PICTURES = {}
 DONUT_PICTURES = {}
@@ -194,19 +92,13 @@ MINECRAFT_COLORS = {
     "c": "#ff5555", "d": "#ff55ff", "e": "#ffff55", "f": "#ffffff",
 }
 
-# the bright codes are hard to read on white cards, so light theme darkens them
-LIGHT_CARD_COLORS = {
-    "a": "#1f9d45", "b": "#0f8ea6", "c": "#d23b3b", "d": "#b832b0", "e": "#a68a00",
-    "6": "#c97800", "7": "#5c6a80", "9": "#2f5fe0", "f": "#18202e",
-}
-
 
 def card_color(code, default=None):
     # colour for a "§x" code drawn straight on a card (not inside a dark tooltip)
     if code == "f":
         return TEXT             # white = normal text colour, so theme switches round-trip
-    if THEME == "light" and code in LIGHT_CARD_COLORS:
-        return LIGHT_CARD_COLORS[code]
+    if code in CARD_CODES:
+        return CARD_CODES[code]
     return MINECRAFT_COLORS.get(code, default or TEXT)
 
 # Forge page: option rows (label, setting, [(value, chip text)]) and on/off options
@@ -334,7 +226,7 @@ def make_gear_tile(size, radius, color, flag=None):
 def slot_color(item):
     # an item slot gets a soft tint of its rarity colour; empty slots stay plain
     colour = RARITY_COLORS.get(item.get("rarity")) if item["name"] != "Empty" else None
-    return blend(colour, EMPTY_SLOT, 0.68) if colour else EMPTY_SLOT
+    return blend(colour, EMPTY_SLOT, SLOT_TINT) if colour else EMPTY_SLOT
 
 
 # dungeon score needed for each end-of-run grade, below 100 is D
@@ -629,12 +521,7 @@ class Pages:
     def set_forge_setting(self, key, value):
         self.forge_settings[key] = value
         self.forge_page_index = 0
-        settings = load_settings()
-        settings["forge"] = self.forge_settings
-        try:
-            save_settings(settings)
-        except OSError:
-            pass                           # can't save: still changes, just not remembered
+        save_setting("forge", self.forge_settings)
         self.redraw_forge()
 
     def turn_forge_page(self, step):
@@ -646,7 +533,7 @@ class Pages:
         member = (profile or {}).get("members", {}).get(self.skyblock_data["uuid"], {})
         overview = self.profile_data["overview"]
         player = get_player_forge_info(member, self.forge_prices["collections"],
-                                       overview["purse"], overview["bank"])
+                                       overview["purse"], overview["bank"], profile)
         rows = get_forge_profits(player, self.forge_prices, self.forge_settings,
                                  self.skyblock_data.get("items_info"))
         return player, rows
@@ -960,14 +847,6 @@ class Pages:
     def market_prices_old(self):
         return is_stale(self.market_prices)
 
-    def save_market_setting(self, page, settings):
-        saved = load_settings()
-        saved[page] = settings
-        try:
-            save_settings(saved)
-        except OSError:
-            pass                           # can't save: still changes, just not remembered
-
     def draw_market_waiting(self, panel, left, right):
         # first visit: prices still on their way (or they failed)
         px = panel.px
@@ -1050,7 +929,7 @@ class Pages:
 
     def set_craft_setting(self, key, value):
         self.craft_settings[key] = value
-        self.save_market_setting("craft", self.craft_settings)
+        save_setting("craft", self.craft_settings)
         self.redraw_market()
 
     def craft_lookup(self, text):
@@ -1322,7 +1201,7 @@ class Pages:
     def set_bits_setting(self, key, value):
         self.bits_settings[key] = value
         self.bits_page_index = 0
-        self.save_market_setting("bits", self.bits_settings)
+        save_setting("bits", self.bits_settings)
         self.redraw_market()
 
     def turn_bits_page(self, step):
