@@ -15,7 +15,6 @@ import base64
 import hashlib
 import io
 import json
-import os
 import re
 import sys
 import time
@@ -23,15 +22,15 @@ import zipfile
 
 from api import download_neu_repo
 from neu_data import DATA_FILES, VERSION_FILE
+from paths import get_code_path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FORGE_FILE = os.path.join(HERE, "forge_recipes.json")
-CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
-SOURCES_FILE = os.path.join(HERE, "item_sources.json")
-BITS_FILE = os.path.join(HERE, "bits_shop.json")
-SKINS_FILE = os.path.join(HERE, "item_skins.json")
-TREES_FILE = os.path.join(HERE, "skill_trees.json")
-MUSEUM_FILE = os.path.join(HERE, "museum_sets.json")
+FORGE_FILE = get_code_path("forge_recipes.json")
+CRAFT_FILE = get_code_path("craft_recipes.json")
+SOURCES_FILE = get_code_path("item_sources.json")
+BITS_FILE = get_code_path("bits_shop.json")
+SKINS_FILE = get_code_path("item_skins.json")
+TREES_FILE = get_code_path("skill_trees.json")
+MUSEUM_FILE = get_code_path("museum_sets.json")
 # NEU layout file and the key inside it, per tree name the API uses
 TREE_LAYOUTS = {"mining": ("hotmlayout", "hotm"), "foraging": ("hotflayout", "hotf")}
 GRID_SLOTS = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
@@ -124,6 +123,8 @@ def read_craft(item, crafts, sources):
         if not inputs:
             continue
         recipe = {"count": int(grid.get("count") or 1), "inputs": inputs}
+        if item.get("crafttext"):
+            recipe["requires"] = item["crafttext"]      # "Requires: Spider Slayer 7"
         if output_id not in crafts:
             crafts[output_id] = recipe
         elif recipe != crafts[output_id]:
@@ -322,7 +323,7 @@ def read_museum_sets(repo):
 
 def write_data_version():
     # hash of each data file; "updated" only moves when one changes, so the daily run stays quiet
-    version_path = os.path.join(HERE, VERSION_FILE)
+    version_path = get_code_path(VERSION_FILE)
     try:
         with open(version_path, encoding="utf-8") as file:
             old = json.load(file)
@@ -330,7 +331,7 @@ def write_data_version():
         old = {"updated": 0, "files": {}}
     hashes = {}
     for name in DATA_FILES:
-        with open(os.path.join(HERE, name), "rb") as file:
+        with open(get_code_path(name), "rb") as file:
             text = file.read().replace(b"\r\n", b"\n")      # same hash on Windows and Linux
         hashes[name] = hashlib.sha256(text).hexdigest()
     if hashes == old.get("files"):
@@ -402,7 +403,7 @@ def main():
         skins[item_id] = all_skins[item_id].replace("http://textures.minecraft.net/texture/", "")
 
     add_minion_upgrades(minions, crafts, sources)
-    with open(os.path.join(HERE, "minions.json"), "w", encoding="utf-8") as file:
+    with open(get_code_path("minions.json"), "w", encoding="utf-8") as file:
         json.dump(dict(sorted(minions.items())), file, indent=1)
 
     forge.sort(key=get_recipe_id)

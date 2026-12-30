@@ -4,10 +4,10 @@ import json
 import os
 import time
 
-# AppData on Windows, ~/.local/share on Linux; not the code folder (the .exe can't always write next to itself)
-SAVE_FOLDER = os.path.join(os.getenv("APPDATA") or os.getenv("XDG_DATA_HOME")
-                           or os.path.join(os.path.expanduser("~"), ".local", "share"), "SkyblockStats")
-SAVE_FILE = os.path.join(SAVE_FOLDER, "last_search.json")
+from paths import SAVE_FOLDER, get_save_path
+from units import DAY, HOUR, MINUTE
+
+SAVE_FILE = get_save_path("last_search.json")
 
 
 def save_last_search(username, skyblock_data):
@@ -41,18 +41,18 @@ def load_last_search():
 def get_saved_age_text(saved_at):
     # 42 -> "just now", 300 -> "5m ago", 7200 -> "2h ago", 172800 -> "2d ago"
     seconds = max(0, time.time() - (saved_at or 0))
-    if seconds < 60:
+    if seconds < MINUTE:
         return "just now"
-    if seconds < 3600:
-        return f"{int(seconds // 60)}m ago"
-    if seconds < 86400:
-        return f"{int(seconds // 3600)}h ago"
-    return f"{int(seconds // 86400)}d ago"
+    if seconds < HOUR:
+        return f"{int(seconds // MINUTE)}m ago"
+    if seconds < DAY:
+        return f"{int(seconds // HOUR)}h ago"
+    return f"{int(seconds // DAY)}d ago"
 
 
 # ---- last chosen profile, per player ----
 # its own tiny file: switching profiles shouldn't rewrite the big save
-PROFILE_FILE = os.path.join(SAVE_FOLDER, "chosen_profiles.json")
+PROFILE_FILE = get_save_path("chosen_profiles.json")
 
 
 def load_profile_choices():

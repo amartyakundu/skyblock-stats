@@ -6,16 +6,17 @@ import json
 import os
 import time
 
-from paths import CODE_FOLDER, DATA_FOLDER
+from paths import CODE_FOLDER, get_path
+from units import DAY
 
 DATA_FILES = ["minions.json", "forge_recipes.json", "craft_recipes.json", "item_sources.json", "bits_shop.json",
               "item_skins.json", "skill_trees.json", "museum_sets.json"]
 # file hashes + when they last changed, made by build_recipes.py next to the data files
 VERSION_FILE = "data_version.json"
-UPDATE_FOLDER = os.path.join(DATA_FOLDER, "neu_data")
+UPDATE_FOLDER = get_path("neu_data")
 CHECKED_FILE = os.path.join(UPDATE_FOLDER, "checked.json")
 # NEU changes a few times a week: one look a day is plenty
-CHECK_EVERY = 24 * 60 * 60
+CHECK_EVERY = DAY
 
 
 def read_json(path):

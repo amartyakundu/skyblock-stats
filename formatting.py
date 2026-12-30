@@ -1,3 +1,6 @@
+from units import BILLION, MILLION, THOUSAND
+
+
 def round_to_hundredths(amount, unit):
     # How many hundredths of a unit, rounded (128,906 in K -> 12891, i.e. 128.91)
     # Uses whole numbers so no tiny decimal errors sneak in
@@ -7,12 +10,12 @@ def round_to_hundredths(amount, unit):
 def format_money(amount):
     amount = int(amount)
 
-    if amount >= 1_000_000_000:
-        unit, suffix = 1_000_000_000, "B"
-    elif amount >= 1_000_000:
-        unit, suffix = 1_000_000, "M"
-    elif amount >= 1_000:
-        unit, suffix = 1_000, "K"
+    if amount >= BILLION:
+        unit, suffix = BILLION, "B"
+    elif amount >= MILLION:
+        unit, suffix = MILLION, "M"
+    elif amount >= THOUSAND:
+        unit, suffix = THOUSAND, "K"
     else:
         return str(amount)
 
@@ -20,10 +23,10 @@ def format_money(amount):
 
     # Rounding can push 999,999 up to "1000K", so move up a unit ("1M")
     if hundredths >= 100_000 and suffix == "K":
-        unit, suffix = 1_000_000, "M"
+        unit, suffix = MILLION, "M"
         hundredths = round_to_hundredths(amount, unit)
     elif hundredths >= 100_000 and suffix == "M":
-        unit, suffix = 1_000_000_000, "B"
+        unit, suffix = BILLION, "B"
         hundredths = round_to_hundredths(amount, unit)
 
     whole = hundredths // 100

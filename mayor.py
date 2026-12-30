@@ -3,10 +3,12 @@
 import re
 import time
 
+from units import DAY, HOUR, MINUTE
+
 # SkyBlock calendar: year 1 began at this real time, a year is 124 h, a day is 20 min
 YEAR_ONE = 1560275700
-YEAR_SECONDS = 124 * 60 * 60
-DAY_SECONDS = 20 * 60
+YEAR_SECONDS = 124 * HOUR
+DAY_SECONDS = 20 * MINUTE
 TERM_START_DAY = 2 * 31 + 26          # Late Spring 27th, counted in days from the year's start
 
 
@@ -78,7 +80,7 @@ def read_election(election):
 def time_left(seconds):
     # 4d 14h / 3h 20m / 12m
     seconds = max(0, int(seconds))
-    days, hours, minutes = seconds // 86400, seconds % 86400 // 3600, seconds % 3600 // 60
+    days, hours, minutes = seconds // DAY, seconds % DAY // HOUR, seconds % HOUR // MINUTE
     if days:
         return f"{days}d {hours}h"
     if hours:

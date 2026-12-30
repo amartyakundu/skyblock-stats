@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw
 
 from api import (DOWNLOAD_WORKERS, MINECRAFT_TIMEOUT, QUICK_TIMEOUT, ZIP_TIMEOUT, HTTPError, RequestError,
                  download, download_all, get_minecraft_client, get_neu_item, get_pack_list)
-from paths import DATA_FOLDER
+from paths import FROZEN, get_code_path, get_path
 from rarity import get_rarity_number
 
 
@@ -38,9 +38,8 @@ MINECRAFT_VERSION = "26.2"
 HEAD_ICON_SIZE = 50
 LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE_FOLDER = os.path.join(DATA_FOLDER, "texture_cache")   # downloaded skins + Hypixel's pack
-HEADS_FOLDER = os.path.join(DATA_FOLDER, "heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
+CACHE_FOLDER = get_path("texture_cache")   # downloaded skins + Hypixel's pack
+HEADS_FOLDER = get_path("heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
 PET_HEADS_FILE = os.path.join(HEADS_FOLDER, "pet_heads.json")
 VANILLA_FILE = os.path.join(CACHE_FOLDER, f"minecraft_{MINECRAFT_VERSION}_pictures.zip")   # only the picture files
 
@@ -59,7 +58,7 @@ RENAMED_ITEMS = {
     "empty_map": "map",
 }
 
-with open(os.path.join(HERE, "legacy_items.json"), encoding="utf-8") as file:
+with open(get_code_path("legacy_items.json"), encoding="utf-8") as file:
     LEGACY_ITEMS = json.load(file)["items"]   # "276:0" -> "diamond_sword"
 
 
@@ -256,7 +255,7 @@ class TextureLoader:
             self.pet_heads = {}
             # the old spot in texture_cache first, so nothing found before is lost
             # then the copy shipped with the app, then the one saved since
-            shipped = os.path.join(HERE, "heads", "pet_heads.json")
+            shipped = get_code_path("heads", "pet_heads.json")
             for path in (os.path.join(CACHE_FOLDER, "pet_heads.json"), shipped, PET_HEADS_FILE):
                 try:
                     with open(path, encoding="utf-8") as file:
@@ -267,7 +266,11 @@ class TextureLoader:
 
     def save_pet_heads(self):
         os.makedirs(HEADS_FOLDER, exist_ok=True)
-        save_file(PET_HEADS_FILE, json.dumps(self.pet_heads, indent=1, sort_keys=True).encode("utf-8"))
+        contents = json.dumps(self.pet_heads, indent=1, sort_keys=True).encode("utf-8")
+        save_file(PET_HEADS_FILE, contents)
+        # from source: the copy shipped with the app keeps growing too, same as before
+        if not FROZEN:
+            save_file(get_code_path("heads", "pet_heads.json"), contents)
 
     def fetch_pet_head(self, file_name):
         # one NEU item file -> the head's skin url (None if the file doesn't exist)

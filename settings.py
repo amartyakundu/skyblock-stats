@@ -2,19 +2,19 @@
 
 import json
 import os
-from storage import SAVE_FOLDER
+from paths import SAVE_FOLDER, get_save_path
 from bits import DEFAULT_SETTINGS as BITS_DEFAULTS
 from crafting import DEFAULT_SETTINGS as CRAFT_DEFAULTS
 from forge import DEFAULT_SETTINGS as FORGE_DEFAULTS
 
-SETTINGS_FILE = os.path.join(SAVE_FOLDER, "settings.json")
+SETTINGS_FILE = get_save_path("settings.json")
 
 # Settings page + top bar options, used until the player changes them
 DEFAULTS = {
     "theme": "dark",           # "dark", "light" or "windows" (follow the Windows setting)
     "smooth": True,            # smooth animations
     "open_last": True,         # open the last searched player on start
-    "ui_size": 100,            # percent
+    "ui_size": "auto",         # percent, or "auto" to fit the screen
 }
 
 # money pages save a dict each; their defaults stay next to the code that reads them

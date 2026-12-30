@@ -11,6 +11,7 @@ import json
 
 from formatting import remove_minecraft_color_codes
 from gear import get_item_display_data
+from craft_upgrades import get_craft_up
 from inventory import get_inventory_items
 from rarity import RARITIES, get_lore_rarity, get_rarity_name, next_rarity
 
@@ -201,8 +202,9 @@ def get_maxed_rank(entry):
     return (entry["kind"] != "storage", entry["per_power"] is None, entry["per_power"] or 0)
 
 
-def get_maxed(counted_families, chains, best, inactive, items_info, prices):
-    # straight to the top tier of every family that isn't maxed, after selling the one you wear.
+def get_maxed(counted_families, chains, best, inactive, items_info, prices, unlocks):
+    # straight to the top tier of every family that isn't maxed, after selling the one you wear,
+    # or crafted up from it when that's cheaper (unlocks: what the player has for the recipes)
     # MP gain is tier against tier (like SkyHelper): recombs are their own entries in Cheapest MP
     maxed = []
     for family in counted_families:
@@ -234,18 +236,32 @@ def get_maxed(counted_families, chains, best, inactive, items_info, prices):
             sell = prices.get(current["id"]) or 0
             sold = current["name"]
         cost = None
-        per_power = None
         if price:
             cost = max(price - sell, 0)
+        craft = None
+        if current and unlocks:
+            craft = get_craft_up(chains[family], current["id"], prices, unlocks)
+        crafted_from = None
+        craft_hint = None
+        if craft and (cost is None or craft["cost"] < cost):
+            if craft["needs"]:
+                craft_hint = craft          # cheaper, but a requirement is missing: keep buying, say what it needs
+            else:
+                crafted_from = current["name"]
+                cost = craft["cost"]
+        per_power = None
+        if cost is not None:
             per_power = cost / gain
         maxed.append({"kind": "maxed", "name": entry["name"], "id": top, "rarity": entry["rarity"],
-                      "cost": cost, "magical_power": gain, "per_power": per_power, "sold": sold if sell else None,
+                      "cost": cost, "magical_power": gain, "per_power": per_power,
+                      "sold": sold if sell and not crafted_from else None, "crafted_from": crafted_from,
+                      "craft": craft, "craft_hint": craft_hint, "buy_cost": max(price - sell, 0) if price else None,
                       "display": entry})
     maxed.sort(key=get_maxed_rank)
     return maxed
 
 
-def get_accessories_data(player, items_info, accessory_constants, prices=None):
+def get_accessories_data(player, items_info, accessory_constants, prices=None, unlocks=None):
     if not items_info or not accessory_constants:
         return None                       # item list or NEU data didn't load
     prices = prices or {}
@@ -370,13 +386,26 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
         gain = get_magical_power(rarity_key, item) - accessory["magical_power"]
         price, sell = prices.get(item), prices.get(accessory["id"]) or 0
         cost = price - sell if price else None
+        buy_cost = cost
+        craft = None
+        if unlocks:
+            craft = get_craft_up(chain[:accessory["step"] + 2], accessory["id"], prices, unlocks)
+        crafted = False
+        craft_hint = None
+        if craft and (cost is None or craft["cost"] < cost):
+            if craft["needs"]:
+                craft_hint = craft          # cheaper, but a requirement is missing
+            else:
+                crafted = True
+                cost = craft["cost"]
         entry.update({"id": item, "rarity_key": rarity_key, "price": price, "upgrade_from": accessory["name"],
-                      "magical_power": gain, "per_power": cost / gain if cost and gain > 0 else None})
+                      "magical_power": gain, "per_power": cost / gain if cost and gain > 0 else None,
+                      "crafted": crafted, "craft": craft, "craft_hint": craft_hint, "buy_cost": buy_cost})
         upgrades.append(entry)
     upgrades.sort(key=get_upgrade_rank)
 
     # cheapest MP: every family straight to its top tier, plus storage and recombs below
-    maxed = get_maxed(counted_families, chains, best, inactive, items_info, prices)
+    maxed = get_maxed(counted_families, chains, best, inactive, items_info, prices, unlocks)
     cheapest_ids = set()
     for listed_entry in cheapest:
         cheapest_ids.add(listed_entry["id"])

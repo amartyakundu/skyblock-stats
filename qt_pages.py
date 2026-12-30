@@ -1,3 +1,4 @@
+from sizes import FONT_BIG, FONT_BODY, FONT_HERO, FONT_LARGE, FONT_MEDIUM, FONT_SMALL, FONT_STAT, FONT_TINY, FONT_TITLE
 from collection_tiers import get_collections
 from minions import get_minions, load_minions
 from inventory import get_slots
@@ -27,6 +28,7 @@ from storage import (save_last_search, load_last_search, get_saved_age_text,
 from settings import load_settings, get_setting, save_setting
 from themes import THEMES, resolve_theme
 from rarity import CODES, get_rarity_name
+from units import MINUTE, MS_PER_SECOND
 # Everything is drawn with the theme's colour names, copied in here by apply_theme
 THEME = "dark"
 
@@ -46,6 +48,7 @@ DONUT_PICTURES = {}
 
 TOOLTIP_BACKGROUND = "#100010"   # Minecraft's tooltip colours
 TOOLTIP_BORDER = "#3a1584"
+TOOLTIP_BAR = "#5de5bd"         # tooltips stay dark in both themes
 
 # Minecraft colour code for each rarity name (for tooltips), from rarity.py
 RARITY_CODES = {get_rarity_name(key): code for key, code in CODES.items()}
@@ -245,8 +248,8 @@ def get_score_grade(score):
 
 def format_run_time(milliseconds):
     # 185836 -> "3m 05.8s"
-    seconds = milliseconds / 1000
-    return f"{int(seconds // 60)}m {seconds % 60:04.1f}s"
+    seconds = milliseconds / MS_PER_SECOND
+    return f"{int(seconds // MINUTE)}m {seconds % MINUTE:04.1f}s"
 
 
 def make_donut(values, colors, size, thickness):
@@ -378,6 +381,7 @@ class Pages:
                     skyblock_data["museum"],
                     skyblock_data["pet_numbers"],
                     skyblock_data.get("accessory_constants"),  # .get: old saves lack it
+                    skyblock_data.get("collections_resource"),
                 )
                 # Make the item pictures here too. Heads not in heads/ come back blank
                 # and fill in after the page is up (fill_late_heads)
@@ -571,30 +575,30 @@ class Pages:
         panel.outlined_box(left, 0, right, height, CARD, CARD_OUTLINE, radius=14, thickness=1)
         x = left + px(22)
         panel.text(x, px(30), f"{self.username}'s Forge Profits on {overview['profile_name']}", ACCENT,
-                   size=18, bold=True)
+                   size=FONT_TITLE, bold=True)
         speed = round(player["speedup"] * 100)
         info = (f"Quick Forge: {player['quick_forge']} (-{speed}% Forge Time)    "
                 f"HOTM: {player['hotm']}    Balance: {format_money(player['balance'])}")
-        panel.text(x, px(60), info, TEXT, size=14)
+        panel.text(x, px(60), info, TEXT, size=FONT_MEDIUM)
         for text, colour in lines:
-            x += panel.text(x, px(92), text, colour, size=14, bold=colour == TEXT)
+            x += panel.text(x, px(92), text, colour, size=FONT_MEDIUM, bold=colour == TEXT)
         for index, (label, text) in enumerate(notes):
             if label == "Coins" and self.forge_settings["budget"] is not None:
                 budget = self.forge_settings["budget"]
                 plural = "forge" if forges == 1 else "forges"
                 text += f" ({format_money(budget)} over {forges} {plural} = {format_money(budget / forges)} each)"
             y = px(118) + index * px(22)
-            label_width = panel.text(left + px(26), y, f"\u2022 {label}: ", TEXT, size=13, bold=True)
-            panel.text(left + px(26) + label_width, y, text, MUTED, size=13)
+            label_width = panel.text(left + px(26), y, f"\u2022 {label}: ", TEXT, size=FONT_BODY, bold=True)
+            panel.text(left + px(26) + label_width, y, text, MUTED, size=FONT_BODY)
 
         # prices age + refresh, top right
         shift = height - px(76) if extra else 0
         fetched = time.strftime("%H:%M", time.localtime(self.forge_prices["fetched"]))
         refresh, colour = self.refresh_label("forge")
-        link_width = panel.text(right - px(22), shift + px(30), refresh, colour, size=13, bold=True, anchor="e")
+        link_width = panel.text(right - px(22), shift + px(30), refresh, colour, size=FONT_BODY, bold=True, anchor="e")
         if not self.forge_loading:
             panel.link(right - px(30) - link_width, shift + px(16), right - px(14), shift + px(44), self.load_forge_prices)
-        panel.text(right - px(22), shift + px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
+        panel.text(right - px(22), shift + px(56), f"Prices from {fetched}", MUTED, size=FONT_SMALL, anchor="e")
         return height + px(16)
 
     def draw_forge_controls(self, panel, left, right, top, player):
@@ -637,19 +641,19 @@ class Pages:
         self.draw_forge_budget(panel, left + px(22), left + px(22) + label_width, budget_y, chip_height, compact)
         for kind, x, y, text, chosen, command in placed:
             if kind == "label":
-                panel.text(x, y + chip_height / 2, text, MUTED, size=13, bold=True)
+                panel.text(x, y + chip_height / 2, text, MUTED, size=FONT_BODY, bold=True)
                 continue
             chip_width = panel.measure(text, 13, True) + px(24)
             panel.box(x, y, x + chip_width, y + chip_height, SELECTED if chosen else BUTTON, radius=8)
             panel.text(x + chip_width / 2, y + chip_height / 2, text, ACCENT if chosen else MUTED,
-                       size=13, bold=True, anchor="center")
+                       size=FONT_BODY, bold=True, anchor="center")
             panel.link(x, y, x + chip_width, y + chip_height, command)
         return bottom + px(16)
 
     def draw_forge_budget(self, panel, label_x, x, y, height, compact):
         # how much the player wants to put in: typed in, never guessed from their purse + bank
         px = panel.px
-        panel.text(label_x, y + height / 2, "Budget", MUTED, size=13, bold=True)
+        panel.text(label_x, y + height / 2, "Budget", MUTED, size=FONT_BODY, bold=True)
         entry = getattr(panel, "budget_entry", None)
         if entry is None:          # made once per panel; every redraw just places it again
             entry = QLineEdit(panel)
@@ -666,7 +670,7 @@ class Pages:
             chip_width = panel.measure(text, 13, True) + px(24)
             panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
             panel.text(x + chip_width / 2, y + height / 2, text, ACCENT if text == "Set" else MUTED,
-                       size=13, bold=True, anchor="center")
+                       size=FONT_BODY, bold=True, anchor="center")
             panel.link(x, y, x + chip_width, y + height, command)
             x += chip_width + px(8)
         if getattr(self, "forge_budget_error", False):
@@ -677,7 +681,7 @@ class Pages:
             hint, colour = f"e.g. 350m or 1.2b  \u00b7  purse + bank: {format_money(total)}", MUTED
         if compact:
             x, y = label_x, y + height
-        panel.text(x + px(4), y + height / 2, hint, colour, size=12)
+        panel.text(x + px(4), y + height / 2, hint, colour, size=FONT_SMALL)
 
     def set_forge_budget(self, text):
         # empty = no budget (nothing hidden for cost)
@@ -725,21 +729,21 @@ class Pages:
         # pager: Previous / Page x of y / Next
         middle = (left + right) / 2
         panel.text(middle, top + px(16), f"Page {self.forge_page_index + 1} / {pages}", TEXT,
-                   size=14, bold=True, anchor="center")
+                   size=FONT_MEDIUM, bold=True, anchor="center")
         if self.forge_page_index > 0:
-            width = panel.text(left + px(8), top + px(16), "\u2039  Previous", ACCENT, size=14, bold=True)
+            width = panel.text(left + px(8), top + px(16), "\u2039  Previous", ACCENT, size=FONT_MEDIUM, bold=True)
             panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_forge_page(-1))
         if self.forge_page_index < pages - 1:
-            width = panel.text(right - px(8), top + px(16), "Next  \u203a", ACCENT, size=14, bold=True, anchor="e")
+            width = panel.text(right - px(8), top + px(16), "Next  \u203a", ACCENT, size=FONT_MEDIUM, bold=True, anchor="e")
             panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_forge_page(1))
 
         # credits: SkyCofl asks for a link wherever their prices are shown
         top += px(48)
-        width = panel.text(middle, top, "AH prices and sales provided by SkyCofl", MUTED, size=12, anchor="center")
+        width = panel.text(middle, top, "AH prices and sales provided by SkyCofl", MUTED, size=FONT_SMALL, anchor="center")
         panel.link(middle - width / 2, top - px(10), middle + width / 2, top + px(10),
                    lambda: webbrowser.open("https://sky.coflnet.com/data"))
         panel.text(middle, top + px(20), "Bazaar prices from Hypixel  \u00b7  Recipes from NotEnoughUpdates",
-                   MUTED, size=12, anchor="center")
+                   MUTED, size=FONT_SMALL, anchor="center")
         return top + px(32)
 
     def draw_forge_card(self, panel, x, y, width, height, row):
@@ -758,7 +762,7 @@ class Pages:
         while len(name) > 4 and panel.measure(name, 14, True) > room:
             name = name[:-2].rstrip() + "\u2026"
             name = name.replace("\u2026\u2026", "\u2026")
-        panel.text(name_x, y + px(28), name, colour, size=14, bold=True)
+        panel.text(name_x, y + px(28), name, colour, size=FONT_MEDIUM, bold=True)
 
         def money(value):
             return format_money(value) if value is not None else "?"
@@ -779,8 +783,8 @@ class Pages:
             lines[0] = ("Loss", "-" + money(-row["profit"]), RED)
         for index, (label, value, value_colour) in enumerate(lines):
             line_y = y + px(62) + index * px(21)
-            panel.text(x + px(16), line_y, label, MUTED, size=13)
-            panel.text(x + width - px(16), line_y, value, value_colour, size=13, bold=True, anchor="e")
+            panel.text(x + px(16), line_y, label, MUTED, size=FONT_BODY)
+            panel.text(x + width - px(16), line_y, value, value_colour, size=FONT_BODY, bold=True, anchor="e")
         panel.hover_box(x, y, x + width, y + height, self.get_forge_tooltip(row))
 
     def get_forge_tooltip(self, row):
@@ -875,11 +879,11 @@ class Pages:
         px = panel.px
         fetched = time.strftime("%H:%M", time.localtime(self.market_prices["fetched"]))
         refresh, colour = self.refresh_label("market")
-        link_width = panel.text(right - px(22), top + px(30), refresh, colour, size=13, bold=True, anchor="e")
+        link_width = panel.text(right - px(22), top + px(30), refresh, colour, size=FONT_BODY, bold=True, anchor="e")
         if not self.market_loading:
             panel.link(right - px(30) - link_width, top + px(16), right - px(14), top + px(44),
                        self.load_market_prices)
-        panel.text(right - px(22), top + px(56), f"Prices from {fetched}", MUTED, size=12, anchor="e")
+        panel.text(right - px(22), top + px(56), f"Prices from {fetched}", MUTED, size=FONT_SMALL, anchor="e")
 
     def draw_chip_rows(self, panel, left, right, top, rows, first_row_height=0):
         # option rows as chips inside one card: [(label, [(text, chosen, command)])]
@@ -904,25 +908,25 @@ class Pages:
         panel.outlined_box(left, top, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
         for kind, x, y, text, chosen, command in placed:
             if kind == "label":
-                panel.text(x, y + chip_height / 2, text, MUTED, size=13, bold=True)
+                panel.text(x, y + chip_height / 2, text, MUTED, size=FONT_BODY, bold=True)
                 continue
             chip_width = panel.measure(text, 13, True) + px(24)
             panel.box(x, y, x + chip_width, y + chip_height, SELECTED if chosen else BUTTON, radius=8)
             panel.text(x + chip_width / 2, y + chip_height / 2, text, ACCENT if chosen else MUTED,
-                       size=13, bold=True, anchor="center")
+                       size=FONT_BODY, bold=True, anchor="center")
             panel.link(x, y, x + chip_width, y + chip_height, command)
         return bottom
 
     def draw_market_credits(self, panel, left, right, top, recipes):
         px = panel.px
         middle = (left + right) / 2
-        width = panel.text(middle, top, "AH prices provided by SkyCofl", MUTED, size=12, anchor="center")
+        width = panel.text(middle, top, "AH prices provided by SkyCofl", MUTED, size=FONT_SMALL, anchor="center")
         panel.link(middle - width / 2, top - px(10), middle + width / 2, top + px(10),
                    lambda: webbrowser.open("https://sky.coflnet.com/data"))
         source = "Bazaar prices from Hypixel"
         if recipes:
             source += "  ·  Recipes from NotEnoughUpdates"
-        panel.text(middle, top + px(20), source, MUTED, size=12, anchor="center")
+        panel.text(middle, top + px(20), source, MUTED, size=FONT_SMALL, anchor="center")
         return top + px(32)
 
     # ----- craft vs buy -----
@@ -1030,11 +1034,11 @@ class Pages:
             matches.append((item_id, name, x, bottom - px(48), chip_width))
             x += chip_width + px(8)
         panel.outlined_box(left, 0, right, bottom, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        title_width = panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=18, bold=True)
+        title_width = panel.text(left + px(22), px(30), "Is it cheaper to craft or to buy?", ACCENT, size=FONT_TITLE, bold=True)
         note = "Craft flips: coming soon"
         note_x = left + px(22) + title_width + px(16)
         if note_x + panel.measure(note, 13) < right - px(220):     # only when it fits next to Refresh
-            panel.text(note_x, px(31), note, MUTED, size=13)
+            panel.text(note_x, px(31), note, MUTED, size=FONT_BODY)
         self.draw_market_refresh(panel, right, 0)
 
         entry = getattr(panel, "craft_entry", None)
@@ -1048,19 +1052,19 @@ class Pages:
         x = left + px(22) + entry_width + px(8)
         chip_width = panel.measure("Look up", 13, True) + px(24)
         panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
-        panel.text(x + chip_width / 2, y + height / 2, "Look up", ACCENT, size=13, bold=True, anchor="center")
+        panel.text(x + chip_width / 2, y + height / 2, "Look up", ACCENT, size=FONT_BODY, bold=True, anchor="center")
         panel.link(x, y, x + chip_width, y + height, lambda: self.craft_lookup(entry.text()))
         if right - x - chip_width > px(240):
-            panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Fiery Crimson", MUTED, size=12)
+            panel.text(x + chip_width + px(12), y + height / 2, "e.g. Terminator, Fiery Crimson", MUTED, size=FONT_SMALL)
 
         y += height + px(16)
         if self.craft_message:
-            panel.text(left + px(22), y + height / 2, self.craft_message, RED, size=13)
+            panel.text(left + px(22), y + height / 2, self.craft_message, RED, size=FONT_BODY)
         elif self.craft_matches:
-            panel.text(left + px(22), y + height / 2, "Did you mean:", MUTED, size=13)
+            panel.text(left + px(22), y + height / 2, "Did you mean:", MUTED, size=FONT_BODY)
             for item_id, name, x, y, chip_width in matches:
                 panel.box(x, y, x + chip_width, y + height, BUTTON, radius=8)
-                panel.text(x + chip_width / 2, y + height / 2, name, ACCENT, size=13, bold=True, anchor="center")
+                panel.text(x + chip_width / 2, y + height / 2, name, ACCENT, size=FONT_BODY, bold=True, anchor="center")
                 panel.link(x, y, x + chip_width, y + height, lambda item_id=item_id: self.pick_craft_item(item_id))
         return bottom + px(16)
 
@@ -1108,7 +1112,7 @@ class Pages:
         if icon is not None:
             panel.picture(x, top + px(32), icon, px(34), anchor="w")
             x += px(46)
-        panel.text(x, top + px(32), result["name"], RARITY_COLORS.get(result["rarity"], TEXT), size=18, bold=True)
+        panel.text(x, top + px(32), result["name"], RARITY_COLORS.get(result["rarity"], TEXT), size=FONT_TITLE, bold=True)
         if craft and craft["unpriced"] and not craft["cost"]:
             # only paid in bits / tokens / copper...: nothing to compare in coins
             verdict, colour = "Costs " + ", ".join(craft["unpriced"]) + " instead of coins", GOLD
@@ -1129,10 +1133,10 @@ class Pages:
             verdict, colour = "It's a drop: buy it", BLUE
         else:
             verdict, colour = "No recipe: buy it", BLUE
-        panel.text(left + px(22), top + px(72), verdict, colour, size=16, bold=True)
+        panel.text(left + px(22), top + px(72), verdict, colour, size=FONT_LARGE, bold=True)
         for line in extras:
             top += px(22)
-            panel.text(left + px(22), top + px(72), line, GOLD, size=13, bold=True)
+            panel.text(left + px(22), top + px(72), line, GOLD, size=FONT_BODY, bold=True)
 
         sources = {"bazaar": "Bazaar", "ah": "Lowest BIN", "craft": "Craft it", "forge": "Forge",
                    "npc_shop": "NPC shop", "trade": "Trade", "kat": "Kat", "prestige": "Prestige",
@@ -1151,23 +1155,23 @@ class Pages:
             if craft["batch"] > 1:
                 craft_text += f"  (recipe makes {craft['batch']:g}, this is per item)"
         label_width = px(110)
-        panel.text(left + px(22), top + px(104), "Buy price", MUTED, size=13)
-        panel.text(left + px(22) + label_width, top + px(104), buy_text, TEXT, size=13, bold=True)
-        panel.text(left + px(22), top + px(128), "Craft cost", MUTED, size=13)
-        panel.text(left + px(22) + label_width, top + px(128), craft_text, TEXT, size=13, bold=True)
+        panel.text(left + px(22), top + px(104), "Buy price", MUTED, size=FONT_BODY)
+        panel.text(left + px(22) + label_width, top + px(104), buy_text, TEXT, size=FONT_BODY, bold=True)
+        panel.text(left + px(22), top + px(128), "Craft cost", MUTED, size=FONT_BODY)
+        panel.text(left + px(22) + label_width, top + px(128), craft_text, TEXT, size=FONT_BODY, bold=True)
 
         # materials table
         y = top + px(150)
         if rows:
-            panel.text(left + px(22), y + px(14), "Materials", MUTED, size=13, bold=True)
-            panel.text(right - px(22), y + px(14), "Total", MUTED, size=13, bold=True, anchor="e")
-            panel.text(right - px(160), y + px(14), "Each", MUTED, size=13, bold=True, anchor="e")
-            panel.text(right - px(300), y + px(14), "From", MUTED, size=13, bold=True, anchor="e")
+            panel.text(left + px(22), y + px(14), "Materials", MUTED, size=FONT_BODY, bold=True)
+            panel.text(right - px(22), y + px(14), "Total", MUTED, size=FONT_BODY, bold=True, anchor="e")
+            panel.text(right - px(160), y + px(14), "Each", MUTED, size=FONT_BODY, bold=True, anchor="e")
+            panel.text(right - px(300), y + px(14), "From", MUTED, size=FONT_BODY, bold=True, anchor="e")
             y += px(34)
         for row in rows:
             x = left + px(22) + row["depth"] * px(28)
             if row["depth"]:
-                panel.text(x - px(16), y + px(15), "└", FAINT, size=13)
+                panel.text(x - px(16), y + px(15), "└", FAINT, size=FONT_BODY)
             icon = self.market_icons.get(row["id"])
             if icon is not None:
                 panel.picture(x, y + px(15), icon, px(24), anchor="w")
@@ -1178,14 +1182,14 @@ class Pages:
                 label = "1 Coin" if row["count"] == 1 else f"{count} Coins"
             if row["parts"] and row["parts"]["batch"] > 1:
                 label += f"  (makes {row['parts']['batch']:g})"
-            panel.text(x, y + px(15), label, TEXT, size=13, bold=row["depth"] == 0)
+            panel.text(x, y + px(15), label, TEXT, size=FONT_BODY, bold=row["depth"] == 0)
             source = sources.get(row["source"], "—")
             if row["source"] is None and row["price"] is None and is_currency(row["id"]):
                 source = "Not sold for coins"
             panel.text(right - px(300), y + row_height - px(15), source, RED if row["source"] is None else MUTED,
-                       size=13, anchor="e")
-            panel.text(right - px(160), y + row_height - px(15), money(row["price"]), TEXT, size=13, anchor="e")
-            panel.text(right - px(22), y + row_height - px(15), money(row["total"]), GOLD, size=13, bold=True, anchor="e")
+                       size=FONT_BODY, anchor="e")
+            panel.text(right - px(160), y + row_height - px(15), money(row["price"]), TEXT, size=FONT_BODY, anchor="e")
+            panel.text(right - px(22), y + row_height - px(15), money(row["total"]), GOLD, size=FONT_BODY, bold=True, anchor="e")
             y += row_height
         return bottom
 
@@ -1222,15 +1226,15 @@ class Pages:
         priced = len([row for row in rows if row["coins"] is not None])
         height = px(100) + len(notes) * px(22)
         panel.outlined_box(left, 0, right, height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        panel.text(left + px(22), px(30), "Best things to buy with bits", ACCENT, size=18, bold=True)
+        panel.text(left + px(22), px(30), "Best things to buy with bits", ACCENT, size=FONT_TITLE, bold=True)
         x = left + px(22)
         for text, colour in (("Showing ", MUTED), (str(len(shown)), TEXT), (" out of ", MUTED),
                              (str(priced), TEXT), (" items, sorted by what you get after tax", MUTED)):
-            x += panel.text(x, px(64), text, colour, size=14, bold=colour == TEXT)
+            x += panel.text(x, px(64), text, colour, size=FONT_MEDIUM, bold=colour == TEXT)
         for index, (label, text) in enumerate(notes):
             y = px(92) + index * px(22)
-            label_width = panel.text(left + px(26), y, f"• {label}: ", TEXT, size=13, bold=True)
-            panel.text(left + px(26) + label_width, y, text, MUTED, size=13)
+            label_width = panel.text(left + px(26), y, f"• {label}: ", TEXT, size=FONT_BODY, bold=True)
+            panel.text(left + px(26) + label_width, y, text, MUTED, size=FONT_BODY)
         self.draw_market_refresh(panel, right, 0)
         top = height + px(16)
 
@@ -1278,12 +1282,12 @@ class Pages:
         # pager
         middle = (left + right) / 2
         panel.text(middle, top + px(16), f"Page {self.bits_page_index + 1} / {pages}", TEXT,
-                   size=14, bold=True, anchor="center")
+                   size=FONT_MEDIUM, bold=True, anchor="center")
         if self.bits_page_index > 0:
-            width = panel.text(left + px(8), top + px(16), "‹  Previous", ACCENT, size=14, bold=True)
+            width = panel.text(left + px(8), top + px(16), "‹  Previous", ACCENT, size=FONT_MEDIUM, bold=True)
             panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_bits_page(-1))
         if self.bits_page_index < pages - 1:
-            width = panel.text(right - px(8), top + px(16), "Next  ›", ACCENT, size=14, bold=True, anchor="e")
+            width = panel.text(right - px(8), top + px(16), "Next  ›", ACCENT, size=FONT_MEDIUM, bold=True, anchor="e")
             panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_bits_page(1))
         return self.draw_market_credits(panel, left, right, top + px(48), True) + px(8)
 
@@ -1301,7 +1305,7 @@ class Pages:
         while len(name) > 4 and panel.measure(name, 14, True) > room:
             name = name[:-2].rstrip() + "…"
             name = name.replace("……", "…")
-        panel.text(name_x, y + px(28), name, colour, size=14, bold=True)
+        panel.text(name_x, y + px(28), name, colour, size=FONT_MEDIUM, bold=True)
         lines = [
             ("Coins/bit", f"{row['coins_per_bit']:,.1f}", GREEN),
             ("Bits", f"{row['bits']:,}", TEXT),
@@ -1310,8 +1314,8 @@ class Pages:
         ]
         for index, (label, value, value_colour) in enumerate(lines):
             line_y = y + px(62) + index * px(21)
-            panel.text(x + px(16), line_y, label, MUTED, size=13)
-            panel.text(x + width - px(16), line_y, value, value_colour, size=13, bold=True, anchor="e")
+            panel.text(x + px(16), line_y, label, MUTED, size=FONT_BODY)
+            panel.text(x + width - px(16), line_y, value, value_colour, size=FONT_BODY, bold=True, anchor="e")
         panel.hover_box(x, y, x + width, y + height, self.get_bits_tooltip(row))
 
     def get_bits_tooltip(self, row):
@@ -1366,10 +1370,10 @@ class Pages:
                 x = left + (index % per_row) * (box_width + gap)
                 y = (index // per_row) * (box_height + gap)
                 panel.outlined_box(x, y, x + box_width, y + box_height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-                label_width = panel.text(x + px(20), y + px(28), label, MUTED, size=13)
-                panel.text(x + px(20), y + px(62), str(value), size=26, bold=True)
+                label_width = panel.text(x + px(20), y + px(28), label, MUTED, size=FONT_BODY)
+                panel.text(x + px(20), y + px(62), str(value), size=FONT_HERO, bold=True)
                 if page:            # the whole card opens its page
-                    panel.text(x + px(26) + label_width, y + px(28), "\u203a", ACCENT, size=15, bold=True)
+                    panel.text(x + px(26) + label_width, y + px(28), "\u203a", ACCENT, size=FONT_MEDIUM, bold=True)
                     panel.link(x, y, x + box_width, y + box_height, lambda page=page: self.show_page(page))
                 icon = stat_icons.get(key)
                 if icon is not None and box_width > px(240):
@@ -1402,10 +1406,10 @@ class Pages:
                 x = extra_left + index * column
                 if index:
                     panel.line(x, extra_top + px(22), x, extra_top + small - px(22), fill=CARD_OUTLINE)
-                label_width = panel.text(x + px(20), extra_top + px(32), label, MUTED, size=13)
-                panel.text(x + px(20), extra_top + px(64), str(value), colour, size=22, bold=True)
+                label_width = panel.text(x + px(20), extra_top + px(32), label, MUTED, size=FONT_BODY)
+                panel.text(x + px(20), extra_top + px(64), str(value), colour, size=FONT_BIG, bold=True)
                 if page:            # the whole column opens its page
-                    panel.text(x + px(26) + label_width, extra_top + px(32), "\u203a", ACCENT, size=15, bold=True)
+                    panel.text(x + px(26) + label_width, extra_top + px(32), "\u203a", ACCENT, size=FONT_MEDIUM, bold=True)
                     panel.link(x + px(4), extra_top + px(8), x + column - px(4), extra_top + small - px(8),
                                lambda page=page: self.show_page(page))
             top = extra_top + small + gap
@@ -1424,10 +1428,10 @@ class Pages:
 
     def draw_card_title(self, panel, left, top, width, title, link=None, command=None):
         px = panel.px
-        panel.text(left + px(22), top + px(32), title, size=17, bold=True)
+        panel.text(left + px(22), top + px(32), title, size=FONT_TITLE, bold=True)
         if link:
             link_width = panel.text(left + width - px(22), top + px(32), link + "  \u203a", ACCENT,
-                                    size=13, bold=True, anchor="e")
+                                    size=FONT_BODY, bold=True, anchor="e")
             panel.link(left + width - px(30) - link_width, top + px(18), left + width - px(14),
                        top + px(46), command)
 
@@ -1453,8 +1457,8 @@ class Pages:
         donut = make_donut([value for _, value in parts], colors, round(size * scale), round(px(22) * scale))
         panel.picture(donut_x, donut_y, donut, size)
         middle_x, middle_y = donut_x + size / 2, donut_y + size / 2
-        panel.text(middle_x, middle_y - px(10), format_money(networth["total"]), size=22, bold=True, anchor="center")
-        panel.text(middle_x, middle_y + px(16), "Total coins", MUTED, size=12, anchor="center")
+        panel.text(middle_x, middle_y - px(10), format_money(networth["total"]), size=FONT_BIG, bold=True, anchor="center")
+        panel.text(middle_x, middle_y + px(16), "Total coins", MUTED, size=FONT_SMALL, anchor="center")
         panel.hover_box(donut_x, donut_y, donut_x + size, donut_y + size, networth,
                         None)
 
@@ -1466,8 +1470,8 @@ class Pages:
             y = legend_top + index * row
             dot = px(10)
             panel.box(legend_left, y - dot / 2, legend_left + dot, y + dot / 2, colour, radius=5)
-            panel.text(legend_left + px(20), y, name, MUTED, size=13)
-            panel.text(legend_right, y, format_money(value), size=13, bold=True, anchor="e")
+            panel.text(legend_left + px(20), y, name, MUTED, size=FONT_BODY)
+            panel.text(legend_right, y, format_money(value), size=FONT_BODY, bold=True, anchor="e")
 
     def get_skill_card_height(self, panel, skills):
         px = panel.px
@@ -1483,7 +1487,7 @@ class Pages:
             return
         maxed = sum(skill["level"] >= skill["max_level"] for skill in skills)
         panel.text(left + width - px(22), top + px(32), f"{maxed} of {len(skills)} maxed", MUTED,
-                   size=13, bold=True, anchor="e")
+                   size=FONT_BODY, bold=True, anchor="e")
         column = (width - px(44) - px(28)) / 2
         for index, skill in enumerate(skills):
             x = left + px(22) + (index % 2) * (column + px(28))
@@ -1579,16 +1583,16 @@ class Pages:
         self.draw_card_title(panel, left, top, width, title)
         x, y = left + px(22), top + px(64)
         if armor_set:
-            label = panel.text(x, y, "Set: ", MUTED, size=13, bold=True)
+            label = panel.text(x, y, "Set: ", MUTED, size=FONT_BODY, bold=True)
             panel.text(x + label, y, armor_set["name"], RARITY_COLORS.get(armor_set["rarity"], TEXT),
-                       size=13, bold=True)
+                       size=FONT_BODY, bold=True)
             y += px(24)
         for index, line in enumerate(self.get_bonus_lines(panel, width - px(44), gear.get(key + "_bonus") or [])):
-            line_x = x + (panel.text(x, y, "Bonus: ", MUTED, size=13, bold=True) if index == 0 else 0)
+            line_x = x + (panel.text(x, y, "Bonus: ", MUTED, size=FONT_BODY, bold=True) if index == 0 else 0)
             for number, (text, colour) in enumerate(line):
                 if number or index:
-                    line_x += panel.text(line_x, y, " // " if number else "// ", FAINT, size=13, bold=True)
-                line_x += panel.text(line_x, y, text, colour, size=13, bold=True)
+                    line_x += panel.text(line_x, y, " // " if number else "// ", FAINT, size=FONT_BODY, bold=True)
+                line_x += panel.text(line_x, y, text, colour, size=FONT_BODY, bold=True)
             y += px(24)
 
         # one rarity-coloured tile per slot; hover for the lore
@@ -1621,16 +1625,16 @@ class Pages:
         needed = level_data["xp_needed"]
         fill = 1 if maxed else (level_data["current_xp"] / needed if needed else 0)
         colour = ACCENT if maxed else BLUE
-        panel.text(text_x, y + px(10), level_data["name"], size=14, bold=True)
+        panel.text(text_x, y + px(10), level_data["name"], size=FONT_MEDIUM, bold=True)
         panel.text(x + width, y + px(10), level_text or str(level_data["level"]), colour,
-                   size=14, bold=True, anchor="e")
+                   size=FONT_MEDIUM, bold=True, anchor="e")
         panel.bar(text_x, y + px(26), x + width - text_x, px(10), fill, colour)
 
     def draw_active_pet_card(self, panel, left, top, width, height, pet):
         px = panel.px
         panel.outlined_box(left, top, left + width, top + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
         if not pet:
-            panel.text(left + px(22), top + height / 2, "No active pet", MUTED, size=14)
+            panel.text(left + px(22), top + height / 2, "No active pet", MUTED, size=FONT_MEDIUM)
             self.draw_pets_link(panel, left, top, width, height)
             return
         icon = self.item_icons.get("pets", {}).get((pet["type"], pet["rarity"], pet.get("skin")))
@@ -1641,17 +1645,17 @@ class Pages:
         if icon is not None:
             panel.picture(left + px(18) + tile / 2, tile_top + tile / 2, icon, px(46), anchor="center")
         text_x = left + px(18) + tile + px(16)
-        panel.text(text_x, top + px(32), "Active pet", MUTED, size=13)
+        panel.text(text_x, top + px(32), "Active pet", MUTED, size=FONT_BODY)
         self.draw_pets_link(panel, left, top, width, height)
-        panel.text(text_x, top + px(62), pet["name"], colour, size=18, bold=True)
+        panel.text(text_x, top + px(62), pet["name"], colour, size=FONT_TITLE, bold=True)
         level_x = text_x + panel.measure(pet["name"], 18, True) + px(12)
-        panel.text(level_x, top + px(63), f"Lvl {pet['level']}", MUTED, size=14, bold=True)
+        panel.text(level_x, top + px(63), f"Lvl {pet['level']}", MUTED, size=FONT_MEDIUM, bold=True)
         panel.hover_box(left, top, left + width, top + height, self.get_pet_tooltip(pet))
 
     def draw_pets_link(self, panel, left, top, width, height):
         px = panel.px
         right, middle = left + width - px(22), top + height / 2
-        link_width = panel.text(right, middle, "All pets  \u203a", ACCENT, size=13, bold=True, anchor="e")
+        link_width = panel.text(right, middle, "All pets  \u203a", ACCENT, size=FONT_BODY, bold=True, anchor="e")
         panel.link(right - link_width - px(8), middle - px(16), right + px(8), middle + px(16),
                    lambda: self.show_page("Pets"))
 
@@ -1727,7 +1731,7 @@ class Pages:
         if icon is not None:
             panel.picture(x, top + px(26), icon, px(28), anchor="w")
             x += px(36)
-        panel.text(x, top + px(26), name, size=16, bold=True)
+        panel.text(x, top + px(26), name, size=FONT_LARGE, bold=True)
 
         # TIER I ... TIER V, TOTAL
         columns = [(f"TIER {ROMAN_TIERS[i]}", kills) for i, kills in enumerate(boss["tier_kills"])]
@@ -1735,8 +1739,8 @@ class Pages:
         column_width = (width - px(24)) / len(columns)
         for index, (label, kills) in enumerate(columns):
             x = left + px(12) + column_width * (index + 0.5)
-            panel.text(x, top + px(58), label, MUTED, size=11, bold=True, anchor="center")
-            panel.text(x, top + px(78), f"{kills:,}", size=14, bold=True, anchor="center")
+            panel.text(x, top + px(58), label, MUTED, size=FONT_TINY, bold=True, anchor="center")
+            panel.text(x, top + px(78), f"{kills:,}", size=FONT_MEDIUM, bold=True, anchor="center")
 
         panel.text(middle, top + px(108), f"{boss['name'].title()} Level {boss['level']}", MUTED, anchor="center")
         next_xp = boss["next_level_total_xp"]
@@ -1768,6 +1772,15 @@ class Pages:
         lore.append(f"§7Magical Power: §a+{entry['magical_power']}")
         if entry.get("price"):
             lore.append(f"§7Price: §6{format_money(entry['price'])}")
+        if entry.get("crafted"):
+            lore.append(f"§7Craft from yours: §a{format_money(entry['craft']['cost'])}")
+            if entry.get("buy_cost") is not None:
+                lore.append(f"§7Sell yours + buy: §6{format_money(entry['buy_cost'])}")
+            if entry["craft"]["unknown"]:
+                lore.append("§8Check: " + ", ".join(entry["craft"]["unknown"]))
+        hint = entry.get("craft_hint")
+        if hint:
+            lore.append(f"§7Craft from yours: §e{format_money(hint['cost'])} §8(needs " + ", ".join(hint["needs"]) + ")")
         if entry.get("per_power"):
             lore.append(f"§7Per MP: §6{format_money(entry['per_power'])}")
         elif not entry.get("price"):
@@ -1880,7 +1893,7 @@ class Pages:
                 panel.picture(x, y + px(26), icons[index], px(36), anchor="w")   # boss head
                 x += px(44)
             panel.text(x, y + px(10), label, MUTED)
-            panel.text(x, y + px(34), str(value), size=20, bold=True)
+            panel.text(x, y + px(34), str(value), size=FONT_STAT, bold=True)
             if tooltips and tooltips[index]:
                 if boxes:
                     panel.hover_box(start, top + px(2), start + column - px(10), top + px(66), tooltips[index])
@@ -1936,7 +1949,7 @@ class Pages:
     def draw_level_bar(self, panel, x, y, width, level_data):
         # anything with name/level/max_level/current_xp/xp_needed/overflow_xp
         px = panel.px
-        panel.text(x, y + px(10), level_data["name"], size=14, bold=True)
+        panel.text(x, y + px(10), level_data["name"], size=FONT_MEDIUM, bold=True)
         if level_data["level"] >= level_data["max_level"]:
             fill, color = 1, ACCENT
             xp_text = f"MAX  \u00b7  Overflow {format_money(level_data['overflow_xp'])} XP"
@@ -1944,8 +1957,8 @@ class Pages:
             needed = level_data["xp_needed"]
             fill, color = (level_data["current_xp"] / needed if needed else 0), BLUE
             xp_text = f"{format_money(level_data['current_xp'])} / {format_money(needed)} XP"
-        panel.text(x + width, y + px(10), str(level_data["level"]), color, size=14, bold=True, anchor="e")
+        panel.text(x + width, y + px(10), str(level_data["level"]), color, size=FONT_MEDIUM, bold=True, anchor="e")
         panel.bar(x, y + px(24), width, px(12), fill, color)
-        panel.text(x, y + px(48), xp_text, MUTED, size=12)
+        panel.text(x, y + px(48), xp_text, MUTED, size=FONT_SMALL)
         return y + px(58)
 

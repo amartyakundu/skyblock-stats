@@ -19,6 +19,7 @@ import nbtlib
 from formatting import remove_minecraft_color_codes
 from inventory import decode_inventory_data, get_inventory_items
 from rarity import RARITIES
+from units import BILLION, MILLION
 
 
 # Upgrades stuck on an item are worth less than buying them new,
@@ -175,7 +176,7 @@ SPECIAL_LEVELS = {"GOLDEN_DRAGON": MAX_DRAGON_LEVEL, "JADE_DRAGON": MAX_DRAGON_L
 SOULBOUND_PETS = ["GRANDMA_WOLF", "KUUDRA", "BINGO"]
 BLOCKED_CANDY_REDUCE_PETS = ["ENDER_DRAGON", "GOLDEN_DRAGON", "SCATHA", "JADE_DRAGON", "ROSE_DRAGON"]
 # candyUsed is only a count, not which candy: each one taken as 1M XP, same as SkyHelper so totals match other sites
-CANDY_XP = 1_000_000
+CANDY_XP = MILLION
 # biggest price cut for a candied pet, double at level 100
 CANDY_MAX_CUT = 2_500_000
 CANDY_MAX_CUT_LV100 = 5_000_000
@@ -226,7 +227,7 @@ HOT_POTATO_LIMIT = 10
 # pickonimbus breaks after 2000 blocks, unused = full durability
 PICKONIMBUS_DURABILITY = 2000
 # crown of avarice tops out at 1B coins collected, the "_1B" price
-AVARICE_MAX_COINS = 1_000_000_000
+AVARICE_MAX_COINS = BILLION
 # max bid on the Dark Auction for each midas weapon: paying that much gets its own price entry
 MIDAS_MAX_BIDS = {
     "MIDAS_SWORD": (50_000_000, "MIDAS_SWORD_50M"),
@@ -328,7 +329,13 @@ def get_avarice_value(extra, prices, item):
     zero_price = prices.get("CROWN_OF_AVARICE", 0)
     billion_price = prices.get("CROWN_OF_AVARICE_1B", 0)
     collected = min(collected, AVARICE_MAX_COINS)
-    item["base_price"] = zero_price + (billion_price - zero_price) * (collected / AVARICE_MAX_COINS)
+    coins_price = zero_price + (billion_price - zero_price) * (collected / AVARICE_MAX_COINS)
+
+    # skinned crown: the skin's extra worth stays on top of the coins price
+    skin_extra = 0
+    if item["id"] != item["base_id"]:
+        skin_extra = max(prices.get(item["id"], 0) - zero_price, 0)
+    item["base_price"] = coins_price + skin_extra
 
     return 0
 

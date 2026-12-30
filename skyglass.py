@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontDatabase, QFontMet
 from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QToolTip, QScrollArea,
     QVBoxLayout, QHBoxLayout, QGridLayout, QProgressBar, QSizePolicy,
-    QLayout
+    QLayout, QSpacerItem
 )
 import time
 import startscreen
@@ -30,23 +30,69 @@ import textwrap
 from api import FRESH_FOR, load_mayor, update_data_files
 from mayor import time_left
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
-from paths import DATA_FOLDER, FROZEN
+from paths import DATA_FOLDER, FROZEN, get_path
 from settings import load_settings, get_setting, get_page_settings, save_setting
 import build_heads
 import updater
 import compare
 from Main import get_museum_member
 import version
+from units import HOUR_MS, MINUTE_MS
+from sizes import FONT_BIG, FONT_BODY, FONT_HEADING, FONT_LARGE, FONT_MEDIUM, FONT_SMALL, FONT_STAT, FONT_TINY, FONT_TITLE
 
 SIZES = (90, 100, 110, 125, 150)
+AUTO_SIZE = "auto"
+DESIGN_HEIGHT = 1080             # screen height (after Windows scaling) the layout was drawn for
+SPLASH_BACKGROUND = "#16161c"   # loading screen, before any theme
+MAX_PAGE_WIDTH = 1600           # wider windows centre the page instead of stretching it
+SHORT_WINDOW = 700              # below this height the banner shrinks
+BANNER_HEIGHT = 132
+BANNER_HEIGHT_SHORT = 112
+BANNER_MARGIN = 11
+BANNER_MARGIN_SHORT = 4
+HEAD_SIZE = 94
+HEAD_SIZE_SHORT = 68
+NAV_GAP = 10                    # space above each menu group
+NAV_GAP_COMPACT = 3
+NAV_PADDING_COMPACT = "padding:2px 10px"
+SKIN_MIN_HEIGHT = 70            # less spare room than this and the skin hides
+
+
+def screen_height():
+    # main screen height after Windows display scaling, 0 when unknown
+    if os.name != "nt":
+        return 0
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        return user32.GetSystemMetrics(1) * 96 // user32.GetDpiForSystem()
+    except (AttributeError, OSError, ZeroDivisionError):
+        return 0
+
+
+def pick_auto_size():
+    # biggest size that keeps the layout in proportion: 1080 tall -> 100%, 1440 -> 125%, 2160 -> 150%
+    height = screen_height()
+    if not height:
+        return 100
+    target = height * 100 / DESIGN_HEIGHT
+    chosen = SIZES[0]
+    for size in SIZES:
+        if size <= target:
+            chosen = size
+    return chosen
 
 
 def configure_size(settings):
     size = get_setting(settings, "ui_size")
-    if size not in SIZES:
-        size = 100
+    if size == AUTO_SIZE:
+        scale = pick_auto_size()
+    elif size in SIZES:
+        scale = size
+    else:
+        size = scale = 100
     # Qt reads this once, before it creates any screens.
-    os.environ["QT_SCALE_FACTOR"] = str(size / 100)
+    os.environ["QT_SCALE_FACTOR"] = str(scale / 100)
     return size
 
 
@@ -225,7 +271,7 @@ class Tiles(QWidget):
             if not rect.intersects(event.rect()):
                 continue
             empty = not item or item["name"] == "Empty"
-            color = QColor("#36445c" if empty else tint(item))
+            color = QColor(ui.EMPTY_OUTLINE if empty else tint(item))
             color.setAlpha(48 if empty else 155)
             painter.setPen(QPen(QColor(ui.TEXT) if i == self.hover else color, 1.5))
             color.setAlpha(ui.GRID_FILL[1] if i == self.hover else ui.GRID_FILL[0])
@@ -389,7 +435,7 @@ def themed(widget, style):
     widget.setStyleSheet(style())
 
 
-def label(parent, text, size=14, color=None, bold=False, wrap=False):
+def label(parent, text, size=FONT_MEDIUM, color=None, bold=False, wrap=False):
     # color: a theme name like "MUTED", so it follows theme switches
     widget = QLabel(str(text))
     widget.setTextFormat(Qt.PlainText)
@@ -430,16 +476,16 @@ def clear_layout(layout):
 def card(parent, title="", owner=None):
     layout = box(parent, name="card", margin=17, owner=owner)
     if title:
-        label(layout, title, 17, "TEXT", True)
+        label(layout, title, FONT_TITLE, "TEXT", True)
     layout.frame = layout.parentWidget()
     return layout
 
 
 def progress(parent, name, value, fraction):
     row = box(parent, True)
-    label(row, name, 14, "TEXT", True)
+    label(row, name, FONT_MEDIUM, "TEXT", True)
     row.addStretch()
-    label(row, value, 13, "ACCENT" if fraction >= 1 else "MUTED")
+    label(row, value, FONT_BODY, "ACCENT" if fraction >= 1 else "MUTED")
     bar = QProgressBar()
     bar.setTextVisible(False)
     bar.setFixedHeight(8)
@@ -601,7 +647,8 @@ class Window(QWidget, ui.Pages):
         self.forge_settings = get_page_settings(settings, "forge")
         self.bits_settings = get_page_settings(settings, "bits")
         self.craft_settings = get_page_settings(settings, "craft")
-        self.setMinimumSize(720, 405)
+        self.setMinimumSize(760, 480)
+        self.centred = []               # (scroll area, layout, side margin, bottom margin)
         self.anchor = None
         self.settle = QTimer(self)
         self.settle.setSingleShot(True)
@@ -609,7 +656,7 @@ class Window(QWidget, ui.Pages):
         self.popup = QLabel(self)
         self.popup.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.popup.setTextFormat(Qt.RichText)
-        self.popup.setStyleSheet("background:#100010;color:white;border:2px solid #3a1584;padding:9px")
+        self.popup.setStyleSheet(f"background:{ui.TOOLTIP_BACKGROUND};color:white;border:2px solid {ui.TOOLTIP_BORDER};padding:9px")
         self.popup.hide()
         self.pinned = False
         root = QHBoxLayout(self)
@@ -619,20 +666,27 @@ class Window(QWidget, ui.Pages):
         column.setSpacing(0)
         self.sidebar = column.frame
         menu_area = QScrollArea()
+        self.menu_area = menu_area
         menu_area.setWidgetResizable(True)
         menu_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         column.addWidget(menu_area, 1)
         side = box(None, name="side", margin=8)
+        self.menu = side.frame
+        self.menu_height = None
+        self.compact = False
+        self.nav_gaps = []
         menu_area.setWidget(side.frame)
         side.setSpacing(3)
         self.sidebar.setFixedWidth(195)
-        title = label(side, "✦  Skyglass", 24, "ACCENT", True)
+        title = label(side, "✦  Skyglass", FONT_HEADING, "ACCENT", True)
         title.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         side.addSpacing(8)
         self.nav = {}
         for group, entries in ui.MENU:
-            side.addSpacing(10)
-            heading = label(side, group, 11, "MUTED", True)
+            gap = QSpacerItem(0, NAV_GAP, QSizePolicy.Minimum, QSizePolicy.Fixed)
+            side.addItem(gap)
+            self.nav_gaps.append(gap)
+            heading = label(side, group, FONT_TINY, "MUTED", True)
             heading.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)     # don't soak up spare height
             for name, enabled in entries:
                 button = action(side, name, lambda n=name: self.show_page(n))
@@ -664,17 +718,17 @@ class Window(QWidget, ui.Pages):
         top.addWidget(self.input)
         action(top, "Search", self.search)
         action(top, "Refresh", lambda: self.search(self.username))
-        self.note = label(top, "Enter a username", 13, "MUTED")
+        self.note = label(top, "Enter a username", FONT_BODY, "MUTED")
         self.note.setWordWrap(True)
         self.note.setMaximumHeight(42)
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         top.addWidget(self.note, 1)
         # current mayor, top right: perks on hover
         self.mayor = None
-        self.mayor_label = label(top, "", 13, "MUTED")
+        self.mayor_label = label(top, "", FONT_BODY, "MUTED")
         self.mayor_label.hide()
         # open election next to it: who's winning on hover
-        self.election_label = label(top, "", 13, "MUTED")
+        self.election_label = label(top, "", FONT_BODY, "MUTED")
         self.election_label.hide()
         self.mayor_loaded = 0
         self.mayor_loading = False
@@ -686,7 +740,7 @@ class Window(QWidget, ui.Pages):
         self.update_bar.setObjectName("card")       # same look as the cards, and themes swap it for free
         update_row = QHBoxLayout(self.update_bar)
         update_row.setContentsMargins(12, 5, 12, 5)
-        self.update_text = label(update_row, "", 13, "TEXT", True)
+        self.update_text = label(update_row, "", FONT_BODY, "TEXT", True)
         self.update_text.setCursor(Qt.PointingHandCursor)
         self.update_text.hover_item = {"html": ""}
         update_row.addStretch()
@@ -709,13 +763,16 @@ class Window(QWidget, ui.Pages):
         self.download_poll.timeout.connect(self.poll_update_progress)
         self.banner = Banner()
         body.addWidget(self.banner)
-        self.banner.setFixedHeight(132)
+        self.banner.setFixedHeight(BANNER_HEIGHT)
         self.banner.hide()
         row = QHBoxLayout(self.banner)
+        self.banner_row = row
         self.head = QLabel()
+        self.head.setFixedSize(HEAD_SIZE, HEAD_SIZE)
+        self.head.setScaledContents(True)
         row.addWidget(self.head)
         self.rank = box(row)
-        self.name = label(self.rank, "", 23, "TEXT", True)
+        self.name = label(self.rank, "", FONT_HEADING, "TEXT", True)
         self.profiles = QComboBox()
         self.profiles.activated.connect(self.choose)
         self.rank.addWidget(self.profiles)
@@ -748,6 +805,7 @@ class Window(QWidget, ui.Pages):
             layout = box(None, name="page", margin=12)
             panel = Panel(layout, draw)
             setattr(self, name.lower()+"_panel", panel)
+            self.centre(area, layout, 12, 12)
             layout.addStretch()
             area.setWidget(layout.parentWidget())
             self.deck.addWidget(area)
@@ -765,8 +823,9 @@ class Window(QWidget, ui.Pages):
         page = box(None, name="page", margin=20)
         area.setWidget(page.frame)
         self.deck.addWidget(area)
+        self.centre(area, page, 20, 20)
         header = box(page, True)
-        label(header, "Settings", 24, "TEXT", True)
+        label(header, "Settings", FONT_HEADING, "TEXT", True)
         header.addStretch()
         action(header, "✕", self.go_back)
 
@@ -800,10 +859,10 @@ class Window(QWidget, ui.Pages):
 
         choices("Start-up", [(True, "Open the last player"), (False, "Start with an empty search")],
                 get_setting(settings, "open_last"), lambda value: self.preference("open_last", value))
-        choices("UI size", [(size, f"{size}%") for size in SIZES], self.start_size, self.set_size)
+        choices("UI size", [(AUTO_SIZE, "Auto")] + [(size, f"{size}%") for size in SIZES], self.start_size, self.set_size)
         restart = box(page, True)
         self.restart_row = restart.frame
-        label(restart, "Restart to apply", 14, "MUTED")
+        label(restart, "Restart to apply", FONT_MEDIUM, "MUTED")
         restart.addStretch()
         action(restart, "Restart", self.restart)
         self.restart_row.hide()
@@ -812,7 +871,7 @@ class Window(QWidget, ui.Pages):
         self.pictures_cleared = False
         panel = card(page, "Pictures")
         self.picture_total = label(panel, "Measuring...", wrap=True)
-        self.picture_details = label(panel, "", 13, "MUTED", wrap=True)
+        self.picture_details = label(panel, "", FONT_BODY, "MUTED", wrap=True)
         row = box(panel, True)
         self.picture_button = action(row, "Clear and re-download", self.clear_pictures)
         self.picture_restart = action(row, "Restart now", self.restart)
@@ -822,10 +881,10 @@ class Window(QWidget, ui.Pages):
         row.addStretch()
         about = card(page, "About")
         about_row = box(about, True)
-        label(about_row, f"Skyglass {version.VERSION}", 14, "TEXT", True)
+        label(about_row, f"Skyglass {version.VERSION}", FONT_MEDIUM, "TEXT", True)
         about_row.addStretch()
         self.check_updates_button = action(about_row, "Check for updates", self.check_for_update)
-        self.update_status = label(about, "", 13, "MUTED")
+        self.update_status = label(about, "", FONT_BODY, "MUTED")
         if not updater.can_update():
             self.check_updates_button.setEnabled(False)
             self.update_status.setText("Updates work in the installed app")
@@ -953,6 +1012,48 @@ class Window(QWidget, ui.Pages):
             self.note.show()
         self.sidebar.setFixedWidth(162 if self.width() < 1000 else 195)
         self.skin.setMaximumHeight(90 if self.width() < 1000 else 160)
+        short = self.height() < SHORT_WINDOW
+        self.banner.setFixedHeight(BANNER_HEIGHT_SHORT if short else BANNER_HEIGHT)
+        size = HEAD_SIZE_SHORT if short else HEAD_SIZE
+        self.head.setFixedSize(size, size)
+        self.banner_gap = BANNER_MARGIN_SHORT if short else BANNER_MARGIN
+        self.fit_banner()
+        QTimer.singleShot(0, self.fit_sidebar)
+
+    def fit_sidebar(self):
+        # short window: tighter menu and no skin, so every page button still fits
+        if self.menu_height is None:
+            self.menu_height = self.menu.sizeHint().height()
+        spare = self.menu_area.viewport().height() - self.menu_height
+        compact = spare < 0
+        if compact != self.compact:
+            self.compact = compact
+            for gap in self.nav_gaps:
+                gap.changeSize(0, NAV_GAP_COMPACT if compact else NAV_GAP, QSizePolicy.Minimum, QSizePolicy.Fixed)
+            for button in self.nav.values():
+                if button is not self.nav["Settings"]:
+                    button.setStyleSheet(NAV_PADDING_COMPACT if compact else "")
+            self.menu.layout().invalidate()
+        self.skin.setVisible(spare >= SKIN_MIN_HEIGHT)
+
+    def fit_banner(self):
+        # banner text lines up with the centred page
+        side = max(BANNER_MARGIN, (self.area.viewport().width() - MAX_PAGE_WIDTH) // 2)
+        gap = getattr(self, "banner_gap", BANNER_MARGIN)
+        self.banner_row.setContentsMargins(side, gap, BANNER_MARGIN, gap)
+
+    def centre(self, area, layout, margin, bottom):
+        # page stays MAX_PAGE_WIDTH wide at most, centred in the spare room
+        self.centred.append((area, layout, margin, bottom))
+        area.viewport().installEventFilter(self)
+        self.fit_centred(area, layout, margin, bottom)
+
+    def fit_centred(self, area, layout, margin, bottom):
+        side = max(margin, (area.viewport().width() - MAX_PAGE_WIDTH) // 2)
+        top = layout.contentsMargins().top()
+        layout.setContentsMargins(side, top, side, bottom)
+        if area is self.area:
+            self.fit_banner()
 
     def finish_resize(self):
         if not self.sections:
@@ -1063,9 +1164,9 @@ class Window(QWidget, ui.Pages):
                 self.mayor = result
                 self.mayor_loaded = time.time()
                 self.show_mayor()
-                self.mayor_timer.start(60 * 1000)
+                self.mayor_timer.start(MINUTE_MS)
             else:
-                QTimer.singleShot(10 * 60 * 1000, self.load_mayor)     # try again later
+                QTimer.singleShot(10 * MINUTE_MS, self.load_mayor)     # try again later
         self.background(load_mayor, loaded)
 
     def show_mayor(self):
@@ -1081,7 +1182,7 @@ class Window(QWidget, ui.Pages):
             self.mayor_timer.stop()
             self.mayor_label.setText("New mayor...")
             self.election_label.hide()
-            QTimer.singleShot(60 * 1000, self.load_mayor)
+            QTimer.singleShot(MINUTE_MS, self.load_mayor)
             return
         self.mayor_label.setText(f"Mayor {self.mayor['name']}  ·  {time_left(left)}")
         lines = [f"<b>Mayor {escape(self.mayor['name'])}</b>"]
@@ -1254,6 +1355,12 @@ class Window(QWidget, ui.Pages):
         self.page.setObjectName("page")
         self.stack = QVBoxLayout(self.page)
         self.stack.setContentsMargins(22, 0, 22, 20)
+        kept = []
+        for entry in self.centred:
+            if entry[0] is not self.area:
+                kept.append(entry)
+        self.centred = kept
+        self.centre(self.area, self.stack, 22, 20)
         self.stack.setSpacing(14)
         self.stack.setSizeConstraint(QLayout.SetMinAndMaxSize)
 
@@ -1263,7 +1370,7 @@ class Window(QWidget, ui.Pages):
             self.page_frame = box(self.stack)
             self.page_frame.setContentsMargins(0, 12, 0, 0)
             self.sections.append(self.page_frame.parentWidget())
-            self.section_heading = label(self.page_frame, name, 24, "TEXT", True)
+            self.section_heading = label(self.page_frame, name, FONT_HEADING, "TEXT", True)
             build()
         self.page_frame.addStretch()
         self.sections[-1].setMinimumHeight(self.area.viewport().height())
@@ -1304,7 +1411,7 @@ class Window(QWidget, ui.Pages):
             if result and self.skin_uuid == uuid:
                 self.skin.model, head = result
                 self.skin.reset()
-                self.head.setPixmap(pix(head).scaled(94, 94))
+                self.head.setPixmap(pix(head))
 
         self.background(fetch, loaded)
 
@@ -1357,7 +1464,7 @@ class Window(QWidget, ui.Pages):
 
     def make_arrow(self, colour):
         # drop-down arrow in the theme colour, saved once per colour
-        path = os.path.join(DATA_FOLDER, f"arrow_{colour.strip('#')}.png")
+        path = get_path("arrows", f"arrow_{colour.strip('#')}.png")
         if not os.path.exists(path):
             picture = QPixmap(20, 12)
             picture.fill(Qt.transparent)
@@ -1366,7 +1473,7 @@ class Window(QWidget, ui.Pages):
             painter.setPen(QPen(QColor(colour), 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             painter.drawPolyline([QPoint(3, 3), QPoint(10, 9), QPoint(17, 3)])
             painter.end()
-            os.makedirs(DATA_FOLDER, exist_ok=True)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             picture.save(path)
         return path.replace("\\", "/")
 
@@ -1517,6 +1624,10 @@ class Window(QWidget, ui.Pages):
 
     def eventFilter(self, obj, event):
         kind = event.type()
+        if kind == QEvent.Resize:
+            for entry in self.centred:
+                if obj is entry[0].viewport():
+                    self.fit_centred(*entry)
         if kind == QEvent.Enter and hasattr(obj, "hover_item"):
             self.tip(obj.hover_item, event)
         if kind == QEvent.Leave and hasattr(obj, "hover_item"):
@@ -1626,9 +1737,9 @@ class Window(QWidget, ui.Pages):
             row.addWidget(picture)
             detail = box(row)
             row.parentWidget().hover_item = self.get_pet_tooltip(pet)
-            label(detail, "ACTIVE PET", 12, "MUTED", True)
-            label(detail, f"{pet['rarity_name']} {pet['name']}  ·  LVL {pet['level']}", 18, lambda pet=pet: tint(pet), True)
-            label(detail, pet.get("held_item_name") or "No held item", 13, "MUTED")
+            label(detail, "ACTIVE PET", FONT_SMALL, "MUTED", True)
+            label(detail, f"{pet['rarity_name']} {pet['name']}  ·  LVL {pet['level']}", FONT_TITLE, lambda pet=pet: tint(pet), True)
+            label(detail, pet.get("held_item_name") or "No held item", FONT_BODY, "MUTED")
         else:
             label(row, "No active pet")
 
@@ -1662,6 +1773,15 @@ class Window(QWidget, ui.Pages):
                     details = f"+{item['magical_power']} MP   ·   {format_money(item['cost'])} coins"
                 if item.get("sold"):
                     details += " after selling " + item["sold"]
+                if item.get("crafted_from"):
+                    details += f" crafting up from your {item['crafted_from']}"
+                    if item.get("buy_cost") is not None:
+                        details += f" (buying: {format_money(item['buy_cost'])})"
+                    if item["craft"]["unknown"]:
+                        details += " · check " + ", ".join(item["craft"]["unknown"])
+                hint = item.get("craft_hint")
+                if hint:
+                    details += f"   ·   {format_money(hint['cost'])} by crafting, needs " + ", ".join(hint["needs"])
                 line = box(page, True)
                 display = item.get("display")
                 if display:
@@ -1672,9 +1792,9 @@ class Window(QWidget, ui.Pages):
                     line.addWidget(tile)
                 else:
                     line.addSpacing(30)             # recombs have no picture: keep the names lined up
-                label(line, f"{i}.  {name}", 13, lambda item=item: tint(item), True).setFixedWidth(320)
-                label(line, cost, 13, "GOLD", True).setFixedWidth(120)
-                label(line, details, 13, "TEXT", wrap=True)
+                label(line, f"{i}.  {name}", FONT_BODY, lambda item=item: tint(item), True).setFixedWidth(320)
+                label(line, cost, FONT_BODY, "GOLD", True).setFixedWidth(120)
+                label(line, details, FONT_BODY, "TEXT", wrap=True)
             page.addStretch()
             pages.addWidget(page.parentWidget())
         turn(0)
@@ -1715,14 +1835,14 @@ class Window(QWidget, ui.Pages):
                 tile.measure_tiles(30)
                 tile.setFixedWidth(30)
                 line.addWidget(tile)
-                label(line, f"{i}.  {upgrade['name']}", 13, "TEXT", True).setFixedWidth(250)
+                label(line, f"{i}.  {upgrade['name']}", FONT_BODY, "TEXT", True).setFixedWidth(250)
                 cost = f"{format_money(upgrade['cost'])} coins" if upgrade["parts"] else "No coin price"
-                label(line, cost, 13, "GOLD", True).setFixedWidth(120)
-                label(line, ", ".join(needs), 13, "TEXT", wrap=True)
+                label(line, cost, FONT_BODY, "GOLD", True).setFixedWidth(120)
+                label(line, ", ".join(needs), FONT_BODY, "TEXT", wrap=True)
             page.addStretch()
             pages.addWidget(page.parentWidget())
         if entries:
-            label(content, f"All of these together: {format_money(total)} coins", 13, "MUTED")
+            label(content, f"All of these together: {format_money(total)} coins", FONT_BODY, "MUTED")
         turn(0)
 
     def options(self, parent, data, choices, pets=False):
@@ -1734,15 +1854,16 @@ class Window(QWidget, ui.Pages):
             content = card(None, owner=panel)
             content.parentWidget().hide()
             entries = data[key]
-            label(content, f"{title}  ·  {len(entries)}", 16, "ACCENT", True)
+            label(content, f"{title}  ·  {len(entries)}", FONT_LARGE, "ACCENT", True)
             notes = {"inactive": "Accessories you own that give no MP right now: lower tiers, copies, or ones sitting "
                                  "in storage. Gold means nothing from that family is in your bag yet.",
                      "missing": "Accessories you don't have yet, shown at the tier with the best coins per MP. "
                                 "Gold means you already own one in storage: move it to your bag for free MP.",
                      "missing_upgrades": "The next tier up for accessories in your bag, cheapest per MP first. "
-                                         "Prices already take off selling the one you have.",
+                                         "Prices take off selling the one you have, or craft it from yours when that's cheaper (hover for both).",
                      "cheapest": "Every way to get more MP in one list, cheapest per MP first: each family straight to "
-                                 "its top tier (after selling yours), recombobulators and free ones from storage. "
+                                 "its top tier (after selling yours, or crafted up from yours when that's cheaper and you meet "
+                                 "the recipe's requirements), recombobulators and free ones from storage. "
                                  "The best list for spending coins on MP.",
                      "upgrades": "Each minion's next tier and any tier you skipped, cheapest first. "
                                  "The minion you already have isn't counted. "
@@ -1750,7 +1871,7 @@ class Window(QWidget, ui.Pages):
                      "slot_plan": "The cheapest crafts that get you the next minion slot, in order. "
                                    "The same minion can show up more than once (tier V, then VI...)."}
             if key in notes:
-                label(content, notes[key], 13, "MUTED", wrap=True)
+                label(content, notes[key], FONT_BODY, "MUTED", wrap=True)
             if not entries:
                 label(content, "No prices loaded" if key == "cheapest" else "Nothing here")
             elif key == "cheapest":
@@ -1766,8 +1887,8 @@ class Window(QWidget, ui.Pages):
         row = Grid(self.page_frame, 160).grid
         for name, value in entries:
             panel = card(row)
-            label(panel, name, 13, "MUTED", wrap=True)
-            label(panel, value, 17, "ACCENT", True, True)
+            label(panel, name, FONT_BODY, "MUTED", wrap=True)
+            label(panel, value, FONT_TITLE, "ACCENT", True, True)
 
     def accessories(self):
         parent = self.page_frame
@@ -1796,7 +1917,7 @@ class Window(QWidget, ui.Pages):
         self.active(active)
         if pets["active"] and pets["active"]["stats"]:
             label(active, "Bonus   " + "   //   ".join(f"+{ui.format_stat(v)} {k.replace('_',' ').title()}"
-                  for k, v in pets["active"]["stats"].items()), 14, "ACCENT", True, True)
+                  for k, v in pets["active"]["stats"].items()), FONT_MEDIUM, "ACCENT", True, True)
         card(parent, "Collection").addWidget(Tiles(self, pets["pets"], pets=True))
         self.options(parent, pets, [("more_pets", "More Pets"), ("missing_pets", "Missing Pets")], True)
 
@@ -1805,7 +1926,7 @@ class Window(QWidget, ui.Pages):
         data = self.p["collections"]
         groups = data["categories"]
         if not groups:
-            label(self.page_frame, "Collections unavailable", 15, "MUTED")
+            label(self.page_frame, "Collections unavailable", FONT_MEDIUM, "MUTED")
             return
         stats = [("Collections maxed", f"{data['maxed']} / {data['total']}")]
         for group in groups:
@@ -1857,7 +1978,7 @@ class Window(QWidget, ui.Pages):
     def minions(self):
         data = self.p["minions"]
         if not data["categories"]:
-            label(self.page_frame, "Minions unavailable", 15, "MUTED")
+            label(self.page_frame, "Minions unavailable", FONT_MEDIUM, "MUTED")
             return
         plan = data.get("slot_plan")
         stats = [("Unique crafted", f"{data['unique']} / {data['possible']}"),
@@ -1877,7 +1998,7 @@ class Window(QWidget, ui.Pages):
     def loadouts(self):
         entries = self.p["loadouts"]
         if not entries:
-            label(self.page_frame, "No loadouts", 15, "MUTED")
+            label(self.page_frame, "No loadouts", FONT_MEDIUM, "MUTED")
             return
 
         def select(entry, opened=None, fade=True):
@@ -1912,7 +2033,7 @@ class Window(QWidget, ui.Pages):
 
             group = box(gear)
             gear.setStretch(gear.count() - 1, len(items))
-            label(group, title, 16, "TEXT", True)
+            label(group, title, FONT_LARGE, "TEXT", True)
             tiles = Tiles(self, items, len(items))
             tiles.show_recomb = title != "Pet"
             tiles.step = 104
@@ -1924,22 +2045,22 @@ class Window(QWidget, ui.Pages):
         for title in ("Power", "HotM", "HotF"):
             field = box(presets, True, "preset", 12)
             themed(field.frame, lambda: f"#preset {{background:{ui.BUTTON}; border-radius:9px;}}")
-            label(field, title, 14, "MUTED", True)
+            label(field, title, FONT_MEDIUM, "MUTED", True)
             field.addStretch()
-            label(field, entry[title.lower()], 15, "TEXT", True)
+            label(field, entry[title.lower()], FONT_MEDIUM, "TEXT", True)
             if toggle and trees.get(title.lower()):
                 arrow = QPushButton("▾" if opened == title.lower() else "▸")
                 arrow.setCursor(Qt.PointingHandCursor)
                 arrow.setFocusPolicy(Qt.NoFocus)
                 arrow.setFixedSize(24, 24)
                 themed(arrow, lambda: f"QPushButton {{background:transparent; border:none; padding:0; color:{ui.ACCENT};"
-                                      f"font-size:20px; font-weight:700}} QPushButton:hover {{color:{ui.TEXT}}}")
+                                      f"font-size:{FONT_STAT}px; font-weight:700}} QPushButton:hover {{color:{ui.TEXT}}}")
                 arrow.clicked.connect(lambda checked=False, key=title.lower(): toggle(key))
                 field.addWidget(arrow)
         divider(body)
-        label(body, "Tuning Points", 16, "TEXT", True)
+        label(body, "Tuning Points", FONT_LARGE, "TEXT", True)
         if not entry["tuning"]:
-            label(body, "None", 14, "MUTED")
+            label(body, "None", FONT_MEDIUM, "MUTED")
         else:
             rows = box(body)
             for i, stat in enumerate(entry["tuning"]):
@@ -1948,16 +2069,16 @@ class Window(QWidget, ui.Pages):
                     row.setSpacing(48)
                 pair = box(row, True)
                 row.setStretch(row.count() - 1, 1)
-                label(pair, stat["name"], 15, lambda stat=stat: ui.card_color(stat["colour"]), True)
+                label(pair, stat["name"], FONT_MEDIUM, lambda stat=stat: ui.card_color(stat["colour"]), True)
                 pair.addStretch()
-                label(pair, stat["value"], 15, "TEXT", True)
+                label(pair, stat["value"], FONT_MEDIUM, "TEXT", True)
             if len(entry["tuning"]) % 2:
                 row.addWidget(QWidget(), 1)
         tree = trees.get(opened)
         if tree:
             divider(body)
-            label(body, f"{'HotM' if opened == 'hotm' else 'HotF'}  ·  {tree['name']}", 16, "TEXT", True)
-            label(body, "Green maxed, gold still levelling, grey not unlocked. Hover a perk for its level.", 13, "MUTED", wrap=True)
+            label(body, f"{'HotM' if opened == 'hotm' else 'HotF'}  ·  {tree['name']}", FONT_LARGE, "TEXT", True)
+            label(body, "Green maxed, gold still levelling, grey not unlocked. Hover a perk for its level.", FONT_BODY, "MUTED", wrap=True)
             Panel(body, lambda panel, width: self.draw_skill_tree(panel, width, tree))
             self.tree_powders(body, tree)
         outer.frame.groups = (gear, presets)
@@ -1975,10 +2096,11 @@ class Window(QWidget, ui.Pages):
         page = box(None, name="page", margin=20)
         page.setSpacing(14)
         self.compare_area.setWidget(page.frame)
+        self.centre(self.compare_area, page, 20, 20)
         self.deck.addWidget(self.compare_area)
         header = card(page)
         top = box(header, True)
-        label(top, "Compare", 24, "TEXT", True)
+        label(top, "Compare", FONT_HEADING, "TEXT", True)
         top.addStretch()
         self.compare_input = QLineEdit()
         self.compare_input.setPlaceholderText("Their Minecraft name")
@@ -1991,7 +2113,7 @@ class Window(QWidget, ui.Pages):
         self.compare_profiles.activated.connect(self.choose_compare_profile)
         self.compare_profiles.hide()
         top.addWidget(self.compare_profiles)
-        self.compare_status = label(header, "", 13, "MUTED", wrap=True)
+        self.compare_status = label(header, "", FONT_BODY, "MUTED", wrap=True)
         self.compare_head = box(header)
         self.compare_body = box(page)
         self.compare_body.setSpacing(14)
@@ -2022,7 +2144,7 @@ class Window(QWidget, ui.Pages):
         member = profile["members"][uuid]
         profile_data = ui.get_profile_data(profile, uuid, data["skills_resource"], data["prices"],
                                            data["items_info"], data["museum"], data["pet_numbers"],
-                                           data.get("accessory_constants"))
+                                           data.get("accessory_constants"), data.get("collections_resource"))
         profile_data["loadouts"] = ui.get_loadouts(member, data["pet_numbers"], data["items_info"],
                                                    ui.load_trees(), profile_data["armor_and_equipment"])
         names = ui.get_player_profiles(profiles, uuid)
@@ -2059,7 +2181,7 @@ class Window(QWidget, ui.Pages):
         clear_layout(self.compare_head)
         clear_layout(self.compare_body)
         if not self.skyblock_data:
-            label(self.compare_head, "Search for a player at the top first, then compare them with someone here.", 14, "MUTED")
+            label(self.compare_head, "Search for a player at the top first, then compare them with someone here.", FONT_MEDIUM, "MUTED")
             return
         if not self.compare:
             label(self.compare_head, f"Comparing {self.username}. Type a name above: a friend, a guild member, anyone.",
@@ -2116,16 +2238,16 @@ class Window(QWidget, ui.Pages):
     def compare_card(self, parent, title, note=""):
         # a card with its title and a short note
         panel = card(parent)
-        label(panel, title, 18, "TEXT", True)
+        label(panel, title, FONT_TITLE, "TEXT", True)
         if note:
-            label(panel, note, 13, "MUTED", wrap=True)
+            label(panel, note, FONT_BODY, "MUTED", wrap=True)
         return panel
 
     def compare_pill(self, parent, text, tone):
         widget = QLabel(text)
         widget.setTextFormat(Qt.PlainText)
         themed(widget, lambda: f"background:{ui.blend(ui.CARD, colour(tone), 0.16)}; color:{colour(tone)};"
-                               f"border-radius:10px; padding:3px 10px; font-size:13px; font-weight:700")
+                               f"border-radius:10px; padding:3px 10px; font-size:{FONT_BODY}px; font-weight:700")
         parent.addWidget(widget, 0, Qt.AlignVCenter)
         return widget
 
@@ -2137,7 +2259,7 @@ class Window(QWidget, ui.Pages):
         return row
 
     def compare_cell(self, row, text, tone="TEXT", bold=False, stretch=1, right=False):
-        widget = label(row, text, 14, tone, bold)
+        widget = label(row, text, FONT_MEDIUM, tone, bold)
         widget.setAlignment((Qt.AlignRight if right else Qt.AlignLeft) | Qt.AlignVCenter)
         row.setStretch(row.count() - 1, stretch)
         return widget
@@ -2148,11 +2270,11 @@ class Window(QWidget, ui.Pages):
         for who, profile, align in ((self.username, mine_profile, Qt.AlignLeft), (name, their_profile, Qt.AlignRight)):
             side = box(names)
             side.setSpacing(2)
-            label(side, who, 22, "TEXT", True).setAlignment(align)
-            label(side, profile, 13, "MUTED").setAlignment(align)
+            label(side, who, FONT_BIG, "TEXT", True).setAlignment(align)
+            label(side, profile, FONT_BODY, "MUTED").setAlignment(align)
             if align == Qt.AlignLeft:
                 names.addStretch()
-                label(names, "VS", 20, "FAINT", True)
+                label(names, "VS", FONT_STAT, "FAINT", True)
                 names.addStretch()
         tiles = box(head, True)
         tiles.setSpacing(10)
@@ -2160,21 +2282,21 @@ class Window(QWidget, ui.Pages):
             tile = box(tiles, name="cmptile", margin=10)
             tile.setSpacing(2)
             themed(tile.frame, lambda: f"#cmptile {{background:{ui.BUTTON}; border-radius:10px;}}")
-            label(tile, row["name"], 12, "MUTED", True)
+            label(tile, row["name"], FONT_SMALL, "MUTED", True)
             pair = box(tile, True)
             mine, theirs = row["mine"], row["theirs"]
             for index, value in enumerate((mine, theirs)):
                 text = format_money(value) if value >= 100_000 else ui.format_stat(value) if isinstance(value, float) else f"{value:,}"
                 ahead = value == max(mine, theirs) and mine != theirs
-                label(pair, text, 15, "GREEN" if ahead else "TEXT", True)
+                label(pair, text, FONT_MEDIUM, "GREEN" if ahead else "TEXT", True)
                 if index == 0:
-                    label(pair, "vs", 12, "FAINT")
+                    label(pair, "vs", FONT_SMALL, "FAINT")
             pair.addStretch()
 
     def compare_jumps(self, sections):
         line = box(self.compare_head, True)
         line.setSpacing(6)
-        label(line, "Jump to", 13, "MUTED", True)
+        label(line, "Jump to", FONT_BODY, "MUTED", True)
         for title, frame in sections.items():
             button = action(line, title, lambda frame=frame: self.compare_jump(frame))
             button.setObjectName("solid")
@@ -2196,19 +2318,19 @@ class Window(QWidget, ui.Pages):
         layout = QHBoxLayout(line)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(12)
-        label(layout, title, 13, "MUTED", True).setFixedWidth(88)
+        label(layout, title, FONT_BODY, "MUTED", True).setFixedWidth(88)
         self.compare_piece(layout, row["mine"], pets, False)
         middle = box(layout, True)
         layout.setStretch(layout.count() - 1, 1)
         middle.addStretch()
         if row["same"]:
-            label(middle, "Same", 13, "FAINT", True)
+            label(middle, "Same", FONT_BODY, "FAINT", True)
         else:
             count = len(row["differences"])
-            label(middle, f"{count} difference{'s' if count != 1 else ''}", 13, "TEXT", True)
+            label(middle, f"{count} difference{'s' if count != 1 else ''}", FONT_BODY, "TEXT", True)
         middle.addStretch()
         self.compare_piece(layout, row["theirs"], pets, True)
-        arrow = label(layout, "" if row["same"] else "▸", 14, "MUTED", True)
+        arrow = label(layout, "" if row["same"] else "▸", FONT_MEDIUM, "MUTED", True)
         arrow.setFixedWidth(14)
         if row["same"] or opened:
             line.setCursor(Qt.ArrowCursor)
@@ -2263,7 +2385,7 @@ class Window(QWidget, ui.Pages):
         if kind == "weapons":
             groups = box(panel, True)
             groups.setSpacing(6)
-            label(groups, "Best of", 13, "MUTED", True)
+            label(groups, "Best of", FONT_BODY, "MUTED", True)
             for group in sorted({item["group"] for item in lists[0] + lists[1]}):
                 button = action(groups, group, lambda group=group: self.compare_group(kind, group, menus, result))
                 button.setObjectName("solid")
@@ -2272,7 +2394,7 @@ class Window(QWidget, ui.Pages):
         for side in (0, 1):
             if side == 1:
                 pick.addStretch()
-            label(pick, self.compare_names[side], 13, "MUTED", True)
+            label(pick, self.compare_names[side], FONT_BODY, "MUTED", True)
             menu = QComboBox()
             menu.setEditable(True)
             menu.setInsertPolicy(QComboBox.NoInsert)
@@ -2340,7 +2462,7 @@ class Window(QWidget, ui.Pages):
         clear_layout(result)
         mine, theirs = self.compare_lookup[kind]
         if not mine and not theirs:
-            label(result, "Pick something above", 13, "FAINT")
+            label(result, "Pick something above", FONT_BODY, "FAINT")
             return
         info = self.skyblock_data.get("items_info") or {}
         prices = self.skyblock_data.get("prices") or {}
@@ -2360,7 +2482,7 @@ class Window(QWidget, ui.Pages):
         if not item or item.get("name") == "Empty":
             if mirrored:
                 holder.addStretch()
-            label(holder, "Nothing", 13, "FAINT")
+            label(holder, "Nothing", FONT_BODY, "FAINT")
             if not mirrored:
                 holder.addStretch()
             return
@@ -2375,8 +2497,8 @@ class Window(QWidget, ui.Pages):
             sub = ("✪" * item.get("stars", 0)) + (f" +{item['master_stars']}" if item.get("master_stars") else "")
         words = box(None)
         words.setSpacing(0)
-        name_label = label(words, text, 13, lambda: ui.RARITY_COLORS.get(rarity, ui.TEXT), True, True)
-        sub_label = label(words, sub, 12, "MUTED") if sub else None
+        name_label = label(words, text, FONT_BODY, lambda: ui.RARITY_COLORS.get(rarity, ui.TEXT), True, True)
+        sub_label = label(words, sub, FONT_SMALL, "MUTED") if sub else None
         if mirrored:
             holder.addStretch()
             name_label.setAlignment(Qt.AlignRight)
@@ -2396,7 +2518,7 @@ class Window(QWidget, ui.Pages):
         for side, choices in ((0, mine_choices), (1, their_choices)):
             if side == 1:
                 pick.addStretch()
-            label(pick, self.compare_names[side], 13, "MUTED", True)
+            label(pick, self.compare_names[side], FONT_BODY, "MUTED", True)
             menu = QComboBox()
             menu.setMinimumWidth(180)
             for choice in choices:
@@ -2437,7 +2559,7 @@ class Window(QWidget, ui.Pages):
             if gap:
                 self.compare_pill(holder, ("+" if gap > 0 else "") + ui.format_stat(gap), "GREEN" if gap > 0 else "RED")
             else:
-                label(holder, "same", 13, "FAINT")
+                label(holder, "same", FONT_BODY, "FAINT")
         return panel.frame
 
     def compare_tree_card(self, parent, title, pair, name):
@@ -2450,13 +2572,13 @@ class Window(QWidget, ui.Pages):
         for who, tree in ((self.username, pair["mine"]), (name, pair["theirs"])):
             column = box(sides)
             sides.setStretch(sides.count() - 1, 1)
-            label(column, who, 14, "MUTED", True).setAlignment(Qt.AlignHCenter)
+            label(column, who, FONT_MEDIUM, "MUTED", True).setAlignment(Qt.AlignHCenter)
             if tree:
                 Panel(column, lambda panel, width, tree=tree, changed=pair["changed"]:
                       self.draw_skill_tree(panel, width, tree, changed))
                 self.tree_powders(column, tree)
             else:
-                label(column, "No preset on this setup", 13, "FAINT").setAlignment(Qt.AlignHCenter)
+                label(column, "No preset on this setup", FONT_BODY, "FAINT").setAlignment(Qt.AlignHCenter)
             column.addStretch()
         differences = []
         for what, mine, theirs in pair["differences"]:
@@ -2464,10 +2586,10 @@ class Window(QWidget, ui.Pages):
         if not pair["mine"] or not pair["theirs"]:
             pass
         elif not differences:
-            label(panel, "Same perks", 13, "FAINT")
+            label(panel, "Same perks", FONT_BODY, "FAINT")
         elif len(differences) <= 2:
             for text in differences:
-                label(panel, text, 13, "TEXT", wrap=True)
+                label(panel, text, FONT_BODY, "TEXT", wrap=True)
         else:
             switch = Switch(f"Show the {len(differences)} differences")
             panel.addWidget(switch)
@@ -2479,7 +2601,7 @@ class Window(QWidget, ui.Pages):
             grid.setContentsMargins(0, 0, 0, 0)
             for index, text in enumerate(differences):
                 cell = QLabel(text)
-                themed(cell, lambda: f"color:{ui.TEXT}; font-size:13px")
+                themed(cell, lambda: f"color:{ui.TEXT}; font-size:{FONT_BODY}px")
                 grid.addWidget(cell, index // 2, index % 2)
             inner.addWidget(grid_holder)
             switch.toggled.connect(lambda on: drawer.change(inner.frame, on))
@@ -2503,7 +2625,7 @@ class Window(QWidget, ui.Pages):
             if gap:
                 self.compare_pill(holder, ("+" if gap > 0 else "-") + format_money(abs(gap)), "GREEN" if gap > 0 else "RED")
             else:
-                label(holder, "same", 13, "FAINT")
+                label(holder, "same", FONT_BODY, "FAINT")
         return panel.frame
 
     def compare_museum_card(self, parent, museum, name):
@@ -2517,7 +2639,7 @@ class Window(QWidget, ui.Pages):
                   13, "MUTED", wrap=True)
         for who, names in ((self.username, museum["only_mine"]), (name, museum["only_theirs"])):
             if not names:
-                label(panel, f"Nothing only {who} has", 13, "FAINT")
+                label(panel, f"Nothing only {who} has", FONT_BODY, "FAINT")
                 continue
             switch = Switch(f"Only {who} has: {len(names)}")
             panel.addWidget(switch)
@@ -2579,10 +2701,10 @@ class Window(QWidget, ui.Pages):
             row.frame.setFixedWidth(520)
             parent.setAlignment(row.frame, Qt.AlignHCenter)
             code = POWDER_COLOURS.get(powder["name"], "f")
-            label(row, powder["name"], 14, lambda code=code: ui.card_color(code), True)
+            label(row, powder["name"], FONT_MEDIUM, lambda code=code: ui.card_color(code), True)
             row.addStretch()
             for word, key, tone in (("earned", "earned", "TEXT"), ("used", "spent", "MUTED"), ("left", "left", "GREEN")):
-                label(row, f"{format_money(powder[key])} {word}", 13, tone, True)
+                label(row, f"{format_money(powder[key])} {word}", FONT_BODY, tone, True)
 
     def inventory(self):
         parent = self.page_frame
@@ -2696,14 +2818,14 @@ class Window(QWidget, ui.Pages):
         content = card(None, name, owner=self.viewer)
         note = self.get_section_note(name)
         if note:
-            label(content, note, 13, "MUTED", wrap=True)
+            label(content, note, FONT_BODY, "MUTED", wrap=True)
         pages = self.pages.get(name, [])
         count = 1
         columns = 9
         if name == "Wardrobe":
             equipped = self.p["storage"]["equipped"]
             if equipped:
-                label(content, f"Equipped set: {equipped}", 13, "ACCENT")
+                label(content, f"Equipped set: {equipped}", FONT_BODY, "ACCENT")
             count = max(1, (width + 10) // 72)
             columns = 1
         elif name == "Backpack" or name.endswith("Ender Chest"):
@@ -2713,7 +2835,7 @@ class Window(QWidget, ui.Pages):
         elif name in ("Accessory Bag", "Sacks", "Sacks Bag"):
             columns = max(1, width // 62)
         if not any(slots for title, slots in pages):
-            label(content, "No items available", 14, "MUTED")
+            label(content, "No items available", FONT_MEDIUM, "MUTED")
         step = 62
         if count == 1 and columns == 9 and name not in ("Backpack", "Accessory Bag", "Sacks", "Sacks Bag") \
                 and not name.endswith("Ender Chest"):
@@ -2739,7 +2861,7 @@ class Window(QWidget, ui.Pages):
                     title += " *"
                     color = "ACCENT"
                 if title:
-                    heading = label(block, title, 13, color, True, True)
+                    heading = label(block, title, FONT_BODY, color, True, True)
                     heading.setAlignment(Qt.AlignCenter)
                 if slots:
                     tiles = Tiles(self, slots, columns)
@@ -2754,7 +2876,7 @@ class Window(QWidget, ui.Pages):
 class Splash(QFrame):
     def __init__(self, window):
         super().__init__(window)
-        self.setStyleSheet("background:#16161c")
+        self.setStyleSheet(f"background:{SPLASH_BACKGROUND}")
         layout = QVBoxLayout(self)
         layout.addStretch()
         for text, size, color in ((startscreen.APP_NAME, 38, startscreen.TITLE_COLOR),
@@ -2763,7 +2885,7 @@ class Splash(QFrame):
         self.ring = QLabel()
         self.ring.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.ring)
-        self.status = label(layout, "", 14, startscreen.TAGLINE_COLOR)
+        self.status = label(layout, "", FONT_MEDIUM, startscreen.TAGLINE_COLOR)
         self.status.setAlignment(Qt.AlignCenter)
         layout.addStretch()
         self.start = time.monotonic()
@@ -2809,5 +2931,5 @@ if __name__ == "__main__":
         QTimer.singleShot(8000, window.check_for_update)
         window.update_check_timer = QTimer(window)
         window.update_check_timer.timeout.connect(window.check_for_update)
-        window.update_check_timer.start(6 * 60 * 60 * 1000)
+        window.update_check_timer.start(6 * HOUR_MS)
     sys.exit(app.exec())

@@ -27,6 +27,7 @@ THEMES = {
         "RED": "#ff6b6b",
         "ROW_HOVER": "#1f2a3c",
         "EMPTY_SLOT": "#1a2231",
+        "EMPTY_OUTLINE": "#36445c",   # outline of an empty grid slot
         "SLOT_TINT": 0.68,          # how much of the slot background goes into a rarity tint
         "GRID_FILL": (24, 50),      # rarity fill strength out of 255 in item grids: normal, hovered
         "BAR_BACKGROUND": "#263145",
@@ -66,6 +67,7 @@ THEMES = {
         "RED": "#d64545",
         "ROW_HOVER": "#e8eef6",
         "EMPTY_SLOT": "#e4eaf2",
+        "EMPTY_OUTLINE": "#8391a7",
         "SLOT_TINT": 0.45,          # less background: pale rarity tints vanish on white
         "GRID_FILL": (70, 110),     # white shows through more, so stronger
         "BAR_BACKGROUND": "#e0e6ef",

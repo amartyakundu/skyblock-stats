@@ -1,6 +1,8 @@
 import json
+import os
 
 from formatting import format_money, format_level
+from paths import get_path
 from api import InvalidUsernameError, RequestError, load_skyblock_data
 from gear import get_armor_and_equipment
 from dungeons import format_dungeons, get_dungeons_data
@@ -10,6 +12,7 @@ from networth import get_networth
 from pets import get_pets_data
 from inventory import get_inventory_data, get_storage_data
 from accessories import get_accessories_data
+from forge import get_collection_tiers, get_hotm_tier
 
 
 def get_selected_profile(profiles):
@@ -85,14 +88,27 @@ def get_museum_member(museum, profile, uuid):
     return (museum.get("members") or {}).get(uuid) or {}
 
 
+def get_unlocks(profile, player, collections_resource):
+    # what the player has for recipe requirements (crafting accessories up)
+    slayer_levels = {}
+    for boss in get_slayer_data(player.get("slayer") or {}):
+        slayer_levels[boss["name"]] = boss["level"]
+    return {
+        "hotm": get_hotm_tier(player),
+        "slayers": slayer_levels,
+        "collections": get_collection_tiers(profile, collections_resource),
+    }
+
+
 def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=None, museum=None,
-                     pet_numbers=None, accessory_constants=None):
+                     pet_numbers=None, accessory_constants=None, collections_resource=None):
     #profile data
     members = profile.get("members") or {}
     player = members.get(uuid) or {}
+    unlocks = get_unlocks(profile, player, collections_resource)
 
     return {
-        "accessories": get_accessories_data(player, items_info, accessory_constants, prices),
+        "accessories": get_accessories_data(player, items_info, accessory_constants, prices, unlocks),
         "overview": get_profile_overview(profile, player),
         "skills": get_player_skills(player, skills_resource),
         "dungeons": get_dungeons_data(player.get("dungeons")),
@@ -262,6 +278,8 @@ def print_accessories(accessories):
             print(f"    {entry['name']} - Free: move it from your {entry['stored_in']} to your bag")
             continue
         sold = f" after selling {entry['sold']}" if entry["kind"] == "upgrade" else ""
+        if entry.get("crafted_from"):
+            sold = f" crafting up from your {entry['crafted_from']}"
         print(f"    {entry['name']} - {format_money(entry['per_power'])} per MP{sold} "
               f"({format_money(entry['cost'])})")
 
@@ -304,7 +322,8 @@ def main():
             print(error)
             return
 
-    with open("hypixel_data.json", "w") as file:
+    os.makedirs(get_path(), exist_ok=True)
+    with open(get_path("hypixel_data.json"), "w") as file:
         json.dump(skyblock_data["hypixel_data"], file, indent=4)
 
     profile_data = get_profile_data(
@@ -316,6 +335,7 @@ def main():
         skyblock_data["museum"],
         skyblock_data["pet_numbers"],
         skyblock_data.get("accessory_constants"),  # .get: old saves lack it
+        skyblock_data.get("collections_resource"),
     )
     print_profile_data(profile_data)
 

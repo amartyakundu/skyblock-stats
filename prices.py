@@ -8,6 +8,7 @@
 # Like everything in the backend, these functions return data and never print.
 
 from items import get_bazaar_id
+from units import MILLION
 
 BAZAAR_TAX = 0.0125      # 1.25% off every bazaar sale (less with the Bazaar Flipper upgrade)
 # AH listing fee: (sold for under this, fee), past the last one AH_TOP_FEE
@@ -15,7 +16,7 @@ AH_LISTING_FEES = [(10_000_000, 0.01), (100_000_000, 0.02)]
 AH_TOP_FEE = 0.025
 # 1% more when collecting coins from a sale over 1M
 AH_CLAIM_TAX = 0.01
-AH_CLAIM_TAX_FROM = 1_000_000
+AH_CLAIM_TAX_FROM = MILLION
 
 
 def get_bazaar_prices(bazaar):

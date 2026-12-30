@@ -1,3 +1,4 @@
+from sizes import FONT_BODY
 import html
 from PySide6.QtCore import Qt, QCoreApplication, QEvent, QRectF, QPointF, QVariantAnimation, QEasingCurve, QPoint, QSize
 from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF, QPainter, QPicture, QPen, QColor, QPixmap, QImage
@@ -37,7 +38,7 @@ def lore(item):
         for name, value in sorted(parts.items(), key=lambda pair: -pair[1]):
             if value > 0:
                 bar = "▰" * max(1, round(value / biggest * 12))
-                rows.append(f"<tr><td>{name.replace('_',' ').title()}</td><td style='color:#5de5bd'>{bar}</td>"
+                rows.append(f"<tr><td>{name.replace('_',' ').title()}</td><td style='color:{ui.TOOLTIP_BAR}'>{bar}</td>"
                             f"<td>{ui.format_money(value)}</td><td>{value/(total or 1):.1%}</td></tr>")
         rows.append(f"</table><hr>Unsoulbound  {ui.format_money(item['unsoulbound_total'])}"
                     f"<br>Non-Cosmetic  {ui.format_money(item['non_cosmetic_total'])}"
@@ -100,14 +101,14 @@ class Panel(QWidget):
         p = QPainter(self)
         p.drawPicture(0, 0, self.record)
 
-    def measure(self, text, size=13, bold=False):
+    def measure(self, text, size=FONT_BODY, bold=False):
         font = QFont("Segoe UI")
         font.setPixelSize(size)
         font.setBold(bold)
         self.p.setFont(font)
         return QFontMetricsF(font).horizontalAdvance(str(text))
 
-    def text(self, x, y, text, color=None, size=13, bold=False, anchor="w"):
+    def text(self, x, y, text, color=None, size=FONT_BODY, bold=False, anchor="w"):
         width = self.measure(text, size, bold)
         x -= width * {"e": 1, "center": .5}.get(anchor, 0)
         rect = QRectF(x, y-15, width+2, 30)

@@ -11,6 +11,7 @@ from collection_tiers import get_coop_collections
 from items import get_item_name, get_item_rarity
 from neu_data import get_data_path
 from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
+from units import BILLION, DAY, HOUR, MILLION, MINUTE, THOUSAND
 
 RECIPES_FILE = get_data_path("forge_recipes.json")
 
@@ -265,7 +266,7 @@ def get_forge_profits(player, prices, settings, items_info=None):
         count = recipe["count"]
         duration = (recipe["duration"] + part_time) * (1 - player["speedup"])
         profit = (price - tax) * count - cost if price is not None else None
-        hours = max(duration / 3600, 1 / 3600)
+        hours = max(duration / HOUR, 1 / HOUR)
         if sold_on == "Bazaar":
             sales = (prices["bazaar"].get(recipe["id"]) or {}).get("sales_week")
         else:
@@ -352,7 +353,7 @@ def parse_coins(text):
     # "350m" -> 350000000, also "1.2b", "300k", "350,000,000"; None if it isn't an amount
     text = text.strip().lower().replace(",", "").replace(" ", "")
     multiplier = 1
-    for suffix, value in (("k", 1_000), ("m", 1_000_000), ("b", 1_000_000_000)):
+    for suffix, value in (("k", THOUSAND), ("m", MILLION), ("b", BILLION)):
         if text.endswith(suffix):
             multiplier = value
             text = text[:-1]
@@ -369,9 +370,9 @@ def parse_coins(text):
 def format_duration(seconds):
     # 180000 -> "2d 2h", 30 -> "30s"
     seconds = round(seconds)
-    days, seconds = divmod(seconds, 86400)
-    hours, seconds = divmod(seconds, 3600)
-    minutes, seconds = divmod(seconds, 60)
+    days, seconds = divmod(seconds, DAY)
+    hours, seconds = divmod(seconds, HOUR)
+    minutes, seconds = divmod(seconds, MINUTE)
     parts = []
     if days:
         parts.append(f"{days}d")

@@ -16,6 +16,7 @@ from mayor import read_election
 from neu_data import VERSION_FILE, get_changed_files, mark_checked, needs_check, save_data_files
 from prices import get_bazaar_prices
 from rarity import PET_RARITIES
+from units import HOUR, MINUTE
 
 
 # my Cloudflare Worker: holds the Hypixel key, so the app doesn't need one
@@ -40,17 +41,17 @@ DATA_URL = "https://raw.githubusercontent.com/amartyakundu/skyblock-stats/main/"
 
 # seconds each cached thing stays fresh before it's asked for again
 FRESH_FOR = {
-    "skyhelper_prices": 5 * 60,
-    "bazaar": 5 * 60,           # bazaar prices change by the minute
-    "ah_prices": 5 * 60,
-    "ah_sales": 60 * 60,        # sales numbers barely move: one SkyCofl ask per item per hour
-    "items": 60 * 60,
-    "skills": 60 * 60,
-    "collections": 60 * 60,
-    "pets": 60 * 60,
-    "accessories": 60 * 60,
-    "election": 10 * 60,        # votes move all the time while an election is on
-    "museum": 5 * 60,           # switching profiles back and forth asks once
+    "skyhelper_prices": 5 * MINUTE,
+    "bazaar": 5 * MINUTE,           # bazaar prices change by the minute
+    "ah_prices": 5 * MINUTE,
+    "ah_sales": HOUR,        # sales numbers barely move: one SkyCofl ask per item per hour
+    "items": HOUR,
+    "skills": HOUR,
+    "collections": HOUR,
+    "pets": HOUR,
+    "accessories": HOUR,
+    "election": 10 * MINUTE,        # votes move all the time while an election is on
+    "museum": 5 * MINUTE,           # switching profiles back and forth asks once
 }
 # seconds to wait on a server before giving up, by how much comes back
 QUICK_TIMEOUT = 10      # one small file: a skin, one NEU item
