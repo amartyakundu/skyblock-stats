@@ -1,5 +1,5 @@
 # Checks GitHub Releases for a newer Skyglass and installs it.
-# Only the installed .exe (from Skyglass-win-Setup.exe) can update itself:
+# Only the installed app (Skyglass-win-Setup.exe, or the Linux AppImage) can update itself:
 # from source or a plain build every function just says "no update".
 from paths import FROZEN
 from version import VERSION

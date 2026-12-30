@@ -92,7 +92,7 @@ THEMES = {
 
 
 def resolve_theme(name):
-    # "dark" / "light" / "windows" (follow the Windows setting) -> the theme to draw
+    # "dark" / "light" / "windows" (follow the system setting) -> the theme to draw
     if name != "windows":
         return "light" if name == "light" else "dark"
     if os.name == "nt":
@@ -104,6 +104,13 @@ def resolve_theme(name):
                     return "light"
         except OSError:
             pass
+    else:
+        # Linux / macOS: Qt reads the desktop's light / dark setting (needs the app made first)
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QGuiApplication
+        app = QGuiApplication.instance()
+        if app and app.styleHints().colorScheme() == Qt.ColorScheme.Light:
+            return "light"
     return "dark"
 
 

@@ -82,13 +82,21 @@ Don't want to install anything? Download **`Skyglass-win-Portable.zip`** instead
 
 To uninstall: Windows **Settings → Apps**, find Skyglass, **Uninstall**.
 
+### The easy way on Linux: the AppImage
+
+1. From the **[latest release](https://github.com/amartyakundu/skyblock-stats/releases/latest)**, download the **`.AppImage`** file.
+2. Make it runnable: right-click it → **Properties** → **Permissions** → tick **Allow executing as program**, or in a terminal: `chmod +x Skyglass*.AppImage`.
+3. Double-click it. Like on Windows, it updates itself.
+
+Some Linux versions need FUSE to open AppImages. If nothing happens, install it (Ubuntu: `sudo apt install libfuse2`).
+
 ### Running it from the source code
 
 Only needed if you want to look at the code or try the newest changes before a release.
 
 #### What you need
 
-- **Windows** or **Linux** (macOS is untested). On Linux this is the only way to run it for now: the download above is Windows-only.
+- **Windows** or **Linux** (macOS is untested).
 - **Python 3.14** from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), or in a terminal: `winget install -e --id Python.Python.3.14`.
 - **Git** (optional). You can also click the green **Code** button on GitHub, pick **Download ZIP** and unzip it.
 

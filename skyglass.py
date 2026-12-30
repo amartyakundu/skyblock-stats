@@ -787,7 +787,7 @@ class Window(QWidget, ui.Pages):
             return buttons
 
         self.themes = choices("Theme", [("dark", "Dark"), ("light", "Light"),
-                                         ("windows", "Follow Windows")], self.theme_mode, self.set_theme)
+                                         ("windows", "Follow Windows" if os.name == "nt" else "Follow system")], self.theme_mode, self.set_theme)
         self.theme_timer = QTimer(self)
         self.theme_timer.timeout.connect(self.check_theme)
         self.theme_timer.start(4000)
