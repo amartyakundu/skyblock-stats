@@ -114,6 +114,16 @@ jobs:
       - name: Pack AppImage + updates
         run: vpk pack --packId Skyglass --packVersion ${{ env.VERSION }} --packDir dist/Skyglass --mainExe Skyglass --packTitle Skyglass --packAuthors "Amartya Kundu" --icon assets/skyglass.png --releaseNotes release_notes.md -o Releases
 
+      # the real AppImage this time (unpacked, the runner has no FUSE): checks Velopack's side on Linux
+      - name: Start test (AppImage)
+        run: |
+          set +e
+          chmod +x Releases/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 25 Releases/*.AppImage
+          code=$?
+          if [ $code -ne 124 ]; then echo "AppImage stopped early with code $code"; exit 1; fi
+          echo "AppImage ran for 25 s without crashing"
+
       - name: Upload to GitHub Releases
         if: github.event_name == 'push'
         run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} -o Releases --merge --publish --releaseName "Skyglass ${{ github.ref_name }}" --tag ${{ github.ref_name }}
