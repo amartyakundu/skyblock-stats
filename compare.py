@@ -9,10 +9,10 @@
 # - items with a requirement say what unlocks them
 
 import json
-from pathlib import Path
 
 from formatting import remove_minecraft_color_codes
 from gear import get_stat_totals
+from neu_data import get_data_path
 from networth import MASTER_STARS, REFORGES
 from rarity import get_rarity_number
 from skill_trees import get_tree
@@ -532,7 +532,7 @@ def get_museum_ids(museum_member):
 
 def load_museum_sets():
     try:
-        with Path(__file__).with_name("museum_sets.json").open(encoding="utf-8") as file:
+        with open(get_data_path("museum_sets.json"), encoding="utf-8") as file:
             return json.load(file)
     except (OSError, ValueError):
         return {}

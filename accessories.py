@@ -36,12 +36,13 @@ def get_magical_power(rarity_key, accessory_id):
 
 
 
-TIER_SUFFIXES = ["_TALISMAN", "_RING", "_ARTIFACT", "_RELIC"]
+TIER_SUFFIXES = ["_TALISMAN", "_RING", "_ARTIFACT", "_RELIC", "_HEIRLOOM"]
 
 
-def add_missing_chains(upgrades, items_info):
+def add_missing_chains(upgrades, items_info, ignored):
     # NEU's list can lag behind new accessories (e.g. Fish Affinity).
-    # For accessories it doesn't mention: X_TALISMAN -> X_RING -> X_ARTIFACT -> X_RELIC.
+    # For accessories it doesn't mention: X_TALISMAN -> X_RING -> X_ARTIFACT -> X_RELIC -> X_HEIRLOOM.
+    # Ignored ones (Bingo Heirloom) never join a chain
     upgrade_items = set()
     for upgrade_chain in upgrades.values():
         for current_item in upgrade_chain:
@@ -49,24 +50,39 @@ def add_missing_chains(upgrades, items_info):
     listed = set(upgrades) | upgrade_items
     groups = {}
     for accessory_id, info in items_info.items():
-        if info.get("category") != "ACCESSORY" or accessory_id in listed:
+        if info.get("category") != "ACCESSORY" or accessory_id in listed or accessory_id in ignored:
             continue
         for order, suffix in enumerate(TIER_SUFFIXES):
             if accessory_id.endswith(suffix):
                 groups.setdefault(accessory_id[:-len(suffix)], []).append((order, accessory_id))
-    for tiers in groups.values():
-        if len(tiers) > 1:
-            chain = []
-            for _, tier_id in sorted(tiers):
-                chain.append(tier_id)
+    for base, tiers in groups.items():
+        chain = []
+        for _, tier_id in sorted(tiers):
+            chain.append(tier_id)
+        # NEU knows the lower tiers but not the new top one (Wolf Artifact): add it to that chain
+        if extend_chain(upgrades, base, min(tiers)[0], chain):
+            continue
+        if len(chain) > 1:
             upgrades[chain[0]] = chain[1:]
+
+
+def extend_chain(upgrades, base, order, new_tiers):
+    # chain whose top is the tier right under the new ones; True when it was added there
+    for lower in range(order - 1, -1, -1):
+        lower_id = base + TIER_SUFFIXES[lower]
+        for first, rest in upgrades.items():
+            top = rest[-1] if rest else first
+            if top == lower_id:
+                upgrades[first] = list(rest) + new_tiers
+                return True
+    return False
 
 
 def get_families(items_info, accessory_constants):
     # Every accessory id -> (family name, step in the family).
     # Family = the lowest tier, e.g. WOLF_TALISMAN -> WOLF_RING (step 1) -> WOLF_ARTIFACT (step 2).
     upgrades = dict(accessory_constants.get("talisman_upgrades") or {})
-    add_missing_chains(upgrades, items_info)
+    add_missing_chains(upgrades, items_info, set(accessory_constants.get("ignored_talisman") or []))
     higher_tiers = set()
     for upgrade_chain in upgrades.values():
         for current_item in upgrade_chain:
@@ -180,6 +196,55 @@ def get_per_power(entry):
     return entry["per_power"]
 
 
+def get_maxed_rank(entry):
+    # free ones first, then cost per MP; no price goes last
+    return (entry["kind"] != "storage", entry["per_power"] is None, entry["per_power"] or 0)
+
+
+def get_maxed(counted_families, chains, best, inactive, items_info, prices):
+    # straight to the top tier of every family that isn't maxed, after selling the one you wear.
+    # MP gain is tier against tier (like SkyHelper): recombs are their own entries in Cheapest MP
+    maxed = []
+    for family in counted_families:
+        top = chains[family][-1]
+        current = best.get(family)
+        if current and current["id"] == top:
+            continue
+        rarity_key = items_info[top].get("tier") or "COMMON"
+        gain = get_magical_power(rarity_key, top)
+        if current:
+            gain -= get_magical_power(items_info[current["id"]].get("tier") or "COMMON", current["id"])
+        if gain <= 0:
+            continue
+        stored = None
+        for candidate in inactive:
+            if candidate["id"] == top:
+                stored = candidate
+                break
+        if stored:
+            maxed.append({"kind": "storage", "name": stored["name"], "id": top, "rarity": stored["rarity"],
+                          "cost": 0, "magical_power": gain, "per_power": 0, "stored_in": stored["source"],
+                          "display": stored})
+            continue
+        entry = get_resource_display(items_info[top])
+        price = prices.get(top)
+        sell = 0
+        sold = None
+        if current:
+            sell = prices.get(current["id"]) or 0
+            sold = current["name"]
+        cost = None
+        per_power = None
+        if price:
+            cost = max(price - sell, 0)
+            per_power = cost / gain
+        maxed.append({"kind": "maxed", "name": entry["name"], "id": top, "rarity": entry["rarity"],
+                      "cost": cost, "magical_power": gain, "per_power": per_power, "sold": sold if sell else None,
+                      "display": entry})
+    maxed.sort(key=get_maxed_rank)
+    return maxed
+
+
 def get_accessories_data(player, items_info, accessory_constants, prices=None):
     if not items_info or not accessory_constants:
         return None                       # item list or NEU data didn't load
@@ -276,10 +341,6 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
         entry.update({"id": item, "rarity_key": items_info[item].get("tier") or "COMMON",
                       "price": price, "magical_power": power, "per_power": per_power})
         missing.append(entry)
-        if price:
-            cheapest.append({"kind": "buy", "name": entry["name"], "id": item, "rarity": entry["rarity"],
-                             "cost": price, "magical_power": power, "per_power": per_power,
-                             "display": entry})
 
     # cheapest first; no price goes last
     # nothing from its family is active: inactive AND missing (only families that count)
@@ -312,11 +373,16 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None):
         entry.update({"id": item, "rarity_key": rarity_key, "price": price, "upgrade_from": accessory["name"],
                       "magical_power": gain, "per_power": cost / gain if cost and gain > 0 else None})
         upgrades.append(entry)
-        if cost and gain > 0:
-            cheapest.append({"kind": "upgrade", "name": entry["name"], "id": item, "rarity": entry["rarity"],
-                             "cost": cost, "magical_power": gain, "per_power": cost / gain,
-                             "sold": accessory["name"], "display": entry})
     upgrades.sort(key=get_upgrade_rank)
+
+    # cheapest MP: every family straight to its top tier, plus storage and recombs below
+    maxed = get_maxed(counted_families, chains, best, inactive, items_info, prices)
+    cheapest_ids = set()
+    for listed_entry in cheapest:
+        cheapest_ids.add(listed_entry["id"])
+    for maxed_entry in maxed:
+        if maxed_entry["per_power"] is not None and maxed_entry["id"] not in cheapest_ids:
+            cheapest.append(maxed_entry)
 
     # ---- recombobulators: grouped by rarity ----
     recomb_price = prices.get(RECOMB_ID)

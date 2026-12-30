@@ -717,7 +717,8 @@
   "name": "Mithril Belt",
   "count": 1.0,
   "inputs": {
-   "ENCHANTED_MITHRIL": 3.0
+   "ENCHANTED_MITHRIL": 3.0,
+   "SPECKLED_BELT": 1.0
   },
   "duration": 3600,
   "hotm": 1,
@@ -729,7 +730,8 @@
   "name": "Mithril Cloak",
   "count": 1.0,
   "inputs": {
-   "ENCHANTED_MITHRIL": 3.0
+   "ENCHANTED_MITHRIL": 3.0,
+   "SPECKLED_CLOAK": 1.0
   },
   "duration": 3600,
   "hotm": 1,
@@ -796,7 +798,8 @@
   "name": "Mithril Gauntlet",
   "count": 1.0,
   "inputs": {
-   "ENCHANTED_MITHRIL": 3.0
+   "ENCHANTED_MITHRIL": 3.0,
+   "SPECKLED_GAUNTLET": 1.0
   },
   "duration": 3600,
   "hotm": 1,
@@ -822,7 +825,8 @@
   "name": "Mithril Necklace",
   "count": 1.0,
   "inputs": {
-   "ENCHANTED_MITHRIL": 3.0
+   "ENCHANTED_MITHRIL": 3.0,
+   "SPECKLED_NECKLACE": 1.0
   },
   "duration": 3600,
   "hotm": 1,

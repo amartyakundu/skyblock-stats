@@ -15,6 +15,9 @@ CUSTOM_PET_NAMES = {
 # The 4 wisps are one pet you upgrade, so they count as one unique pet (like SkyCrypt)
 WISP_TYPES = ["DROPLET_WISP", "FROST_WISP", "GLACIAL_WISP", "SUBZERO_WISP"]
 
+# Bingo profiles only: left out of missing pets and the unique total, unless you have one
+BINGO_ONLY_PETS = ["BINGO"]
+
 # +1 magic find each time pet score passes one of these
 PET_SCORE_MAGIC_FIND = [10, 25, 50, 75, 100, 130, 175, 225, 275, 325]
 
@@ -159,13 +162,15 @@ def get_pets_data(player, pet_numbers=None, items_info=None):
         owned_families.add(get_pet_family(current_pet["type"]))
     all_families = set()
     for family_type in pet_numbers or {}:
+        if family_type in BINGO_ONLY_PETS and family_type not in owned_families:
+            continue
         all_families.add(get_pet_family(family_type))
 
     missing_pets = []
     listed_families = set()
     for pet_type in sorted(pet_numbers or {}):
         family = get_pet_family(pet_type)
-        if family in owned_families or family in listed_families:
+        if family in owned_families or family in listed_families or pet_type in BINGO_ONLY_PETS:
             continue
         listed_families.add(family)
         rarity = get_best_rarity(pet_numbers, pet_type)

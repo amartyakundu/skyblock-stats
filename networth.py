@@ -904,14 +904,23 @@ def get_data(container):
 
 def get_toolkit_items(toolkit):
     #farming/hunting toolkit: each tool is saved as bare ExtraAttributes
-    if not isinstance(toolkit, dict) or not toolkit.get("IS_UNLOCKED"):
+    # newer saves have no IS_UNLOCKED key and keep each crop's tools in a list, older ones a dict
+    if not isinstance(toolkit, dict) or toolkit.get("IS_UNLOCKED") is False:
         return []
 
     in_use = toolkit.get("IN_USE") or {}
     items = []
     for category, category_items in toolkit.items():
-        if category in ("IN_USE", "IS_UNLOCKED") or not isinstance(category_items, dict):
+        if category in ("IN_USE", "IS_UNLOCKED"):
             continue
+        if isinstance(category_items, list):
+            slots = {}
+            for position, tool in enumerate(category_items):
+                slots[str(position)] = tool
+            category_items = slots
+        if not isinstance(category_items, dict):
+            continue
+        # a tool that's "in use" is out in the inventory, so it's already counted there
         in_use_slots = in_use.get(category) or {}
         for index, tool in category_items.items():
             if in_use_slots.get(index) is True or not isinstance(tool, dict) or not tool.get("data"):

@@ -5,19 +5,18 @@
 # Like everything in the backend, these functions return data and never print.
 
 import json
-import os
 
 from forge import load_recipes
 
 # stars a piece needs before it can be prestiged
 PRESTIGE_STARS = 10
 from items import get_bazaar_id, get_item_name, get_item_rarity, recipe_id
+from neu_data import get_data_path
 from prices import get_buy_price
 from rarity import RARITIES, get_rarity_name
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
-SOURCES_FILE = os.path.join(HERE, "item_sources.json")
+CRAFT_FILE = get_data_path("craft_recipes.json")
+SOURCES_FILE = get_data_path("item_sources.json")
 MAX_DEPTH = 4            # how deep "craft parts myself" goes (Terminator -> Null Blade -> Null Edge...)
 MAX_RESULTS = 8          # search suggestions
 
@@ -28,7 +27,7 @@ DEFAULT_SETTINGS = {
     "owned": None,           # Kuudra armour you already have: {"id": ..., "stars": ...}
 }
 
-SKINS_FILE = os.path.join(HERE, "item_skins.json")
+SKINS_FILE = get_data_path("item_skins.json")
 SKIN_URL = "http://textures.minecraft.net/texture/"
 
 craft_recipes = None

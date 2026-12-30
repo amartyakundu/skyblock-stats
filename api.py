@@ -13,6 +13,7 @@ import httpx
 from forge import get_forge_item_ids, load_recipes
 from items import slim_item
 from mayor import read_election
+from neu_data import VERSION_FILE, get_changed_files, mark_checked, needs_check, save_data_files
 from prices import get_bazaar_prices
 from rarity import PET_RARITIES
 
@@ -34,6 +35,8 @@ SKYHELPER_URL = "https://raw.githubusercontent.com/SkyHelperBot/Prices/main/pric
 COFLNET = "https://sky.coflnet.com/api/"           # auction house data, credited on the money pages
 NEU_REPO = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/"
 NEU_REPO_ZIP = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master"
+# recipe files GitHub Actions rebuilds every day (data.yml): plain file links, not the GitHub API
+DATA_URL = "https://raw.githubusercontent.com/amartyakundu/skyblock-stats/main/"
 
 # seconds each cached thing stays fresh before it's asked for again
 FRESH_FOR = {
@@ -328,6 +331,25 @@ def get_neu_item(file_name):
 def download_neu_repo():
     # the whole NEU repo as a zip (~25 MB), for build_recipes.py
     return httpx.get(NEU_REPO_ZIP, timeout=ZIP_TIMEOUT, follow_redirects=True).content
+
+
+def update_data_files():
+    # once a day: newer recipe files from our repo, only the ones that changed. Names of the new ones
+    if not needs_check():
+        return []
+    with httpx.Client(timeout=SLOW_TIMEOUT) as client:
+        remote_version = get_json(client, DATA_URL + VERSION_FILE, "Data files")
+        changed = get_changed_files(remote_version)
+        contents = {}
+        for name in changed:
+            response = client.get(DATA_URL + name)
+            response.raise_for_status()
+            json.loads(response.text)          # broken file: raises, nothing saved
+            contents[name] = response.text
+    if changed:
+        save_data_files(remote_version, contents)
+    mark_checked()
+    return changed
 
 
 def load_mayor():

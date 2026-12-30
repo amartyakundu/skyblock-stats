@@ -12,14 +12,17 @@
 # Downloads the repo once as a zip (~25 MB), keeps only what the app needs.
 
 import base64
+import hashlib
 import io
 import json
 import os
 import re
 import sys
+import time
 import zipfile
 
 from api import download_neu_repo
+from neu_data import DATA_FILES, VERSION_FILE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORGE_FILE = os.path.join(HERE, "forge_recipes.json")
@@ -317,6 +320,26 @@ def read_museum_sets(repo):
         return {}
 
 
+def write_data_version():
+    # hash of each data file; "updated" only moves when one changes, so the daily run stays quiet
+    version_path = os.path.join(HERE, VERSION_FILE)
+    try:
+        with open(version_path, encoding="utf-8") as file:
+            old = json.load(file)
+    except (OSError, ValueError):
+        old = {"updated": 0, "files": {}}
+    hashes = {}
+    for name in DATA_FILES:
+        with open(os.path.join(HERE, name), "rb") as file:
+            text = file.read().replace(b"\r\n", b"\n")      # same hash on Windows and Linux
+        hashes[name] = hashlib.sha256(text).hexdigest()
+    if hashes == old.get("files"):
+        return False
+    with open(version_path, "w", encoding="utf-8") as file:
+        json.dump({"updated": int(time.time()), "files": hashes}, file, indent=1)
+    return True
+
+
 def get_recipe_id(recipe):
     return recipe["id"]
 
@@ -401,8 +424,10 @@ def main():
         json.dump(trees, file, indent=1)
     with open(MUSEUM_FILE, "w", encoding="utf-8") as file:
         json.dump(museum_sets, file, indent=1)
+    changed = write_data_version()
     print(f"{len(forge)} forge recipes, {len(crafts)} crafting recipes, {len(shop)} bits shop items, "
-          f"{len(skins)} head skins, {len(sources)} items with extra recipes, {len(drops)} drops")
+          f"{len(skins)} head skins, {len(sources)} items with extra recipes, {len(drops)} drops, "
+          f"{'changed' if changed else 'no changes'}")
 
 
 if __name__ == "__main__":

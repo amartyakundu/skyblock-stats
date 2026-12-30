@@ -1,8 +1,8 @@
 import json
 import re
-from pathlib import Path
 
 from items import get_bazaar_id, get_item_name
+from neu_data import get_data_path
 
 
 # every player starts with 5 minion slots, +1 at each unique-minion count below
@@ -12,11 +12,14 @@ SLOT_THRESHOLDS = [5, 15, 30, 50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 30
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 # a few planks and sticks: not worth a price
 CHEAP_TOOLS = ("WOOD_HOE", "WOOD_AXE", "WOOD_PICKAXE", "WOOD_SPADE", "WOOD_SWORD", "FISHING_ROD")
+# can't be made since 0.28 split Fishing into Cod, Sponge, Pufferfish, Squid, Salmon and Tropical Fish
+# shown only when crafted, never in the suggestions
+LEGACY_MINIONS = ["FISHING"]
 
 
 def load_minions():
     try:
-        with Path(__file__).with_name("minions.json").open(encoding="utf-8") as file:
+        with open(get_data_path("minions.json"), encoding="utf-8") as file:
             return json.load(file)
     except (OSError, ValueError):
         return {}
@@ -63,6 +66,8 @@ def get_minion_cost(key, tier, prices, minions_data, depth):
 def get_open_tiers(minion):
     # tiers not crafted yet that sit right above one you have (or tier I), so skipped tiers count too
     tiers = []
+    if minion["id"] in LEGACY_MINIONS:
+        return tiers
     for tier in range(1, minion["max_tier"] + 1):
         if tier in minion["crafted"]:
             continue
@@ -155,9 +160,12 @@ def get_minions(profile, minions_data, prices=None, items_info=None):
     categories = {}
     possible = 0
     for key, data in (minions_data or {}).items():
+        if key in LEGACY_MINIONS and key not in crafted:
+            continue
         item = dict(data, id=key, crafted=crafted.get(key, set()))
         categories.setdefault(data["category"], []).append(item)
-        possible += data["max_tier"]
+        if key not in LEGACY_MINIONS:
+            possible += data["max_tier"]
 
     tier_counts = []
     for tiers in crafted.values():

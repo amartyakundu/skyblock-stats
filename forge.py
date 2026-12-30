@@ -5,15 +5,14 @@
 # Like everything in the backend, these functions return data and never print.
 
 import json
-import os
 import re
 
 from collection_tiers import get_coop_collections
 from items import get_item_name, get_item_rarity
+from neu_data import get_data_path
 from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-RECIPES_FILE = os.path.join(HERE, "forge_recipes.json")
+RECIPES_FILE = get_data_path("forge_recipes.json")
 
 # Heart of the Mountain xp needed for tiers 1 to 10
 HOTM_XP = [0, 3000, 12000, 37000, 97000, 197000, 347000, 557000, 847000, 1247000]

@@ -6,14 +6,13 @@
 # Like everything in the backend, these functions return data and never print.
 
 import json
-import os
 
 from crafting import get_display_name
 from items import get_bazaar_id, get_item_rarity
+from neu_data import get_data_path
 from prices import BAZAAR_TAX, get_ah_tax, get_buy_price
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SHOP_FILE = os.path.join(HERE, "bits_shop.json")
+SHOP_FILE = get_data_path("bits_shop.json")
 
 DEFAULT_SETTINGS = {
     "sell": "sell_offer",          # bazaar items: "insta_sell" or "sell_offer"

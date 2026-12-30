@@ -27,7 +27,7 @@ from build_heads import start_in_background
 from formatting import format_money
 from html import escape
 import textwrap
-from api import FRESH_FOR, load_mayor
+from api import FRESH_FOR, load_mayor, update_data_files
 from mayor import time_left
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
 from paths import DATA_FOLDER, FROZEN
@@ -1046,6 +1046,12 @@ class Window(QWidget, ui.Pages):
             QTimer.singleShot(300, lambda: updater.install_and_restart(update))   # let "Restarting..." paint first
         self.background(work, finished)
 
+    def update_data(self):
+        # newer recipe files, once a day in the background; used from the next start
+        def done(result, error):
+            pass
+        self.background(update_data_files, done)
+
     def load_mayor(self):
         if self.mayor_loading:
             return
@@ -1654,7 +1660,7 @@ class Window(QWidget, ui.Pages):
                 else:
                     cost = f"{format_money(item['per_power'])} / MP"
                     details = f"+{item['magical_power']} MP   ·   {format_money(item['cost'])} coins"
-                if item["kind"] == "upgrade":
+                if item.get("sold"):
                     details += " after selling " + item["sold"]
                 line = box(page, True)
                 display = item.get("display")
@@ -1729,10 +1735,15 @@ class Window(QWidget, ui.Pages):
             content.parentWidget().hide()
             entries = data[key]
             label(content, f"{title}  ·  {len(entries)}", 16, "ACCENT", True)
-            notes = {"inactive": "Lower tiers, copies and stored accessories. Gold marks families with no active accessory.",
-                     "missing": "Gold marks items in storage. Move them to your bag for free MP.",
-                     "missing_upgrades": "Next tiers sorted by cost per MP.",
-                     "cheapest": "Sorted by cost per MP, deducting the sale of replaced accessories.",
+            notes = {"inactive": "Accessories you own that give no MP right now: lower tiers, copies, or ones sitting "
+                                 "in storage. Gold means nothing from that family is in your bag yet.",
+                     "missing": "Accessories you don't have yet, shown at the tier with the best coins per MP. "
+                                "Gold means you already own one in storage: move it to your bag for free MP.",
+                     "missing_upgrades": "The next tier up for accessories in your bag, cheapest per MP first. "
+                                         "Prices already take off selling the one you have.",
+                     "cheapest": "Every way to get more MP in one list, cheapest per MP first: each family straight to "
+                                 "its top tier (after selling yours), recombobulators and free ones from storage. "
+                                 "The best list for spending coins on MP.",
                      "upgrades": "Each minion's next tier and any tier you skipped, cheapest first. "
                                  "The minion you already have isn't counted. "
                                   "Prices: bazaar and lowest BIN.",
@@ -2793,6 +2804,7 @@ if __name__ == "__main__":
     if not offline:
         QTimer.singleShot(5000, window.start_heads)
         QTimer.singleShot(1500, window.load_mayor)
+        QTimer.singleShot(5000, window.update_data)
     if updater.can_update():
         QTimer.singleShot(8000, window.check_for_update)
         window.update_check_timer = QTimer(window)

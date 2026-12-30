@@ -18,5 +18,8 @@ dist/
 Releases/
 journal.md
 
+# recipe files the app downloads when run from source
+neu_data/
+
 # drop-down arrows the app draws when run from source
 arrow_*.png

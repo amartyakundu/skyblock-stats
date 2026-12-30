@@ -2,7 +2,8 @@
 # Grid spots come from skill_trees.json (made by build_recipes.py from the NEU repo).
 
 import json
-from pathlib import Path
+
+from neu_data import get_data_path
 
 
 # a preset's perks live under "mining" for preset 1, then "mining_2" .. "mining_5"
@@ -15,7 +16,7 @@ WHISPERS = ("forest", "desert")
 
 def load_trees():
     try:
-        with Path(__file__).with_name("skill_trees.json").open(encoding="utf-8") as file:
+        with open(get_data_path("skill_trees.json"), encoding="utf-8") as file:
             return json.load(file)
     except (OSError, ValueError):
         return {}
