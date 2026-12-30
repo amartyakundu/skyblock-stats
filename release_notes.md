@@ -13,7 +13,10 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.2
+## What's new in v1.1.3
+- Update checks use plain download links instead of GitHub's API, so they can't get blocked (GitHub only allows 60 API calls an hour per internet connection, shared by everyone on the same wifi).
+
+## v1.1.2
 - **Linux download:** an AppImage that updates itself, like the Windows app.
 - "Follow Windows" theme is "Follow system" on Linux and reads the desktop's light / dark setting.
 

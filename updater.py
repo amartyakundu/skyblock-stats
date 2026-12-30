@@ -5,6 +5,9 @@ from paths import FROZEN
 from version import VERSION
 
 REPO_URL = "https://github.com/amartyakundu/skyblock-stats"
+# plain file links on the newest release (releases.win.json, releases.linux.json, the update files),
+# not GitHub's API: the API allows 60 calls an hour per internet connection, these links have no such cap
+UPDATE_URL = REPO_URL + "/releases/latest/download"
 
 
 def get_manager():
@@ -12,7 +15,7 @@ def get_manager():
         return None
     try:
         import velopack
-        return velopack.UpdateManager(velopack.GithubSource(REPO_URL))
+        return velopack.UpdateManager(velopack.HttpSource(UPDATE_URL))
     except Exception:
         return None     # not installed by Setup.exe
 
