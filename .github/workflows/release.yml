@@ -111,15 +111,17 @@ jobs:
         continue-on-error: true
         run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} -o Releases
 
-      # Velopack starts the launcher: it copies the app out of the AppImage once per version
-      # (~/.cache/Skyglass) and runs that copy, so starts don't unpack every library again
+      # Velopack starts Skyglass = linux_launcher.c, which runs skyglass-launch.sh: it copies the app
+      # out of the AppImage once per version (~/.cache/Skyglass) and runs that copy (Skyglass-app),
+      # so starts don't unpack every library again
       - name: Add the launcher
         run: |
-          cp skyglass-launch.sh dist/Skyglass/skyglass-launch
-          chmod +x dist/Skyglass/skyglass-launch
+          mv dist/Skyglass/Skyglass dist/Skyglass/Skyglass-app
+          cp skyglass-launch.sh dist/Skyglass/skyglass-launch.sh
+          gcc -O2 -o dist/Skyglass/Skyglass linux_launcher.c
 
       - name: Pack AppImage + updates
-        run: vpk pack --packId Skyglass --packVersion ${{ env.VERSION }} --packDir dist/Skyglass --mainExe skyglass-launch --packTitle Skyglass --packAuthors "Amartya Kundu" --icon assets/skyglass.png --releaseNotes release_notes.md -o Releases
+        run: vpk pack --packId Skyglass --packVersion ${{ env.VERSION }} --packDir dist/Skyglass --mainExe Skyglass --packTitle Skyglass --packAuthors "Amartya Kundu" --icon assets/skyglass.png --releaseNotes release_notes.md -o Releases
 
       # the real AppImage this time (unpacked, the runner has no FUSE): checks Velopack's side on Linux
       - name: Start test (AppImage)
@@ -134,16 +136,16 @@ jobs:
       # the launcher made its copy, the second start runs from it and makes no new one
       - name: Start test (unpacked copy)
         run: |
-          ls ~/.cache/Skyglass/*/usr/bin/Skyglass ~/.cache/Skyglass/*/usr/bin/UpdateNix
+          ls ~/.cache/Skyglass/*/usr/bin/Skyglass-app ~/.cache/Skyglass/*/usr/bin/UpdateNix
           before=$(ls ~/.cache/Skyglass)
           APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen Releases/*.AppImage > second.log 2>&1 &
           sleep 15
-          if ! ps -eo args | grep -q "[.]cache/Skyglass/.*/usr/bin/Skyglass"; then
+          if ! ps -eo args | grep -q "[.]cache/Skyglass/.*/usr/bin/Skyglass-app"; then
             echo "Second start isn't running from the copy"; cat second.log; exit 1
           fi
           if grep -q NotInstalled second.log; then echo "Velopack can't find the install"; cat second.log; exit 1; fi
           if [ "$(ls ~/.cache/Skyglass)" != "$before" ]; then echo "Second start made a new copy"; exit 1; fi
-          pkill -f "[.]cache/Skyglass/.*/usr/bin/Skyglass" || true
+          pkill -f "[.]cache/Skyglass/.*/usr/bin/Skyglass-app" || true
           echo "Second start ran from the copy"
 
       - name: Upload to GitHub Releases
