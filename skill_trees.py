@@ -72,10 +72,11 @@ def get_tree(member, tree, slot, trees):
             "powders": get_powders(member, tree, slot)}
 
 
-def get_spent_key(powder, slot):
+def get_spent_key(powder, slot, kind="spent"):
+    # kind "spent" (perks) or "spent_non_refundable" (Core of the Mountain upgrades)
     if slot == FIRST_PRESET:
-        return f"powder_spent_{powder}"
-    return f"powder_spent_{powder}_{slot}"
+        return f"powder_{kind}_{powder}"
+    return f"powder_{kind}_{powder}_{slot}"
 
 
 def get_powders(member, tree, slot):
@@ -86,7 +87,8 @@ def get_powders(member, tree, slot):
         core = member.get("mining_core") or {}
         for powder in POWDERS:
             earned = core.get(f"powder_{powder}") or 0
-            spent = core.get(get_spent_key(powder, slot)) or 0
+            spent = (core.get(get_spent_key(powder, slot)) or 0) + \
+                (core.get(get_spent_key(powder, slot, "spent_non_refundable")) or 0)
             if earned or spent:
                 rows.append({"name": get_powder_name(powder.upper()), "earned": int(earned), "spent": int(spent),
                              "left": int(max(0, earned - spent))})
