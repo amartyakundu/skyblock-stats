@@ -11,8 +11,9 @@ from forge import load_recipes
 
 # stars a piece needs before it can be prestiged
 PRESTIGE_STARS = 10
-from items import PET_RARITIES, get_bazaar_id, get_item_name, get_item_rarity, recipe_id
+from items import get_bazaar_id, get_item_name, get_item_rarity, recipe_id
 from prices import get_buy_price
+from rarity import RARITIES, get_rarity_name
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
@@ -32,7 +33,6 @@ SKIN_URL = "http://textures.minecraft.net/texture/"
 
 craft_recipes = None
 pet_types = set()
-pet_rarities = PET_RARITIES + ["DIVINE", "SPECIAL", "VERY SPECIAL"]
 recipe_names = {}
 item_skins = None
 
@@ -92,8 +92,8 @@ def load_craft_recipes(items_info=None):
 
 def get_rarity(item_id, items_info):
     name, _, level = item_id.partition(";")
-    if name in pet_types and level.isdigit() and int(level) < len(pet_rarities):
-        return pet_rarities[int(level)].title()
+    if name in pet_types and level.isdigit() and int(level) < len(RARITIES):
+        return get_rarity_name(RARITIES[int(level)])
     return get_item_rarity(get_bazaar_id(item_id), items_info)
 
 

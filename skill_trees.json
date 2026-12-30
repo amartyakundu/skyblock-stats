@@ -1,0 +1,580 @@
+{
+ "mining": {
+  "mining_speed": {
+   "name": "Mining Speed",
+   "x": 3,
+   "y": 9,
+   "max": 50,
+   "powder": "MITHRIL"
+  },
+  "mining_speed_boost": {
+   "name": "Mining Speed Boost",
+   "x": 1,
+   "y": 8,
+   "max": 1,
+   "powder": "MITHRIL"
+  },
+  "precision_mining": {
+   "name": "Precision Mining",
+   "x": 2,
+   "y": 8,
+   "max": 1,
+   "powder": "MITHRIL"
+  },
+  "mining_fortune": {
+   "name": "Mining Fortune",
+   "x": 3,
+   "y": 8,
+   "max": 50,
+   "powder": "MITHRIL"
+  },
+  "titanium_insanium": {
+   "name": "Titanium Insanium",
+   "x": 4,
+   "y": 8,
+   "max": 50,
+   "powder": "MITHRIL"
+  },
+  "pickobulus": {
+   "name": "Pickobulus",
+   "x": 5,
+   "y": 8,
+   "max": 1,
+   "powder": "MITHRIL"
+  },
+  "luck_of_the_cave": {
+   "name": "Luck of the Cave",
+   "x": 1,
+   "y": 7,
+   "max": 45,
+   "powder": "MITHRIL"
+  },
+  "efficient_miner": {
+   "name": "Efficient Miner",
+   "x": 3,
+   "y": 7,
+   "max": 100,
+   "powder": "MITHRIL"
+  },
+  "quick_forge": {
+   "name": "Quick Forge",
+   "x": 5,
+   "y": 7,
+   "max": 20,
+   "powder": "MITHRIL"
+  },
+  "sky_mall": {
+   "name": "Sky Mall",
+   "x": 0,
+   "y": 6,
+   "max": 1,
+   "powder": "MITHRIL"
+  },
+  "old_school": {
+   "name": "Old-School",
+   "x": 1,
+   "y": 6,
+   "max": 20,
+   "powder": "GEMSTONE"
+  },
+  "professional": {
+   "name": "Professional",
+   "x": 2,
+   "y": 6,
+   "max": 140,
+   "powder": "GEMSTONE"
+  },
+  "mole": {
+   "name": "Mole",
+   "x": 3,
+   "y": 6,
+   "max": 200,
+   "powder": "GEMSTONE"
+  },
+  "gem_lover": {
+   "name": "Gem Lover",
+   "x": 4,
+   "y": 6,
+   "max": 20,
+   "powder": "GEMSTONE"
+  },
+  "seasoned_mineman": {
+   "name": "Seasoned Mineman",
+   "x": 5,
+   "y": 6,
+   "max": 100,
+   "powder": "GEMSTONE"
+  },
+  "front_loaded": {
+   "name": "Front Loaded",
+   "x": 6,
+   "y": 6,
+   "max": 1,
+   "powder": "GEMSTONE"
+  },
+  "daily_grind": {
+   "name": "Daily Grind",
+   "x": 1,
+   "y": 5,
+   "max": 1,
+   "powder": "GLACITE"
+  },
+  "core_of_the_mountain": {
+   "name": "Core of the Mountain",
+   "x": 3,
+   "y": 5,
+   "max": 10,
+   "powder": "(if (lt level 4) MITHRIL (if (lt level 8) GEMSTONE GLACITE))"
+  },
+  "daily_powder": {
+   "name": "Daily Powder",
+   "x": 5,
+   "y": 5,
+   "max": 1,
+   "powder": "GEMSTONE"
+  },
+  "anomalous_desire": {
+   "name": "Tunnel Vision",
+   "x": 0,
+   "y": 4,
+   "max": 1,
+   "powder": "GEMSTONE"
+  },
+  "blockhead": {
+   "name": "Blockhead",
+   "x": 1,
+   "y": 4,
+   "max": 20,
+   "powder": "GEMSTONE"
+  },
+  "subterranean_fisher": {
+   "name": "Subterranean Fisher",
+   "x": 2,
+   "y": 4,
+   "max": 40,
+   "powder": "GEMSTONE"
+  },
+  "keep_it_cool": {
+   "name": "Keep It Cool",
+   "x": 3,
+   "y": 4,
+   "max": 50,
+   "powder": "GEMSTONE"
+  },
+  "lonesome_miner": {
+   "name": "Lonesome Miner",
+   "x": 4,
+   "y": 4,
+   "max": 45,
+   "powder": "GEMSTONE"
+  },
+  "great_explorer": {
+   "name": "Great Explorer",
+   "x": 5,
+   "y": 4,
+   "max": 20,
+   "powder": "GEMSTONE"
+  },
+  "maniac_miner": {
+   "name": "Maniac Miner",
+   "x": 6,
+   "y": 4,
+   "max": 1,
+   "powder": "GEMSTONE"
+  },
+  "powder_buff": {
+   "name": "Powder Buff",
+   "x": 3,
+   "y": 3,
+   "max": 50,
+   "powder": "GEMSTONE"
+  },
+  "speedy_mineman": {
+   "name": "Speedy Mineman",
+   "x": 1,
+   "y": 3,
+   "max": 50,
+   "powder": "GEMSTONE"
+  },
+  "fortunate_mineman": {
+   "name": "Fortunate Mineman",
+   "x": 5,
+   "y": 3,
+   "max": 50,
+   "powder": "GEMSTONE"
+  },
+  "warm_heart": {
+   "name": "Warm Heart",
+   "x": 4,
+   "y": 2,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "miners_blessing": {
+   "name": "Miner's Blessing",
+   "x": 0,
+   "y": 2,
+   "max": 1,
+   "powder": "GLACITE"
+  },
+  "no_stone_unturned": {
+   "name": "No Stone Unturned",
+   "x": 1,
+   "y": 2,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "strong_arm": {
+   "name": "Strong Arm",
+   "x": 2,
+   "y": 2,
+   "max": 100,
+   "powder": "GLACITE"
+  },
+  "steady_hand": {
+   "name": "Steady Hand",
+   "x": 3,
+   "y": 2,
+   "max": 100,
+   "powder": "GLACITE"
+  },
+  "mineshaft_mayhem": {
+   "name": "Mineshaft Mayhem",
+   "x": 6,
+   "y": 2,
+   "max": 1,
+   "powder": "GLACITE"
+  },
+  "surveyor": {
+   "name": "Surveyor",
+   "x": 5,
+   "y": 2,
+   "max": 20,
+   "powder": "GLACITE"
+  },
+  "metal_head": {
+   "name": "Metal Head",
+   "x": 1,
+   "y": 1,
+   "max": 20,
+   "powder": "GLACITE"
+  },
+  "rags_to_riches": {
+   "name": "Rags to Riches",
+   "x": 3,
+   "y": 1,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "eager_adventurer": {
+   "name": "Eager Adventurer",
+   "x": 5,
+   "y": 1,
+   "max": 100,
+   "powder": "GLACITE"
+  },
+  "gemstone_infusion": {
+   "name": "Gemstone Infusion",
+   "x": 0,
+   "y": 0,
+   "max": 1,
+   "powder": "GLACITE"
+  },
+  "crystalline": {
+   "name": "Crystalline",
+   "x": 1,
+   "y": 0,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "gifts_from_the_departed": {
+   "name": "Gifts from the Departed",
+   "x": 2,
+   "y": 0,
+   "max": 100,
+   "powder": "GLACITE"
+  },
+  "mining_master": {
+   "name": "Mining Master",
+   "x": 3,
+   "y": 0,
+   "max": 10,
+   "powder": "GLACITE"
+  },
+  "dead_mans_chest": {
+   "name": "Dead Man's Chest",
+   "x": 4,
+   "y": 0,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "vanguard_seeker": {
+   "name": "Vanguard Seeker",
+   "x": 5,
+   "y": 0,
+   "max": 50,
+   "powder": "GLACITE"
+  },
+  "sheer_force": {
+   "name": "Sheer Force",
+   "x": 6,
+   "y": 0,
+   "max": 1,
+   "powder": "GLACITE"
+  }
+ },
+ "foraging": {
+  "sweep": {
+   "name": "Sweep",
+   "x": 3,
+   "y": 7,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "damage_boost": {
+   "name": "Damage Boost",
+   "x": 1,
+   "y": 6,
+   "max": 1,
+   "powder": "FOREST_WHISPERS"
+  },
+  "luck_of_the_forest": {
+   "name": "Luck of the Forest",
+   "x": 2,
+   "y": 6,
+   "max": 40,
+   "powder": "FOREST_WHISPERS"
+  },
+  "foraging_fortune": {
+   "name": "Foraging Fortune",
+   "x": 3,
+   "y": 6,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "collector": {
+   "name": "Collector",
+   "x": 4,
+   "y": 6,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "axe_toss": {
+   "name": "Axe Toss",
+   "x": 5,
+   "y": 6,
+   "max": 1,
+   "powder": "FOREST_WHISPERS"
+  },
+  "deep_waters": {
+   "name": "Deep Waters",
+   "x": 1,
+   "y": 5,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "hunters_luck": {
+   "name": "Hunters Luck",
+   "x": 3,
+   "y": 5,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "galateas_might": {
+   "name": "Galatea's Might",
+   "x": 5,
+   "y": 5,
+   "max": 50,
+   "powder": "FOREST_WHISPERS"
+  },
+  "lottery": {
+   "name": "Lottery",
+   "x": 0,
+   "y": 4,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "foraging_madness": {
+   "name": "Foraging Madness",
+   "x": 1,
+   "y": 4,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "iron_lungs": {
+   "name": "Iron Lungs",
+   "x": 2,
+   "y": 4,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "250_gifts": {
+   "name": "250 Gifts",
+   "x": 3,
+   "y": 4,
+   "max": 40,
+   "powder": "DESERT_WHISPERS"
+  },
+  "daily_wishes": {
+   "name": "Daily Wishes",
+   "x": 4,
+   "y": 4,
+   "max": 100,
+   "powder": "DESERT_WHISPERS"
+  },
+  "early_bird": {
+   "name": "Early Bird",
+   "x": 5,
+   "y": 4,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "precision_cutting": {
+   "name": "Precision Cutting",
+   "x": 6,
+   "y": 4,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "tree_whisperer": {
+   "name": "Tree Whisperer",
+   "x": 1,
+   "y": 3,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "center_of_the_forest": {
+   "name": "Center of the Forest",
+   "x": 3,
+   "y": 3,
+   "max": 5,
+   "powder": "(if (lt level 3) FOREST_WHISPERS (if (lt level 5) DESERT_WHISPERS))"
+  },
+  "free_trial": {
+   "name": "Free Trial",
+   "x": 5,
+   "y": 3,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "homing_axe": {
+   "name": "Homing Axe",
+   "x": 0,
+   "y": 2,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "forest_fisher": {
+   "name": "Forest Fisher",
+   "x": 1,
+   "y": 2,
+   "max": 40,
+   "powder": "DESERT_WHISPERS"
+  },
+  "strength_boost": {
+   "name": "Strength Boost",
+   "x": 2,
+   "y": 2,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "starlyn_supreme": {
+   "name": "Starlyn Supreme",
+   "x": 3,
+   "y": 2,
+   "max": 100,
+   "powder": "DESERT_WHISPERS"
+  },
+  "speed_boost": {
+   "name": "Speed Boost",
+   "x": 4,
+   "y": 2,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "efficient_forager": {
+   "name": "Efficient Forager",
+   "x": 5,
+   "y": 2,
+   "max": 100,
+   "powder": "DESERT_WHISPERS"
+  },
+  "maniac_slicer": {
+   "name": "Maniac Slicer",
+   "x": 6,
+   "y": 2,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "half_empty": {
+   "name": "Half Empty",
+   "x": 1,
+   "y": 1,
+   "max": 25,
+   "powder": "DESERT_WHISPERS"
+  },
+  "ricochet": {
+   "name": "Ricochet",
+   "x": 3,
+   "y": 1,
+   "max": 10,
+   "powder": "DESERT_WHISPERS"
+  },
+  "half_full": {
+   "name": "Half Full",
+   "x": 5,
+   "y": 1,
+   "max": 25,
+   "powder": "DESERT_WHISPERS"
+  },
+  "monster_hunter": {
+   "name": "Monster Hunter",
+   "x": 0,
+   "y": 0,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  },
+  "forest_speed": {
+   "name": "Forest Speed",
+   "x": 1,
+   "y": 0,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "essence_fortune": {
+   "name": "Essence Fortune",
+   "x": 2,
+   "y": 0,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "timber": {
+   "name": "Timber",
+   "x": 3,
+   "y": 0,
+   "max": 10,
+   "powder": "DESERT_WHISPERS"
+  },
+  "two_for_one": {
+   "name": "Two For One",
+   "x": 4,
+   "y": 0,
+   "max": 100,
+   "powder": "DESERT_WHISPERS"
+  },
+  "forest_strength": {
+   "name": "Forest Strength",
+   "x": 5,
+   "y": 0,
+   "max": 50,
+   "powder": "DESERT_WHISPERS"
+  },
+  "beekeeper": {
+   "name": "Beekeeper",
+   "x": 6,
+   "y": 0,
+   "max": 1,
+   "powder": "DESERT_WHISPERS"
+  }
+ }
+}

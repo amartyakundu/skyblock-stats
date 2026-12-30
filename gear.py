@@ -4,7 +4,8 @@ import base64
 import json
 import re
 
-from formatting import remove_minecraft_color_codes, get_item_rarity, get_lore_rarity
+from formatting import remove_minecraft_color_codes
+from rarity import get_code_rarity, get_lore_rarity, get_rarity_name
 from inventory import get_inventory_items
 
 
@@ -138,12 +139,88 @@ def get_leather_color(display_data):
     return int(color) if color is not None else None
 
 
+# gem slots whose gem type is saved separately as "<slot>_gem" (same list as networth.py)
+GEM_TYPE_SLOTS = ("COMBAT", "OFFENSIVE", "DEFENSIVE", "MINING", "UNIVERSAL", "CHISEL")
+
+
+def get_gems(extra):
+    # {"AMBER_0": "PERFECT", "COMBAT_0": "FINE", "COMBAT_0_gem": "SAPPHIRE"} -> {"AMBER_0": "PERFECT AMBER", ...}
+    saved = extra.get("gems") or {}
+    gems = {}
+    for key, value in saved.items():
+        key = str(key)
+        if key == "unlocked_slots" or key.endswith("_gem"):
+            continue
+        quality = value.get("quality") if isinstance(value, dict) else value
+        slot_type = key.rsplit("_", 1)[0]
+        gem_type = saved.get(key + "_gem") if slot_type in GEM_TYPE_SLOTS else slot_type
+        gems[key] = f"{quality} {gem_type}"
+    return gems
+
+
+# item-only upgrades: ExtraAttributes key -> name shown on Compare
+PART_FIELDS = [
+    ("drill_part_engine", "Drill engine"), ("drill_part_fuel_tank", "Fuel tank"),
+    ("drill_part_upgrade_module", "Upgrade module"), ("polarvoid", "Polarvoid books"),
+    ("divan_powder_coating", "Divan powder coating"), ("power_ability_scroll", "Power scroll"),
+    ("ability_scroll", "Ability scrolls"), ("art_of_war_count", "Art of War"),
+    ("wood_singularity_count", "Wood Singularity"), ("runes", "Rune"), ("hook", "Hook"),
+    ("line", "Line"), ("sinker", "Sinker"), ("wet_book_count", "Wet books"), ("boosters", "Boosters"),
+]
+
+
+def get_part_text(value):
+    # NBT value -> short text: list joined, {"WAKE": 3} -> "WAKE 3", rod part -> its part name
+    if isinstance(value, dict):
+        if "part" in value:
+            return str(value["part"])
+        words = []
+        for name, level in value.items():
+            words.append(f"{name} {get_part_text(level)}")
+        return ", ".join(words)
+    if isinstance(value, list):
+        words = []
+        for entry in value:
+            words.append(str(entry))
+        words.sort()
+        return ", ".join(words)
+    if isinstance(value, int):
+        return str(int(value))           # NBT ints print as "Int(1)" otherwise
+    return str(value)
+
+
+def get_parts(extra):
+    parts = {}
+    for key, name in PART_FIELDS:
+        if key in extra:
+            parts[name] = get_part_text(extra[key])
+    return parts
+
+
+def get_item_extra(item_tag):
+    # the hidden SkyBlock data Compare needs: id, reforge, enchants, gems, recomb, potato books
+    extra = item_tag.get("ExtraAttributes") or {}
+    enchants = {}
+    for name, level in (extra.get("enchantments") or {}).items():
+        enchants[str(name)] = int(level)
+    return {
+        "id": str(extra.get("id") or ""),
+        "reforge": str(extra.get("modifier") or ""),
+        "enchants": enchants,
+        "gems": get_gems(extra),
+        "recomb": int(extra.get("rarity_upgrades") or 0) > 0,
+        "potato": int(extra.get("hot_potato_count") or 0),
+        "parts": get_parts(extra),
+        "museum": bool(extra.get("donated_museum")),       # museum made it soulbound: still buyable
+    }
+
+
 def get_item_display_data(item, slot):
     #item display info
     empty_slot = {
         "slot": slot, "name": "Empty", "rarity": None, "stars": 0, "master_stars": 0,
         "item_id": None, "damage": 0, "skin_url": None, "leather_color": None, "lore": [],
-        "item_model": None,
+        "item_model": None, "extra": None,
     }
     if not item:
         return empty_slot
@@ -159,14 +236,16 @@ def get_item_display_data(item, slot):
         remove_minecraft_color_codes(raw_item_name)
     )
 
+    # lore first (always right), name colour if the lore has no rarity line
+    rarity_key = get_lore_rarity(display_data.get("Lore")) or get_code_rarity(raw_item_name)
+
     lore_lines = []
     for lore_line in display_data.get("Lore") or []:
         lore_lines.append(str(lore_line))
     return {
         "slot": slot,
         "name": item_name,
-        # lore first (always right), name colour if the lore has no rarity line
-        "rarity": get_lore_rarity(display_data.get("Lore")) or get_item_rarity(raw_item_name),
+        "rarity": get_rarity_name(rarity_key) if rarity_key else "Unknown",
         "stars": stars,
         "master_stars": master_stars,
         # what the item looks like (the GUI uses these to find its picture)
@@ -177,4 +256,5 @@ def get_item_display_data(item, slot):
         "item_model": get_item_model(item),                 # Hypixel's model name for newer items
         # the item's description lines, still with their § colour codes
         "lore": lore_lines,
+        "extra": get_item_extra(item_tag),
     }

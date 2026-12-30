@@ -11,9 +11,10 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 
 from forge import get_forge_item_ids, load_recipes
-from items import PET_RARITIES, slim_item
+from items import slim_item
 from mayor import read_election
 from prices import get_bazaar_prices
+from rarity import PET_RARITIES
 
 
 # my Cloudflare Worker: holds the Hypixel key, so the app doesn't need one

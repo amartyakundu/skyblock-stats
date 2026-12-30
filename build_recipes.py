@@ -4,6 +4,8 @@
 #   item_sources.json  - other ways to get items on the craft page
 #   bits_shop.json     - Elizabeth's bits shop (bits page)
 #   item_skins.json    - every head skin (Hypixel's item list in the app skips most of them)
+#   skill_trees.json   - where each HotM / HotF perk sits on the grid (loadouts page)
+#   museum_sets.json   - the pieces in each museum armour set (compare page)
 #
 # Run it when Hypixel adds items: python build_recipes.py
 # Or use a local copy: python build_recipes.py path/to/neu_repo.zip
@@ -25,6 +27,10 @@ CRAFT_FILE = os.path.join(HERE, "craft_recipes.json")
 SOURCES_FILE = os.path.join(HERE, "item_sources.json")
 BITS_FILE = os.path.join(HERE, "bits_shop.json")
 SKINS_FILE = os.path.join(HERE, "item_skins.json")
+TREES_FILE = os.path.join(HERE, "skill_trees.json")
+MUSEUM_FILE = os.path.join(HERE, "museum_sets.json")
+# NEU layout file and the key inside it, per tree name the API uses
+TREE_LAYOUTS = {"mining": ("hotmlayout", "hotm"), "foraging": ("hotflayout", "hotf")}
 GRID_SLOTS = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
 BITS_SHOP = "ELIZABETH_NPC"
 
@@ -285,6 +291,32 @@ def add_minion_upgrades(minions, crafts, sources):
         entry["upgrades"] = upgrades
 
 
+def read_trees(repo):
+    # only name, grid spot, max level and powder: NEU's lore needs their own maths language
+    trees = {}
+    for tree, (file_name, key) in TREE_LAYOUTS.items():
+        path = f"NotEnoughUpdates-REPO-master/constants/{file_name}.json"
+        try:
+            perks = json.loads(repo.read(path))[key]["perks"]
+        except (KeyError, ValueError):
+            continue
+        layout = {}
+        for perk_id, perk in perks.items():
+            layout[perk_id] = {"name": perk["name"], "x": perk["x"], "y": perk["y"],
+                               "max": perk["maxLevel"], "powder": perk.get("powder")}
+        trees[tree] = layout
+    return trees
+
+
+def read_museum_sets(repo):
+    # the museum saves armour by set ("PUMPKIN"), NEU knows its pieces
+    path = "NotEnoughUpdates-REPO-master/constants/museum.json"
+    try:
+        return json.loads(repo.read(path))["sets_to_items"]
+    except (KeyError, ValueError):
+        return {}
+
+
 def get_recipe_id(recipe):
     return recipe["id"]
 
@@ -333,6 +365,8 @@ def main():
             if skin_url:
                 all_skins[item_id] = skin_url
         add_prestige(repo, sources, drops)
+        trees = read_trees(repo)
+        museum_sets = read_museum_sets(repo)
     for recipe in sources.pop("ACCESSORY_ENRICHMENT", []):
         for item_id in enrichments:
             sources.setdefault(item_id, []).append(recipe)
@@ -363,6 +397,10 @@ def main():
         json.dump(shop, file, indent=1)
     with open(SKINS_FILE, "w", encoding="utf-8") as file:
         json.dump(skins, file, separators=(",", ":"))
+    with open(TREES_FILE, "w", encoding="utf-8") as file:
+        json.dump(trees, file, indent=1)
+    with open(MUSEUM_FILE, "w", encoding="utf-8") as file:
+        json.dump(museum_sets, file, indent=1)
     print(f"{len(forge)} forge recipes, {len(crafts)} crafting recipes, {len(shop)} bits shop items, "
           f"{len(skins)} head skins, {len(sources)} items with extra recipes, {len(drops)} drops")
 

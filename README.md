@@ -34,7 +34,7 @@ It started as a command-line tool for checking the backend logic. It now has a G
 
 ### Profile sections
 - **Overview:** networth (with a breakdown), purse, bank, magical power, every skill, active pet, fairy souls, Catacombs and slayer XP, plus armour and equipment with the set name and total stat bonuses.
-- **Loadouts:** every loadout with its armour, equipment, pet, power stone, HotM / HotF preset and tuning points.
+- **Loadouts:** every loadout with its armour, equipment, pet, power stone, HotM / HotF preset and tuning points. Click the arrow on the HotM / HotF box to open that preset's tree, with powder earned, used and left.
 - **Inventory:** inventory and hotbar, backpacks (3 side by side, with paging), ender chest, personal vault, accessory / potion / fishing bags, quiver, sacks, wardrobe and the Rift inventory and ender chest.
 - **Accessories:** magical power, active and inactive accessories, missing accessories and upgrades, and the cheapest magical power you can buy.
 - **Pets:** every pet with its level, more pets, missing pets and pet score.
@@ -48,8 +48,8 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **Craft vs Buy:** look up any item and see if it's cheaper to make it or buy it: crafting, forge, NPC shops, trades, Kat upgrades and Kuudra armour prestiges (with stars). Already own a lower Kuudra piece? Tell it and it works out the upgrade cost.
 - **Bits shop:** coins per bit for everything in the bits shop, with filters.
 
-### Coming soon
-- Comparing your stats and gear with another player.
+### Compare
+- **Compare:** put any player next to the one you searched. Pick a loadout (or what's worn now) on each side and see every difference: reforges, stars, enchants, gems, recombs, potato books, drill parts, scrolls, runes and more. Also stats from gear and pet, HotM / HotF trees side by side with powder, skills with the XP gap, and museum donations only one side has. Weapons, tools and pets have a search box on each side: pick something on the left and it finds the same thing on the right.
 
 ## Technologies Used
 
@@ -158,9 +158,14 @@ skyblock-stats/
 ├── forge.py           # forge profits
 ├── crafting.py        # craft vs buy
 ├── bits.py            # bits shop
-├── formatting.py      # number formatting, colour codes, rarities
+├── compare.py         # compare two players: gear, loadouts, trees, skills, museum
+├── skill_trees.py     # HotM / HotF trees and powder
+├── rarity.py          # every rarity list and lookup, in one place
+├── themes.py          # dark / light colours and the window stylesheet
+├── settings.py        # saved settings
+├── formatting.py      # number formatting, colour codes
 ├── build_recipes.py   # builds the recipe files below from NEU
-├── *_recipes.json, item_sources.json, bits_shop.json, minions.json, item_skins.json, legacy_items.json   # data files
+├── *_recipes.json, item_sources.json, bits_shop.json, minions.json, item_skins.json, legacy_items.json, skill_trees.json, museum_sets.json   # data files
 ├── server/            # Cloudflare Worker backend: holds the Hypixel key, caching, rate limits
 ├── skyglass.spec      # PyInstaller recipe for Skyglass.exe
 ├── assets/            # app icon
@@ -195,7 +200,8 @@ skyblock-stats/
 - [x] Collections and Minions pages.
 - [x] Settings page and the current mayor.
 - [x] Craft vs Buy for any item (forge, NPC shops, trades, Kat, Kuudra prestiges).
-- [ ] Compare with another player.
+- [x] HotM / HotF trees on loadouts.
+- [x] Compare with another player.
 
 ### Phase 3: Testing and Release (In Progress)
 

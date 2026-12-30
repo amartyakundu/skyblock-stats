@@ -107,8 +107,8 @@ def resolve_theme(name):
     return "dark"
 
 
-def app_style(colours):
-    # stylesheet for the whole window, from one theme's colours
+def app_style(colours, arrow=""):
+    # stylesheet for the whole window, from one theme's colours; arrow = drop-down arrow picture
     return f"""
 QWidget {{color:{colours["TEXT"]}; font:14px 'Segoe UI';}}
 #window, QScrollArea, #page {{background:{colours["BACKGROUND"]}; border:none;}}
@@ -129,6 +129,8 @@ QToolTip {{background:#120723; color:white; border:2px solid #5420a0; padding:7p
 QLineEdit,QComboBox,QMenu,QAbstractItemView {{background:{colours["BUTTON"]};color:{colours["TEXT"]};
     border:1px solid {colours["CARD_OUTLINE"]};border-radius:7px;padding:5px}}
 QMenu::item:selected {{background:{colours["SELECTED"]}}}
+QComboBox::drop-down {{border:none; background:transparent; width:24px}}
+QComboBox::down-arrow {{image:url("{arrow}"); width:10px; height:6px}}
 #side QPushButton {{padding:5px 10px}}
 #solid {{background:{colours["BUTTON"]}; color:{colours["TEXT"]}; padding:7px 14px}}
 #solid:hover {{background:{colours["BUTTON_HOVER"]}}}

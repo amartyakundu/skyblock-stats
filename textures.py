@@ -28,14 +28,13 @@ from PIL import Image, ImageDraw
 from api import (DOWNLOAD_WORKERS, MINECRAFT_TIMEOUT, QUICK_TIMEOUT, ZIP_TIMEOUT, HTTPError, RequestError,
                  download, download_all, get_minecraft_client, get_neu_item, get_pack_list)
 from paths import DATA_FOLDER
+from rarity import get_rarity_number
 
 
 # No Minecraft install? Get the same version's pictures from Mojang's own servers
 MINECRAFT_VERSION = "26.2"
 
 # Pet heads: NEU's item files hold each pet's head skin (MIT licence)
-PET_TIER_NUMBERS = {"COMMON": 0, "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHIC": 5,
-                    "DIVINE": 6, "SPECIAL": 7, "VERY_SPECIAL": 8, "ULTIMATE": 9}
 HEAD_ICON_SIZE = 50
 LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
 
@@ -244,7 +243,7 @@ class TextureLoader:
     def get_pet_head_files(self, pet_type, tier, skin):
         # NEU file names to try, best first: the skin, this rarity, then other rarities
         files = [f"PET_SKIN_{skin}"] if skin else []
-        wanted = PET_TIER_NUMBERS.get(tier, 5)
+        wanted = get_rarity_number(tier, 5)
         order = [wanted] + list(range(wanted - 1, -1, -1)) + list(range(wanted + 1, 10))
         pet_files = []
         for number in order:

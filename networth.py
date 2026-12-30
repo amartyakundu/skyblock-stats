@@ -18,6 +18,7 @@ import nbtlib
 
 from formatting import remove_minecraft_color_codes
 from inventory import decode_inventory_data, get_inventory_items
+from rarity import RARITIES
 
 
 # Upgrades stuck on an item are worth less than buying them new,
@@ -168,7 +169,6 @@ REFORGES = {
 }
 
 # ---------- pets ----------
-TIERS = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY_SPECIAL", "ULTIMATE"]
 MAX_PET_LEVEL = 100
 MAX_DRAGON_LEVEL = 200     # golden, jade and rose dragons go past 100
 SPECIAL_LEVELS = {"GOLDEN_DRAGON": MAX_DRAGON_LEVEL, "JADE_DRAGON": MAX_DRAGON_LEVEL, "ROSE_DRAGON": MAX_DRAGON_LEVEL}
@@ -453,7 +453,7 @@ def get_parts_value(extra, prices, item):
             booster_ids = [f"{booster}_BOOSTER"]
             lower_ids = []
             for step in range(1, int(tier)):
-                lower_ids.append(f"{booster}_BOOSTER_{TIERS[step]}")
+                lower_ids.append(f"{booster}_BOOSTER_{RARITIES[step]}")
             booster_ids += lower_ids
             for booster_id in booster_ids:
                 booster_price = prices.get(booster_id, 0)
@@ -834,10 +834,10 @@ def get_pet_level(pet):
 def get_boosted_tier(pet):
     # Tier Boost pet item bumps the rarity up one (not on Phoenix)
     tier = pet.get("tier")
-    tier_index = TIERS.index(tier) if tier in TIERS else 0
+    tier_index = RARITIES.index(tier) if tier in RARITIES else 0
     if pet.get("heldItem") == "PET_ITEM_TIER_BOOST" and pet.get("type") != "PHOENIX":
         tier_index += 1
-    return TIERS[min(tier_index, len(TIERS) - 1)]
+    return RARITIES[min(tier_index, len(RARITIES) - 1)]
 
 
 def get_pet_value(pet, prices, non_cosmetic=False):

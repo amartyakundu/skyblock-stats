@@ -3,7 +3,8 @@
 # Pet stats and the full pet list come from the NEU repo (MIT):
 # https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO
 
-from networth import MAX_PET_LEVEL, PET_LEVELS, RARITY_OFFSET, SPECIAL_LEVELS, TIERS, get_boosted_tier
+from networth import MAX_PET_LEVEL, PET_LEVELS, RARITY_OFFSET, SPECIAL_LEVELS, get_boosted_tier
+from rarity import get_rarity_number
 
 
 CUSTOM_PET_NAMES = {
@@ -28,7 +29,7 @@ def get_pet_family(pet_type):
 
 
 def get_rarity_rank(rarity):
-    return TIERS.index(rarity) if rarity in TIERS else 0
+    return get_rarity_number(rarity)
 
 
 def get_pet_level_progress(pet_type, rarity, exp):

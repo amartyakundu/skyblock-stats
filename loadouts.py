@@ -1,5 +1,6 @@
 from inventory import get_slots
 from pets import format_pet
+from skill_trees import get_tree
 
 
 ARMOR = ("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS")
@@ -29,7 +30,8 @@ def get_entry_id(row):
     return row["id"]
 
 
-def get_loadouts(member, pet_numbers=None, items_info=None):
+def get_loadouts(member, pet_numbers=None, items_info=None, trees=None, worn=None):
+    # worn: {"armor": [...], "equipment": [...]} you have on now
     data = member.get("loadout") or {}
     entries = data.get("loadouts") or {}
     if not entries:
@@ -45,13 +47,25 @@ def get_loadouts(member, pet_numbers=None, items_info=None):
     decoded = {}
 
     def pieces(kind, number, keys):
+        sets = data.get(kind) or {}
+        # the set you're wearing is saved empty: Hypixel keeps it on you, not in the loadout
+        if worn and number is not None and number == sets.get("equipped_set"):
+            return worn[kind]
         if (kind, number) not in decoded:
-            saved = (data.get(kind) or {}).get(str(number)) or {}
+            saved = sets.get(str(number)) or {}
             equipment_slots = []
             for candidate_key in keys:
                 equipment_slots.append(get_slots((saved.get(candidate_key) or {}).get("data"), 1)[0])
             decoded[kind, number] = equipment_slots
         return decoded[kind, number]
+
+    # many loadouts share a preset: build each tree once
+    built_trees = {}
+
+    def preset_tree(tree, slot):
+        if (tree, slot) not in built_trees:
+            built_trees[tree, slot] = get_tree(member, tree, slot, trees)
+        return built_trees[tree, slot]
 
     result = []
     for entry in sorted(entries.values(), key=get_entry_id):
@@ -73,6 +87,8 @@ def get_loadouts(member, pet_numbers=None, items_info=None):
             "power": (entry.get("power_stone") or "None").replace("_", " ").title(),
             "hotm": preset(entry.get("mining_core_selected_slot")),
             "hotf": preset(entry.get("foraging_core_selected_slot")),
+            "trees": {"hotm": preset_tree("mining", entry.get("mining_core_selected_slot")),
+                      "hotf": preset_tree("foraging", entry.get("foraging_core_selected_slot"))},
             "tuning": stats,
         })
     return result

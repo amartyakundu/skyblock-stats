@@ -17,3 +17,6 @@ build/
 dist/
 Releases/
 journal.md
+
+# drop-down arrows the app draws when run from source
+arrow_*.png

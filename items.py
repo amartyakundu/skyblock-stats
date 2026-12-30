@@ -7,11 +7,12 @@
 
 import re
 
-PET_RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
+from rarity import PET_RARITIES, get_rarity_name
 
 # the only parts of Hypixel's item list the app reads (the rest is ~60% of it)
 ITEM_FIELDS = ("id", "name", "tier", "category", "material", "durability", "item_model",
-               "origin", "rift_transferrable", "upgrade_costs", "gemstone_slots")
+               "origin", "rift_transferrable", "upgrade_costs", "gemstone_slots",
+               "soulbound", "requirements")
 
 
 # ---------- Hypixel's item list ----------
@@ -74,6 +75,6 @@ def get_item_name(item_id, items_info, recipe_names):
 def get_item_rarity(item_id, items_info):
     pet = get_pet_parts(item_id)
     if pet:
-        return pet[1].title()
+        return get_rarity_name(pet[1])
     tier = ((items_info or {}).get(item_id) or {}).get("tier")
-    return tier.replace("_", " ").title() if tier else "Common"
+    return get_rarity_name(tier)

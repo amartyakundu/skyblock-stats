@@ -15,9 +15,9 @@ import sys
 import time
 
 from api import get_items_list, get_pet_numbers, make_client
-from textures import TextureLoader, PET_TIER_NUMBERS, HEADS_FOLDER, get_head_file
+from rarity import PET_RARITIES
+from textures import TextureLoader, HEADS_FOLDER, get_head_file
 
-PET_TIERS = ("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
 DONE_FILE = os.path.join(HEADS_FOLDER, "built.txt")   # only there once a whole build finished
 BUILD_FLAG = "--build-heads"   # how the .exe (later) knows to be the head builder
 # first run, the full item list on what may be a slow connection: twice the app's usual wait
@@ -57,7 +57,7 @@ def main():
         pet_types = get_pet_numbers(client).keys()
     requested_heads = set()
     for pet_type in pet_types:
-        for tier in PET_TIERS:
+        for tier in PET_RARITIES:
             requested_heads.add((pet_type, tier, None))
     loader.prepare_pet_heads(requested_heads)
     pet_urls = []

@@ -2,6 +2,7 @@ from collection_tiers import get_collections
 from minions import get_minions, load_minions
 from inventory import get_slots
 from loadouts import get_loadouts
+from skill_trees import load_trees
 import io
 import time
 import webbrowser
@@ -25,6 +26,7 @@ from storage import (save_last_search, load_last_search, get_saved_age_text,
                      get_profile_choice, save_profile_choice)
 from settings import load_settings, get_setting, save_setting
 from themes import THEMES, resolve_theme
+from rarity import CODES, get_rarity_name
 # Everything is drawn with the theme's colour names, copied in here by apply_theme
 THEME = "dark"
 
@@ -45,11 +47,8 @@ DONUT_PICTURES = {}
 TOOLTIP_BACKGROUND = "#100010"   # Minecraft's tooltip colours
 TOOLTIP_BORDER = "#3a1584"
 
-# Minecraft colour code for each rarity (for tooltips)
-RARITY_CODES = {
-    "Common": "§f", "Uncommon": "§a", "Rare": "§9", "Epic": "§5", "Legendary": "§6",
-    "Mythic": "§d", "Divine": "§b", "Special": "§c", "Very Special": "§c",
-}
+# Minecraft colour code for each rarity name (for tooltips), from rarity.py
+RARITY_CODES = {get_rarity_name(key): code for key, code in CODES.items()}
 
 ROMAN_TIERS = ["I", "II", "III", "IV", "V"]
 
@@ -154,6 +153,7 @@ MENU = [
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
     ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True)]),
     ("PROGRESS", [("Collections", True), ("Minions", True)]),
+    ("COMPARE", [("Compare", True)]),
 ]
 
 
@@ -411,7 +411,7 @@ class Pages:
                 member = selected_profile["members"][skyblock_data["uuid"]]
                 wardrobe(member, storage, gear["armor"])
                 profile_data["loadouts"] = get_loadouts(member, skyblock_data["pet_numbers"],
-                                                        skyblock_data["items_info"])
+                                                        skyblock_data["items_info"], load_trees(), gear)
                 stored = []
                 small = [slot for page in storage["ender_chest"] for slot in page]
                 for loadout in profile_data["loadouts"]:
@@ -1501,6 +1501,51 @@ class Pages:
             if needed:
                 lore.append(f"§7To Level {skill['level'] + 1}: §e{skill['current_xp'] / needed * 100:.1f}%")
         return {"name": skill["name"], "rarity": None, "lore": lore}
+
+    def draw_skill_tree(self, panel, width, tree, changed=()):
+        # HotM / HotF grid like in-game: one square per perk, lines join neighbours
+        px = panel.px
+        cell, gap = px(40), px(10)
+        step = cell + gap
+        left = (width - (tree["width"] * step - gap)) / 2
+        top = px(6)
+        spots = {}
+        for perk in tree["perks"]:
+            spots[perk["x"], perk["y"]] = perk
+        for x, y in spots:
+            middle_x, middle_y = left + x * step + cell / 2, top + y * step + cell / 2
+            if (x + 1, y) in spots:
+                panel.box(middle_x, middle_y - px(2), middle_x + step, middle_y + px(2), BAR_BACKGROUND, px(2))
+            if (x, y + 1) in spots:
+                panel.box(middle_x - px(2), middle_y, middle_x + px(2), middle_y + step, BAR_BACKGROUND, px(2))
+        for (x, y), perk in spots.items():
+            colour = GREEN if perk["level"] >= perk["max"] else GOLD if perk["level"] else FAINT
+            if not perk["enabled"]:
+                colour = blend(CARD, colour, 0.45)        # switched off in-game
+            x0, y0 = left + x * step, top + y * step
+            fill = blend(CARD, colour, 0.22 if perk["level"] else 0.08)
+            outline = PINK if perk["id"] in changed else GOLD if perk["selected"] else colour
+            panel.outlined_box(x0, y0, x0 + cell, y0 + cell, fill, outline, radius=px(8),
+                               thickness=px(3) if perk["selected"] or perk["id"] in changed else 1.5)
+            if perk["max"] > 1 and perk["level"]:
+                panel.text(x0 + cell / 2, y0 + cell / 2, perk["level"], colour, size=px(13), bold=True, anchor="center")
+            panel.hover_box(x0, y0, x0 + cell, y0 + cell, self.get_perk_tooltip(perk))
+        return top + tree["height"] * step - gap + px(8)
+
+    def get_perk_tooltip(self, perk):
+        if perk["level"] >= perk["max"]:
+            lore = [f"§7Level §a{perk['level']}§7/§a{perk['max']}  §a§lMAXED"]
+        elif perk["level"]:
+            lore = [f"§7Level §e{perk['level']}§7/§e{perk['max']}"]
+        else:
+            lore = [f"§8Not unlocked §7(max {perk['max']})"]
+        if perk["powder"]:
+            lore.append(f"§7Uses §b{perk['powder']}")
+        if perk["selected"]:
+            lore.append("§6Selected ability")
+        if not perk["enabled"]:
+            lore.append("§cSwitched off")
+        return {"name": perk["name"], "rarity": None, "lore": lore}
 
     # ---------- gear (on the overview) ----------
 

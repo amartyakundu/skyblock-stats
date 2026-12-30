@@ -12,6 +12,7 @@ import json
 from formatting import remove_minecraft_color_codes
 from gear import get_item_display_data
 from inventory import get_inventory_items
+from rarity import RARITIES, get_lore_rarity, get_rarity_name, next_rarity
 
 
 # magical power per rarity
@@ -19,36 +20,11 @@ MAGICAL_POWER = {
     "COMMON": 3, "UNCOMMON": 5, "RARE": 8, "EPIC": 12, "LEGENDARY": 16,
     "MYTHIC": 22, "DIVINE": 22, "SPECIAL": 3, "VERY_SPECIAL": 5,
 }
-RARITY_ORDER = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
-                "SPECIAL", "VERY_SPECIAL"]
 RECOMB_ID = "RECOMBOBULATOR_3000"
-# a recombobulator works up to mythic (mythic -> divine), not on divine or special ones
-RECOMB_RARITIES = RARITY_ORDER[:RARITY_ORDER.index("DIVINE")]
 # abicase: 1 magical power per 2 Abiphone contacts
 CONTACTS_PER_POWER = 2
 # Rift Prism, eaten in the Rift: flat 11 magical power
 RIFT_PRISM_POWER = 11
-
-
-def get_rarity_key(rarity_name):
-    # "Very Special" -> "VERY_SPECIAL"
-    return (rarity_name or "COMMON").upper().replace(" ", "_")
-
-
-def get_rarity_name(rarity_key):
-    # "VERY_SPECIAL" -> "Very Special"
-    return (rarity_key or "COMMON").replace("_", " ").title()
-
-
-def get_lore_rarity(lore):
-    # last lore line says it best: "§d§l§ka§r §d§lMYTHIC ACCESSORY §d§l§ka" -> "MYTHIC"
-    if not lore:
-        return None
-    last_line = remove_minecraft_color_codes(lore[-1]).upper()
-    for rarity_key in sorted(MAGICAL_POWER, key=len, reverse=True):   # VERY_SPECIAL before SPECIAL
-        if rarity_key.replace("_", " ") in last_line:
-            return rarity_key
-    return None
 
 
 def get_magical_power(rarity_key, accessory_id):
@@ -58,11 +34,6 @@ def get_magical_power(rarity_key, accessory_id):
     return power
 
 
-def next_rarity(rarity_key):
-    # one rarity up (what a recombobulator does)
-    if rarity_key not in RECOMB_RARITIES:
-        return None
-    return RARITY_ORDER[RARITY_ORDER.index(rarity_key) + 1]
 
 
 TIER_SUFFIXES = ["_TALISMAN", "_RING", "_ARTIFACT", "_RELIC"]
@@ -190,7 +161,7 @@ def get_owned_accessories(player, items_info):
 def sort_key(accessory):
     # highest rarity first, then by name
     rarity = accessory.get("rarity_key", "COMMON")
-    return (-RARITY_ORDER.index(rarity) if rarity in RARITY_ORDER else 0, accessory["name"])
+    return (-RARITIES.index(rarity) if rarity in RARITIES else 0, accessory["name"])
 
 
 def get_stored_rank(a):
