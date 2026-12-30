@@ -13,7 +13,16 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.4
+## What's new in v1.1.5
+- **Cheapest MP crafts too:** when crafting the top tier up from the one you have is cheaper than selling yours and buying it, the list says so, with both prices. It checks the recipe's requirements (slayer level, HotM, collections), and if you're missing one it tells you which.
+- **Missing Upgrades** does the same for the next tier up (hover a tile for both prices).
+- **Fits any screen:** on big monitors the page stays a sensible width in the middle instead of stretching; on small or short windows the menu and banner shrink so everything still fits.
+- **Auto UI size** in Settings: picks the size for your screen (bigger on 1440p and 4K).
+- **All app files in one folder:** `%LOCALAPPDATA%\Skyglass\data` on Windows, `~/.local/share/Skyglass` on Linux. Your settings and last search move there by themselves on the first start.
+- Linux: the unpacked copy now lives in `~/.local/share/Skyglass/app` (the old one in `~/.cache/Skyglass` gets removed).
+- Crown of Avarice: a skinned crown keeps its skin's value in networth.
+
+## v1.1.4
 - **Linux starts much faster:** the first start after installing or updating copies the app out of the AppImage (into `~/.cache/Skyglass`, about 280 MB), every start after that runs the copy. Still updates itself.
 - **Fresh game data every day:** minions, recipes, the bits shop and HotM / HotF layouts update by themselves once a day, no new version needed.
 - **Cheapest MP** works like SkyHelper's MP Calculator: each accessory straight to its top tier after selling yours, plus recombobulators and free ones in storage.
