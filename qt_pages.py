@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QLineEdit
 from startscreen import blend
 from accessories import get_resource_display
 from api import (InvalidUsernameError, RequestError, get_skin_info, is_stale, load_forge_prices, load_market_prices,
-                 load_museum, load_skyblock_data)
+                 forget_auctions, load_garden, load_museum, load_skyblock_data, search_auctions)
 from bits import filter_and_sort as filter_bits, get_bits_rows, load_shop as load_bits_shop
 from crafting import compare_craft_and_buy, get_skin_url, search_items, is_currency, get_lower_tiers
 from forge import (filter_and_sort, format_duration, get_forge_count, get_forge_profits,
@@ -166,8 +166,10 @@ MENU = [
     ("PROFILE", [("Overview", True), ("Loadouts", True)]),
     ("ITEMS", [("Inventory", True), ("Accessories", True), ("Pets", True)]),
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
-    ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True)]),
     ("PROGRESS", [("Collections", True), ("Minions", True)]),
+    # own pages below, the ones above are sections of the scroll page in scroll order
+    ("SKILLS", [("Farming", True)]),
+    ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True), ("Auction House", True)]),
     ("COMPARE", [("Compare", True)]),
 ]
 
@@ -735,65 +737,23 @@ class Pages:
 
     def draw_forge_cards(self, panel, left, right, top, shown):
         px = panel.px
-        gap = px(16)
-        inner = right - left
-        columns = max(1, int((inner + gap) // (px(FORGE_CARD_WIDTH) + gap)))
-        card_width = (inner - gap * (columns - 1)) / columns
-        card_height = px(214)
-        per_page = columns * FORGE_ROWS_PER_PAGE
-        pages = max(1, -(-len(shown) // per_page))
-        self.forge_page_index = max(0, min(self.forge_page_index, pages - 1))
-        start = self.forge_page_index * per_page
-
-        if not shown:
-            panel.outlined_box(left, top, right, top + px(70), CARD, CARD_OUTLINE, radius=14, thickness=1)
-            panel.text(left + px(22), top + px(35), "Nothing matches these options.", MUTED)
+        top, empty = self.draw_card_pages(panel, left, right, top, shown, px(214), "forge_page_index",
+                                          self.turn_forge_page, self.draw_forge_card)
+        if empty:
             return top + px(70)
 
-        for index, row in enumerate(shown[start:start + per_page]):
-            x = left + (index % columns) * (card_width + gap)
-            y = top + (index // columns) * (card_height + gap)
-            self.draw_forge_card(panel, x, y, card_width, card_height, row)
-        used_rows = -(-min(per_page, len(shown) - start) // columns)
-        top += used_rows * (card_height + gap)
-
-        # pager: Previous / Page x of y / Next
-        middle = (left + right) / 2
-        panel.text(middle, top + px(16), f"Page {self.forge_page_index + 1} / {pages}", TEXT,
-                   size=FONT_MEDIUM, bold=True, anchor="center")
-        if self.forge_page_index > 0:
-            width = panel.text(left + px(8), top + px(16), "\u2039  Previous", ACCENT, size=FONT_MEDIUM, bold=True)
-            panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_forge_page(-1))
-        if self.forge_page_index < pages - 1:
-            width = panel.text(right - px(8), top + px(16), "Next  \u203a", ACCENT, size=FONT_MEDIUM, bold=True, anchor="e")
-            panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_forge_page(1))
-
         # credits: SkyCofl asks for a link wherever their prices are shown
+        middle = (left + right) / 2
         top += px(48)
         width = panel.text(middle, top, "AH prices and sales provided by SkyCofl", MUTED, size=FONT_SMALL, anchor="center")
         panel.link(middle - width / 2, top - px(10), middle + width / 2, top + px(10),
                    lambda: webbrowser.open("https://sky.coflnet.com/data"))
-        panel.text(middle, top + px(20), "Bazaar prices from Hypixel  \u00b7  Recipes from NotEnoughUpdates",
+        panel.text(middle, top + px(20), "Bazaar prices from Hypixel  ·  Recipes from NotEnoughUpdates",
                    MUTED, size=FONT_SMALL, anchor="center")
         return top + px(32)
 
-    def draw_forge_card(self, panel, x, y, width, height, row):
-        px = panel.px
-        panel.outlined_box(x, y, x + width, y + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        colour = RARITY_COLORS.get(row["rarity"], TEXT)
-
-        # picture + name (shortened if it doesn't fit)
-        icon = self.forge_icons.get(row["id"])
-        name_x = x + px(16)
-        if icon is not None:
-            panel.picture(x + px(16), y + px(28), icon, px(30), anchor="w")
-            name_x += px(40)
+    def draw_forge_card(self, panel, x, y, width, height, row, place):
         name = row["name"] + (f" x{row['count']:g}" if row["count"] > 1 else "")
-        room = x + width - px(16) - name_x
-        while len(name) > 4 and panel.measure(name, 14, True) > room:
-            name = name[:-2].rstrip() + "\u2026"
-            name = name.replace("\u2026\u2026", "\u2026")
-        panel.text(name_x, y + px(28), name, colour, size=FONT_MEDIUM, bold=True)
 
         def money(value):
             return format_money(value) if value is not None else "?"
@@ -812,11 +772,8 @@ class Pages:
             lines.append(("HOTM", str(row["hotm"]), RED if row["problems"] else TEXT))
         if row["profit"] < 0:
             lines[0] = ("Loss", "-" + money(-row["profit"]), RED)
-        for index, (label, value, value_colour) in enumerate(lines):
-            line_y = y + px(62) + index * px(21)
-            panel.text(x + px(16), line_y, label, MUTED, size=FONT_BODY)
-            panel.text(x + width - px(16), line_y, value, value_colour, size=FONT_BODY, bold=True, anchor="e")
-        panel.hover_box(x, y, x + width, y + height, self.get_forge_tooltip(row))
+        self.draw_item_card(panel, x, y, width, height, self.forge_icons.get(row["id"]), name, row["rarity"], lines,
+                            self.get_forge_tooltip(row))
 
     def get_forge_tooltip(self, row):
         # Minecraft-style tooltip: materials, every sell option, tax, time, requirements
@@ -967,28 +924,33 @@ class Pages:
         save_setting("craft", self.craft_settings)
         self.redraw_market()
 
-    def craft_lookup(self, text):
-        # Enter / Look up: one clear match opens it, several show as choices
+    def find_item(self, text):
+        # search box text -> (item id to open, choices to show, message); Craft and the AH share it
         items_info = (self.skyblock_data or {}).get("items_info") or {}
         matches = search_items(text, items_info)
-        self.craft_matches = []
-        self.craft_message = None
-        if text.strip() == "":
-            self.craft_message = "Type an item name, like Terminator."
-        elif not matches:
-            self.craft_message = f"No item called \"{text.strip()}\"."
-        elif len(matches) == 1 or matches[0][0].lower() == text.strip().lower():
-            self.pick_craft_item(matches[0][0])
+        typed = text.strip().lower()
+        if not typed:
+            return None, [], "Type an item name, like Terminator."
+        if not matches:
+            return None, [], f"No item called \"{text.strip()}\"."
+        if len(matches) == 1 or matches[0][0].lower() == typed:
+            return matches[0][0], [], None
+        if matches[0][1].lower() == typed and matches[1][1].lower() != typed:
+            return matches[0][0], [], None
+        names = [name for item_id, name in matches]
+        choices = []
+        for item_id, name in matches:
+            if names.count(name) > 1:
+                name += f" ({item_id})"
+            choices.append((item_id, name))
+        return None, choices, None
+
+    def craft_lookup(self, text):
+        # Enter / Look up: one clear match opens it, several show as choices
+        item_id, self.craft_matches, self.craft_message = self.find_item(text)
+        if item_id:
+            self.pick_craft_item(item_id)
             return
-        elif matches[0][1].lower() == text.strip().lower() and matches[1][1].lower() != text.strip().lower():
-            self.pick_craft_item(matches[0][0])
-            return
-        else:
-            names = [name for item_id, name in matches]
-            for item_id, name in matches:
-                if names.count(name) > 1:
-                    name += f" ({item_id})"
-                self.craft_matches.append((item_id, name))
         self.redraw_market()
 
     def owned_piece_rows(self, settings):
@@ -1289,65 +1251,21 @@ class Pages:
         top = self.draw_chip_rows(panel, left, right, top, option_rows) + px(16)
 
         # cards
-        gap = px(16)
-        inner = right - left
-        columns = max(1, int((inner + gap) // (px(FORGE_CARD_WIDTH) + gap)))
-        card_width = (inner - gap * (columns - 1)) / columns
-        card_height = px(150)
-        per_page = columns * FORGE_ROWS_PER_PAGE
-        pages = max(1, -(-len(shown) // per_page))
-        self.bits_page_index = max(0, min(self.bits_page_index, pages - 1))
-        start = self.bits_page_index * per_page
-        if not shown:
-            panel.outlined_box(left, top, right, top + px(70), CARD, CARD_OUTLINE, radius=14, thickness=1)
-            panel.text(left + px(22), top + px(35), "Nothing matches these options.", MUTED)
+        top, empty = self.draw_card_pages(panel, left, right, top, shown, px(150), "bits_page_index",
+                                          self.turn_bits_page, self.draw_bits_card)
+        if empty:
             return self.draw_market_credits(panel, left, right, top + px(100), False) + px(8)
-        page_rows = shown[start:start + per_page]
-        for index in range(len(page_rows)):
-            x = left + (index % columns) * (card_width + gap)
-            y = top + (index // columns) * (card_height + gap)
-            self.draw_bits_card(panel, x, y, card_width, card_height, page_rows[index], start + index + 1)
-        used_rows = -(-len(page_rows) // columns)
-        top += used_rows * (card_height + gap)
-
-        # pager
-        middle = (left + right) / 2
-        panel.text(middle, top + px(16), f"Page {self.bits_page_index + 1} / {pages}", TEXT,
-                   size=FONT_MEDIUM, bold=True, anchor="center")
-        if self.bits_page_index > 0:
-            width = panel.text(left + px(8), top + px(16), "‹  Previous", ACCENT, size=FONT_MEDIUM, bold=True)
-            panel.link(left, top, left + px(16) + width, top + px(32), lambda: self.turn_bits_page(-1))
-        if self.bits_page_index < pages - 1:
-            width = panel.text(right - px(8), top + px(16), "Next  ›", ACCENT, size=FONT_MEDIUM, bold=True, anchor="e")
-            panel.link(right - px(16) - width, top, right, top + px(32), lambda: self.turn_bits_page(1))
         return self.draw_market_credits(panel, left, right, top + px(48), True) + px(8)
 
     def draw_bits_card(self, panel, x, y, width, height, row, place):
-        px = panel.px
-        panel.outlined_box(x, y, x + width, y + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
-        colour = RARITY_COLORS.get(row["rarity"], TEXT)
-        icon = self.market_icons.get(row["id"])
-        name_x = x + px(16)
-        if icon is not None:
-            panel.picture(x + px(16), y + px(28), icon, px(30), anchor="w")
-            name_x += px(40)
-        name = f"{place}. {row['name']}"
-        room = x + width - px(16) - name_x
-        while len(name) > 4 and panel.measure(name, 14, True) > room:
-            name = name[:-2].rstrip() + "…"
-            name = name.replace("……", "…")
-        panel.text(name_x, y + px(28), name, colour, size=FONT_MEDIUM, bold=True)
         lines = [
             ("Coins/bit", f"{row['coins_per_bit']:,.1f}", GREEN),
             ("Bits", f"{row['bits']:,}", TEXT),
             (f"Price ({row['sold_on']})", format_money(row["price"]), TEXT),
             ("After tax", format_money(row["coins"]), TEXT),
         ]
-        for index, (label, value, value_colour) in enumerate(lines):
-            line_y = y + px(62) + index * px(21)
-            panel.text(x + px(16), line_y, label, MUTED, size=FONT_BODY)
-            panel.text(x + width - px(16), line_y, value, value_colour, size=FONT_BODY, bold=True, anchor="e")
-        panel.hover_box(x, y, x + width, y + height, self.get_bits_tooltip(row))
+        self.draw_item_card(panel, x, y, width, height, self.market_icons.get(row["id"]), f"{place}. {row['name']}",
+                            row["rarity"], lines, self.get_bits_tooltip(row))
 
     def get_bits_tooltip(self, row):
         code = RARITY_CODES.get(row["rarity"], "§f")
@@ -1360,6 +1278,62 @@ class Pages:
             lore.append(f"§7Also needs: §f{', '.join(row['extra_names'])} §8(-{format_money(row['extra_cost'])})")
         lore += ["", f"§7You get: §6{format_money(row['coins'])}", f"§7Per bit: §a{row['coins_per_bit']:,.1f} coins"]
         return {"name": code + row["name"], "rarity": row["rarity"], "lore": lore}
+
+    # ---------- item cards (forge + bits share these) ----------
+
+    def draw_card_pages(self, panel, left, right, top, rows, card_height, page_key, turn, draw_card):
+        # as many columns as fit, FORGE_ROWS_PER_PAGE rows a page, then Previous / Page x of y / Next
+        # page_key: the window attribute holding the page number. Gives (top under the cards, nothing to show?)
+        px = panel.px
+        gap = px(16)
+        inner = right - left
+        columns = max(1, int((inner + gap) // (px(FORGE_CARD_WIDTH) + gap)))
+        card_width = (inner - gap * (columns - 1)) / columns
+        per_page = columns * FORGE_ROWS_PER_PAGE
+        pages = max(1, -(-len(rows) // per_page))
+        page = max(0, min(getattr(self, page_key), pages - 1))
+        setattr(self, page_key, page)
+        start = page * per_page
+        if not rows:
+            panel.outlined_box(left, top, right, top + px(70), CARD, CARD_OUTLINE, radius=14, thickness=1)
+            panel.text(left + px(22), top + px(35), "Nothing matches these options.", MUTED)
+            return top, True
+
+        page_rows = rows[start:start + per_page]
+        for index, row in enumerate(page_rows):
+            x = left + (index % columns) * (card_width + gap)
+            y = top + (index // columns) * (card_height + gap)
+            draw_card(panel, x, y, card_width, card_height, row, start + index + 1)
+        top += -(-len(page_rows) // columns) * (card_height + gap)
+
+        middle = (left + right) / 2
+        panel.text(middle, top + px(16), f"Page {page + 1} / {pages}", TEXT, size=FONT_MEDIUM, bold=True, anchor="center")
+        if page > 0:
+            width = panel.text(left + px(8), top + px(16), "‹  Previous", ACCENT, size=FONT_MEDIUM, bold=True)
+            panel.link(left, top, left + px(16) + width, top + px(32), lambda: turn(-1))
+        if page < pages - 1:
+            width = panel.text(right - px(8), top + px(16), "Next  ›", ACCENT, size=FONT_MEDIUM, bold=True, anchor="e")
+            panel.link(right - px(16) - width, top, right, top + px(32), lambda: turn(1))
+        return top, False
+
+    def draw_item_card(self, panel, x, y, width, height, icon, name, rarity, lines, tooltip):
+        # rounded card: picture + name in its rarity colour (cut short to fit), then label ... value rows
+        px = panel.px
+        panel.outlined_box(x, y, x + width, y + height, CARD, CARD_OUTLINE, radius=14, thickness=1)
+        name_x = x + px(16)
+        if icon is not None:
+            panel.picture(x + px(16), y + px(28), icon, px(30), anchor="w")
+            name_x += px(40)
+        room = x + width - px(16) - name_x
+        while len(name) > 4 and panel.measure(name, 14, True) > room:
+            name = name[:-2].rstrip() + "…"
+            name = name.replace("……", "…")
+        panel.text(name_x, y + px(28), name, RARITY_COLORS.get(rarity, TEXT), size=FONT_MEDIUM, bold=True)
+        for index, (label, value, value_colour) in enumerate(lines):
+            line_y = y + px(62) + index * px(21)
+            panel.text(x + px(16), line_y, label, MUTED, size=FONT_BODY)
+            panel.text(x + width - px(16), line_y, value, value_colour, size=FONT_BODY, bold=True, anchor="e")
+        panel.hover_box(x, y, x + width, y + height, tooltip)
 
     def show_overview_page(self):
         data = self.profile_data

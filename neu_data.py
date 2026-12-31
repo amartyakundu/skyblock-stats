@@ -1,4 +1,4 @@
-# Recipe files build_recipes.py makes from the NEU repo (minions, forge, craft, bits, skins, trees, museum).
+# Recipe files build_recipes.py makes from the NEU repo (minions, forge, craft, bits, skins, trees, museum, garden).
 # GitHub Actions rebuilds them every day (.github/workflows/data.yml) and puts them on main.
 # The app looks once a day in the background (api.update_data_files) and keeps the new copies in
 # DATA_FOLDER/neu_data. The copy shipped with the app is used until a newer one is downloaded.
@@ -10,7 +10,7 @@ from paths import CODE_FOLDER, get_path
 from units import DAY
 
 DATA_FILES = ["minions.json", "forge_recipes.json", "craft_recipes.json", "item_sources.json", "bits_shop.json",
-              "item_skins.json", "skill_trees.json", "museum_sets.json"]
+              "item_skins.json", "skill_trees.json", "museum_sets.json", "garden.json"]
 # file hashes + when they last changed, made by build_recipes.py next to the data files
 VERSION_FILE = "data_version.json"
 UPDATE_FOLDER = get_path("neu_data")

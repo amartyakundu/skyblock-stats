@@ -7,6 +7,56 @@ from api import FRESH_FOR, load_mayor, update_data_files
 from mayor import time_left
 import updater
 from units import MINUTE_MS
+from version import VERSION
+
+
+def get_version_key(text):
+    # "1.1.6" -> (1, 1, 6); None when it isn't a version number
+    parts = text.split(".")
+    key = []
+    for part in parts:
+        if not part.isdigit():
+            return None
+        key.append(int(part))
+    return tuple(key)
+
+
+def format_note_line(text):
+    # **bold** and `code` from the release notes, the rest as plain text
+    pieces = escape(text.replace("`", "")).split("**")
+    html = ""
+    for index, piece in enumerate(pieces):
+        if index % 2 == 1 and index < len(pieces) - 1:
+            html += f"<b>{piece}</b>"
+        else:
+            html += piece
+    return html
+
+
+def get_new_notes(markdown, current=VERSION):
+    # only the sections for versions newer than this one, the install guide and older versions left out
+    current_key = get_version_key(current) or ()
+    lines = []
+    keep = False
+    for line in markdown.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            words = stripped[3:].split()
+            version = words[-1].lstrip("v") if words else ""
+            key = get_version_key(version)
+            keep = key is not None and key > current_key
+            if keep:
+                if lines:
+                    lines.append("")
+                lines.append(f"<b>v{escape(version)}</b>")
+            continue
+        if not keep or not stripped or stripped.startswith("Found a bug"):
+            continue
+        if stripped.startswith("- "):
+            lines.append("• " + format_note_line(stripped[2:]))
+        else:
+            lines.append(format_note_line(stripped))
+    return "<br>".join(lines)
 
 
 class UpdateBar:
@@ -33,8 +83,8 @@ class UpdateBar:
             return
         self.pending_update = update
         self.update_text.setText(f"Skyglass {update['version']} is out")
-        notes = escape(update.get("notes") or "No notes for this one").replace("\n", "<br>")
-        self.update_text.hover_item = {"html": f"<b>What's new in {escape(update['version'])}</b><br>{notes}"}
+        notes = get_new_notes(update.get("notes") or "") or "No notes for this one"
+        self.update_text.hover_item = {"html": f"<b>What's new</b><br><br>{notes}"}
         self.update_now.show()
         self.update_later.show()
         self.update_close.hide()

@@ -35,6 +35,8 @@ from page_settings import SettingsPage, picture_usage  # picture_usage: read by 
 from page_items import ItemPages
 from page_progress import ProgressPages
 from page_compare import ComparePage
+from page_farming import FarmingPage
+from page_auctions import AuctionPage
 from page_money import MoneyPages
 from window_updates import UpdateBar
 
@@ -95,7 +97,8 @@ def configure_size(settings):
     return size
 
 
-class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, ComparePage, MoneyPages, UpdateBar):
+class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, ComparePage, FarmingPage, AuctionPage,
+             MoneyPages, UpdateBar):
     start_size = 100
     status = Signal(str)
 
@@ -304,6 +307,8 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
             self.deck.addWidget(area)
         self.build_compare_page()
         self.build_settings(settings)
+        self.build_farming_page()
+        self.build_auction_page()
         self.apply_style()
         QApplication.instance().installEventFilter(self)
         QApplication.instance().aboutToQuit.connect(self.stop)
@@ -530,6 +535,10 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
             self.compare_pick[0] = 0
         self.compare_icons.clear()
         self.compare_dirty = True
+        self.farming = None
+        self.garden = None              # asked again next visit: the api keeps it 5 min, so a refresh is free
+        if self.current == "Farming":
+            self.show_farming()
         icons = self.item_icons
         for key in ("storage", "accessories", "progress"):
             self.icons.update(icons[key])
@@ -740,7 +749,8 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.pinned = False
         self.tip(None)
         self.current = name
-        index = 0 if name in ui.SCROLL_PAGES else ["", "Forge", "Craft", "Bits", "Compare", "Settings"].index(name)
+        index = 0 if name in ui.SCROLL_PAGES else ["", "Forge", "Craft", "Bits", "Compare", "Settings", "Farming",
+                                                     "Auction House"].index(name)
         if index != self.deck.currentIndex():
             self.cover(self.deck)
             self.scroll.stop()
@@ -763,6 +773,10 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
                 self.redraw_market()
         elif name == "Compare" and self.compare_dirty:
             self.show_compare()
+        elif name == "Farming":
+            self.show_farming()
+        elif name == "Auction House":
+            self.redraw_auctions()
 
     def go_back(self):
         if len(self.history) > 1:

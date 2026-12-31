@@ -30,7 +30,7 @@ jobs:
 
       - name: Push them if anything changed
         run: |
-          git add minions.json forge_recipes.json craft_recipes.json item_sources.json bits_shop.json item_skins.json skill_trees.json museum_sets.json data_version.json
+          git add minions.json forge_recipes.json craft_recipes.json item_sources.json bits_shop.json item_skins.json skill_trees.json museum_sets.json garden.json data_version.json
           if git diff --cached --quiet; then
             echo "No changes"
             exit 0

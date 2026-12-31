@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
+from auctions import find_in_page, get_needle
 from forge import get_forge_item_ids, load_recipes
 from items import slim_item
 from mayor import read_election
@@ -34,6 +35,7 @@ ELECTION_URL = "https://api.hypixel.net/v2/resources/skyblock/election"
 BAZAAR_URL = "https://api.hypixel.net/v2/skyblock/bazaar"
 HYPIXEL_PACKS_URL = "https://api.hypixel.net/v2/resources/packs"
 SKYHELPER_URL = "https://raw.githubusercontent.com/SkyHelperBot/Prices/main/pricesV2.json"
+AUCTIONS_URL = "https://api.hypixel.net/v2/skyblock/auctions"    # whole AH, keyless, rebuilt once a minute
 COFLNET = "https://sky.coflnet.com/api/"           # auction house data, credited on the money pages
 NEU_REPO = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/"
 NEU_REPO_ZIP = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master"
@@ -53,6 +55,8 @@ FRESH_FOR = {
     "accessories": HOUR,
     "election": 10 * MINUTE,        # votes move all the time while an election is on
     "museum": 5 * MINUTE,           # switching profiles back and forth asks once
+    "auctions": MINUTE,             # Hypixel rebuilds the AH list once a minute
+    "garden": 5 * MINUTE,           # same as the server's cache, asking sooner gets the same answer
 }
 # seconds to wait on a server before giving up, by how much comes back
 QUICK_TIMEOUT = 10      # one small file: a skin, one NEU item
@@ -64,6 +68,8 @@ MINECRAFT_TIMEOUT = 180  # the whole Minecraft game file, first run only
 DOWNLOAD_WORKERS = 8
 # SkyCofl sales asks at once; caps asks in flight, not the 100 a minute limit
 SKYCOFL_WORKERS = 4
+# AH pages read at once: each is ~2 MB, so a few at a time keeps RAM low
+AUCTION_WORKERS = 4
 # profile load: 7 downloads + coop names + the name lookups it hands back to the same pool
 PROFILE_WORKERS = 16
 resource_cache = {}     # name -> (time fetched, data)
@@ -73,6 +79,12 @@ museum_cache = {}       # profile id -> (time fetched, museum)
 museum_lock = threading.Lock()      # main + compare loads can save a museum at once
 # museums kept at once: low RAM, so only the profile on screen + the one before
 MUSEUMS_KEPT = 2
+garden_cache = {}       # profile id -> (time fetched, garden or None)
+garden_lock = threading.Lock()
+GARDENS_KEPT = 2
+auction_cache = {}      # item id -> (time searched, listings)
+auction_lock = threading.Lock()
+AUCTION_SEARCHES_KEPT = 2
 
 # other files catch these without importing httpx
 HTTPError = httpx.HTTPError
@@ -145,11 +157,21 @@ def download_all(urls, save, workers=DOWNLOAD_WORKERS):
 
 # ---------- players ----------
 
-def get_from_server(client, path, what):
+def get_from_server(client, path, what, missing=None):
     # one request to my server; its error message is used when it says no
+    # missing: answer for a 404 (no garden yet) instead of an error
     response = client.get(SERVER_URL + path)
     if response.status_code == 200:
         return response.json()
+    if response.status_code == 404 and missing is not None:
+        try:
+            cause = response.json().get("cause")
+        except ValueError:
+            cause = None
+        if cause == "Unknown route":
+            # my server is older than this app: the route isn't on it yet
+            raise RuntimeError(f"{what}: the lookup server hasn't been updated for this yet")
+        return missing
 
     try:
         cause = response.json().get("cause")
@@ -257,6 +279,84 @@ def get_museum(client, profile_id, use_saved=True):
                     oldest = key
             del museum_cache[oldest]
     return museum
+
+
+def get_garden(client, profile_id, use_saved=True):
+    # one profile's garden, None when it has none yet; kept like the museum
+    saved = garden_cache.get(profile_id)
+    if use_saved and saved and time.time() - saved[0] < FRESH_FOR["garden"]:
+        return saved[1]
+    answer = get_from_server(client, f"/garden?profile={profile_id}", "Garden API", missing={})
+    garden = answer.get("garden")
+    with garden_lock:
+        garden_cache[profile_id] = (time.time(), garden)
+        while len(garden_cache) > GARDENS_KEPT:
+            oldest = None
+            for key, value in garden_cache.items():
+                if oldest is None or value[0] < garden_cache[oldest][0]:
+                    oldest = key
+            del garden_cache[oldest]
+    return garden
+
+
+def search_auctions(item_id, name, progress=None):
+    # every page of Hypixel's AH (keyless), only the listings of this one item kept
+    # progress(done, total) after each page, for the page's "x / y pages" line
+    saved = auction_cache.get(item_id)
+    if saved and time.time() - saved[0] < FRESH_FOR["auctions"]:
+        return saved[1]
+    needle = get_needle(item_id, name)
+    with make_client() as client:
+        first = get_json(client, AUCTIONS_URL + "?page=0", "Auction House")
+        total = first.get("totalPages", 1)
+        found = find_in_page(first, needle)
+        done = [1]
+        if progress:
+            progress(1, total)
+
+        def fetch_page(page):
+            response = client.get(f"{AUCTIONS_URL}?page={page}")
+            if response.status_code != 200:
+                return []           # list got shorter while reading it: that page is gone
+            return find_in_page(response.json(), needle)
+
+        with ThreadPoolExecutor(max_workers=AUCTION_WORKERS) as pool:
+            for matches in pool.map(fetch_page, range(1, total)):
+                for listing in matches:
+                    found.append(listing)
+                done[0] += 1
+                if progress:
+                    progress(done[0], total)
+
+    result = {"item_id": item_id, "name": name, "auctions": found, "fetched": time.time(),
+              "updated": first.get("lastUpdated", 0) / 1000, "total": first.get("totalAuctions", 0)}
+    with auction_lock:
+        auction_cache[item_id] = (time.time(), result)
+        while len(auction_cache) > AUCTION_SEARCHES_KEPT:
+            oldest = None
+            for key, value in auction_cache.items():
+                if oldest is None or value[0] < auction_cache[oldest][0]:
+                    oldest = key
+            del auction_cache[oldest]
+    return result
+
+
+def forget_auctions(item_id):
+    # Refresh: next search reads the AH again
+    with auction_lock:
+        auction_cache.pop(item_id, None)
+
+
+def load_garden(skyblock_data, profile_id):
+    # garden for the Farming page, only asked for when that page opens
+    found = False
+    for profile in skyblock_data.get("profiles") or []:
+        if profile.get("profile_id") == profile_id:
+            found = True
+    if not found:
+        return None
+    with make_client() as client:
+        return get_garden(client, profile_id)
 
 
 def load_museum(skyblock_data, profile_id):

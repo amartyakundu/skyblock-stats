@@ -1,4 +1,4 @@
-Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, HotM / HotF, inventory, accessories, pets, dungeons, slayer, collections, minions, forge profits, craft vs buy, the bits shop and comparing two players.
+Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, HotM / HotF, inventory, accessories, pets, dungeons, slayer, collections, minions, farming and the Garden, forge profits, craft vs buy, the bits shop, an auction house viewer and comparing two players.
 
 ## How to install
 1. **Windows:** download **`Skyglass-win-Setup.exe`** from the files below. That's the only file you need. The rest are for updates.
@@ -13,7 +13,14 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.6
+## What's new in v1.1.7
+- **Farming page** (new SKILLS group in the menu): Jacob's contests with every medal you've won, Anita's perks and medals left to spend, a crop table (milestone tier, crop upgrade, personal best, contests, best medal), your Garden (level, visitors served, composter, upgrades, greenhouse, the 5 x 5 plot grid) and Garden chips. Hover anything to see what it means. The Garden only loads when you open the page.
+- **Auction House viewer** (MONEY > Auction House): search an item and see every BIN and auction for it, cheapest first, ending soon or priciest. Hover a listing for the real item lore, click it to copy the `/viewauction` command for in-game chat. Reads Hypixel's own AH list, no key used.
+- **Sidebar in scroll order:** the sections of the main page come first in the order you scroll through them, then the pages that open on their own (Skills, Money, Compare), so the highlight no longer jumps around.
+- **Update bar:** hovering it now shows only what's new since your version, not the whole release page.
+- Forge and Bits cards share one design under the hood (no visible change).
+
+## v1.1.6
 - **Recomb notes:** if your accessory is recombobulated, Cheapest MP and Missing Upgrades now tell you what you'd get swapping it as is and what you get once you recomb the new one too.
 - **Missing Upgrades** no longer lists upgrades that give 0 or less magical power, and free upgrades (selling yours pays for the next tier) sort properly.
 - **Cheapest MP** rows show the item pictures (they were 2-letter placeholders) and the card no longer has an empty block under the list.

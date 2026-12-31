@@ -43,10 +43,14 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **Collections:** every collection and its tier, plus boss collections.
 - **Minions:** the minion tiers you've crafted, your minion slots and how many more crafts until the next slot.
 
+### Skills
+- **Farming:** Jacob's contests (medals won, Anita's perks, medals left to spend), every crop's milestone, crop upgrade, personal best, contests and best medal, your Garden (level, visitors, composter, upgrades, greenhouse, plots) and Garden chips.
+
 ### Money pages
 - **Forge:** profit for every forge item, with your budget, number of forges, bazaar / auction options and sorting (profit, profit per hour, time...).
 - **Craft vs Buy:** look up any item and see if it's cheaper to make it or buy it: crafting, forge, NPC shops, trades, Kat upgrades and Kuudra armour prestiges (with stars). Already own a lower Kuudra piece? Tell it and it works out the upgrade cost.
 - **Bits shop:** coins per bit for everything in the bits shop, with filters.
+- **Auction House:** search an item and see every BIN and auction for it, sorted by price or time left. Hover for the item's lore, click to copy the `/viewauction` command.
 
 ### Compare
 - **Compare:** put any player next to the one you searched. Pick a loadout (or what's worn now) on each side and see every difference: reforges, stars, enchants, gems, recombs, potato books, drill parts, scrolls, runes and more. Also stats from gear and pet, HotM / HotF trees side by side with powder, skills with the XP gap, and museum donations only one side has. Weapons, tools and pets have a search box on each side: pick something on the left and it finds the same thing on the right.
@@ -144,6 +148,8 @@ skyblock-stats/
 ├── page_items.py      # PySide6 app: stats, accessories, pets, loadouts and inventory pages
 ├── page_progress.py   # PySide6 app: collections and minions pages
 ├── page_compare.py    # PySide6 app: Compare page
+├── page_farming.py    # PySide6 app: Farming page (contests, crops, Garden)
+├── page_auctions.py   # PySide6 app: Auction House page
 ├── page_money.py      # PySide6 app: forge, craft and bits price loading
 ├── page_settings.py   # PySide6 app: Settings page
 ├── window_updates.py  # PySide6 app: update bar, data file updates and mayor bar
@@ -173,6 +179,8 @@ skyblock-stats/
 ├── forge.py           # forge profits
 ├── crafting.py        # craft vs buy
 ├── bits.py            # bits shop
+├── farming.py         # Jacob's contests, crops and the Garden
+├── auctions.py        # auction house search, filters and sorting
 ├── compare.py         # compare two players: gear, loadouts, trees, skills, museum
 ├── skill_trees.py     # HotM / HotF trees and powder
 ├── rarity.py          # every rarity list and lookup, in one place
@@ -180,7 +188,7 @@ skyblock-stats/
 ├── settings.py        # saved settings
 ├── formatting.py      # number formatting, colour codes
 ├── build_recipes.py   # builds the recipe files below from NEU
-├── *_recipes.json, item_sources.json, bits_shop.json, minions.json, item_skins.json, legacy_items.json, skill_trees.json, museum_sets.json   # data files
+├── *_recipes.json, item_sources.json, bits_shop.json, minions.json, item_skins.json, legacy_items.json, skill_trees.json, museum_sets.json, garden.json   # data files
 ├── server/            # Cloudflare Worker backend: holds the Hypixel key, caching, rate limits
 ├── skyglass.spec      # PyInstaller recipe for Skyglass.exe
 ├── assets/            # app icon
@@ -219,6 +227,8 @@ skyblock-stats/
 - [x] Compare with another player.
 - [x] Fits any screen size and Windows scaling, with an Auto UI size.
 - [x] Split the GUI into smaller files (one per group of pages).
+- [x] Farming page with Jacob's contests and the Garden.
+- [x] Auction House viewer.
 
 ### Phase 3: Testing and Release (In Progress)
 

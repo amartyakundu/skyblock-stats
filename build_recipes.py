@@ -6,6 +6,7 @@
 #   item_skins.json    - every head skin (Hypixel's item list in the app skips most of them)
 #   skill_trees.json   - where each HotM / HotF perk sits on the grid (loadouts page)
 #   museum_sets.json   - the pieces in each museum armour set (compare page)
+#   garden.json        - garden levels, crop milestones, visitors, plots, barn skins (farming page)
 #
 # Run it when Hypixel adds items: python build_recipes.py
 # Or use a local copy: python build_recipes.py path/to/neu_repo.zip
@@ -31,6 +32,9 @@ BITS_FILE = get_code_path("bits_shop.json")
 SKINS_FILE = get_code_path("item_skins.json")
 TREES_FILE = get_code_path("skill_trees.json")
 MUSEUM_FILE = get_code_path("museum_sets.json")
+GARDEN_FILE = get_code_path("garden.json")
+# parts of NEU's garden.json the farming page reads (costs and tooltips left out)
+GARDEN_KEYS = ["garden_exp", "crop_milestones", "visitors", "plots", "barn", "crop_upgrades", "composter_upgrades"]
 # NEU layout file and the key inside it, per tree name the API uses
 TREE_LAYOUTS = {"mining": ("hotmlayout", "hotm"), "foraging": ("hotflayout", "hotf")}
 GRID_SLOTS = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
@@ -321,6 +325,19 @@ def read_museum_sets(repo):
         return {}
 
 
+def read_garden(repo):
+    path = "NotEnoughUpdates-REPO-master/constants/garden.json"
+    try:
+        garden = json.loads(repo.read(path))
+    except (KeyError, ValueError):
+        return {}
+    kept = {}
+    for key in GARDEN_KEYS:
+        if key in garden:
+            kept[key] = garden[key]
+    return kept
+
+
 def write_data_version():
     # hash of each data file; "updated" only moves when one changes, so the daily run stays quiet
     version_path = get_code_path(VERSION_FILE)
@@ -391,6 +408,7 @@ def main():
         add_prestige(repo, sources, drops)
         trees = read_trees(repo)
         museum_sets = read_museum_sets(repo)
+        garden = read_garden(repo)
     for recipe in sources.pop("ACCESSORY_ENRICHMENT", []):
         for item_id in enrichments:
             sources.setdefault(item_id, []).append(recipe)
@@ -425,6 +443,8 @@ def main():
         json.dump(trees, file, indent=1)
     with open(MUSEUM_FILE, "w", encoding="utf-8") as file:
         json.dump(museum_sets, file, indent=1)
+    with open(GARDEN_FILE, "w", encoding="utf-8") as file:
+        json.dump(garden, file, indent=1)
     changed = write_data_version()
     print(f"{len(forge)} forge recipes, {len(crafts)} crafting recipes, {len(shop)} bits shop items, "
           f"{len(skins)} head skins, {len(sources)} items with extra recipes, {len(drops)} drops, "

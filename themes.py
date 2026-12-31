@@ -36,6 +36,8 @@ THEMES = {
         "SCROLL_HANDLE": "#374761",
         "DONUT_COLORS": ["#5de5bd", "#76b6ff", "#c099ff", "#ffd375", "#fa899a", "#667995"],
         "FLOOR_OUTLINES": {"normal_floors": "#3fbf5f", "master_floors": "#e04848"},
+        "MEDAL_COLORS": {"bronze": "#d08a4e", "silver": "#c3ccd9", "gold": "#ffd375", "platinum": "#7fe3d4",
+                         "diamond": "#76d6ff"},
         # player banner (dusk scene): text sits on a dark fade
         "LEVEL_COLOR": "#5ee6b8", "BANNER_FADE": (20, 20, 28), "BANNER_NAME": "#ffffff",
         "BANNER_SUBTEXT": "#c8c8d4", "BANNER_CHIP": (40, 40, 56, 230), "BANNER_TILE": (24, 24, 34, 215),
@@ -78,6 +80,8 @@ THEMES = {
         "SCROLL_HANDLE": "#c3ccd9",
         "DONUT_COLORS": ["#12a37f", "#2f7de1", "#8b5cf6", "#e0a000", "#e0607a", "#8391a7"],
         "FLOOR_OUTLINES": {"normal_floors": "#2e9e4a", "master_floors": "#cf3c3c"},
+        "MEDAL_COLORS": {"bronze": "#a5612b", "silver": "#6f7b8c", "gold": "#c98a00", "platinum": "#14998a",
+                         "diamond": "#1f8fd1"},
         # player banner (day scene): text sits on a pale fade
         "LEVEL_COLOR": "#0f9a77", "BANNER_FADE": (244, 248, 255), "BANNER_NAME": "#18202e",
         "BANNER_SUBTEXT": "#4a5568", "BANNER_CHIP": (255, 255, 255, 215), "BANNER_TILE": (255, 255, 255, 190),

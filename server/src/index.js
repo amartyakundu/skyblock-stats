@@ -2,6 +2,7 @@
 // Routes:
 //   GET /profiles?uuid=<player uuid>     -> Hypixel /v2/skyblock/profiles
 //   GET /museum?profile=<profile id>     -> Hypixel /v2/skyblock/museum
+//   GET /garden?profile=<profile id>     -> Hypixel /v2/skyblock/garden
 
 const HYPIXEL = "https://api.hypixel.net/v2/skyblock/";
 const CACHE_SECONDS = 5 * 60;   // same player within 5 min -> no new Hypixel call
@@ -9,10 +10,11 @@ const CACHE_SECONDS = 5 * 60;   // same player within 5 min -> no new Hypixel ca
 // uuid: 32 hex chars, dashes optional
 const UUID_PATTERN = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 
-// the only two things this backend will ask Hypixel for
+// the only things this backend will ask Hypixel for
 const ROUTES = {
   "/profiles": { param: "uuid", hypixelPath: "profiles" },
   "/museum": { param: "profile", hypixelPath: "museum" },
+  "/garden": { param: "profile", hypixelPath: "garden" },
 };
 
 function reply(status, data, extraHeaders = {}) {
