@@ -10,7 +10,7 @@ from skills import get_player_skills
 from slayer import get_slayer_data
 from networth import get_networth
 from pets import get_pets_data
-from inventory import get_inventory_data, get_storage_data
+from inventory import get_inventory_data, get_storage_data, start_decode_cache, stop_decode_cache
 from accessories import get_accessories_data
 from forge import get_collection_tiers, get_hotm_tier
 
@@ -107,19 +107,24 @@ def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=Non
     player = members.get(uuid) or {}
     unlocks = get_unlocks(profile, player, collections_resource)
 
-    return {
-        "accessories": get_accessories_data(player, items_info, accessory_constants, prices, unlocks),
-        "overview": get_profile_overview(profile, player),
-        "skills": get_player_skills(player, skills_resource),
-        "dungeons": get_dungeons_data(player.get("dungeons")),
-        "slayer": get_slayer_data(player.get("slayer") or {}),
-        "armor_and_equipment": get_armor_and_equipment(player),
-        "active_pet": get_active_pet(player),
-        "pets": get_pets_data(player, pet_numbers, items_info),
-        "inventory": get_inventory_data(player),
-        "storage": get_storage_data(player),
-        "networth": get_networth(player, profile, prices, items_info, get_museum_member(museum, profile, uuid)),
-    }
+    # each bag decoded once for this load; per thread, so a compare load at the same time is apart
+    start_decode_cache()
+    try:
+        return {
+            "accessories": get_accessories_data(player, items_info, accessory_constants, prices, unlocks),
+            "overview": get_profile_overview(profile, player),
+            "skills": get_player_skills(player, skills_resource),
+            "dungeons": get_dungeons_data(player.get("dungeons")),
+            "slayer": get_slayer_data(player.get("slayer") or {}),
+            "armor_and_equipment": get_armor_and_equipment(player),
+            "active_pet": get_active_pet(player),
+            "pets": get_pets_data(player, pet_numbers, items_info),
+            "inventory": get_inventory_data(player),
+            "storage": get_storage_data(player),
+            "networth": get_networth(player, profile, prices, items_info, get_museum_member(museum, profile, uuid)),
+        }
+    finally:
+        stop_decode_cache()       # nothing kept between players
 
 
 def print_profile_overview(overview):

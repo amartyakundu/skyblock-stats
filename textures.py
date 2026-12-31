@@ -37,6 +37,7 @@ MINECRAFT_VERSION = "26.2"
 # Pet heads: NEU's item files hold each pet's head skin (MIT licence)
 HEAD_ICON_SIZE = 50
 LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
+NOT_MADE = object()   # icons dict marker: no picture made yet (None is a broken one)
 
 CACHE_FOLDER = get_path("texture_cache")   # downloaded skins + Hypixel's pack
 HEADS_FOLDER = get_path("heads")            # finished 3D heads, kept for good (not in git: build_heads.py makes them)
@@ -114,6 +115,7 @@ class TextureLoader:
         self.defer_heads = False
         self.late_heads = {}    # skin url -> blank picture handed out
         self.late_lock = threading.Lock()
+        self.json_cache = None  # ((hypixel pack, minecraft), {(folder, name): parsed json})
 
     # ---------- setup ----------
 
@@ -230,12 +232,15 @@ class TextureLoader:
             if large in self.icons:
                 key = large
         self.remember_icon(key)
-        if key not in self.icons:
+        # a local copy: finish_player can drop the key from icons meanwhile
+        icon = self.icons.get(key, NOT_MADE)
+        if icon is NOT_MADE:
             try:
-                self.icons[key] = self.make_icon(item, size)
+                icon = self.make_icon(item, size)
             except Exception:
-                self.icons[key] = None   # a broken picture should never crash the app
-        return self.icons[key]
+                icon = None              # a broken picture should never crash the app
+            self.icons[key] = icon
+        return icon
 
     # ---------- pet icons ----------
 
@@ -293,32 +298,35 @@ class TextureLoader:
         # Look up head skins for pets [(type, tier, skin)]. Slow the first time,
         # so call it from a background thread.
         heads = self.load_pet_heads()
-        wanted = []
-        for pet_type, tier, skin in pets:
-            for file_name in self.get_pet_head_files(pet_type, tier, skin):
-                if heads.get(file_name):
-                    break                       # already know a working one
-                if file_name not in heads:
-                    wanted.append(file_name)
-                    break                       # try the best one first
-        if not wanted:
-            return
-
-        with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
-            results = list(pool.map(self.fetch_pet_head, set(wanted)))
-        for file_name, url in results:
-            if url is not False:
-                heads[file_name] = url
-        self.save_pet_heads()
-
-        # anything that wasn't found tries its next choice
-        has_missing = False
-        for _, head_url in results:
-            if head_url is None:
-                has_missing = True
+        changed = False
+        has_missing = True
+        while has_missing:
+            wanted = []
+            for pet_type, tier, skin in pets:
+                for file_name in self.get_pet_head_files(pet_type, tier, skin):
+                    if heads.get(file_name):
+                        break                       # already know a working one
+                    if file_name not in heads:
+                        wanted.append(file_name)
+                        break                       # try the best one first
+            if not wanted:
                 break
-        if has_missing:
-            self.prepare_pet_heads(pets)
+
+            with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
+                results = list(pool.map(self.fetch_pet_head, set(wanted)))
+            for file_name, url in results:
+                if url is not False:
+                    heads[file_name] = url
+                    changed = True
+
+            # anything that wasn't found tries its next choice
+            has_missing = False
+            for _, head_url in results:
+                if head_url is None:
+                    has_missing = True
+                    break
+        if changed:
+            self.save_pet_heads()           # once, after every round
 
     def get_pet_icon(self, pet_type, tier, skin=None):
         # Return a 3D head picture for a pet, or None.
@@ -691,8 +699,19 @@ class TextureLoader:
         return None
 
     def read_json(self, namespaced_name, folder):
+        # parsed once per pack pair; callers only read the result, so it's shared
+        sources = (self.hypixel_pack, self.minecraft)
+        cache = self.json_cache
+        if cache is None or cache[0][0] is not sources[0] or cache[0][1] is not sources[1]:
+            cache = (sources, {})
+            self.json_cache = cache          # a pack loaded or closed: start over
+        key = (folder, namespaced_name)
+        if key in cache[1]:
+            return cache[1][key]
         data = self.read_file(namespaced_name, folder, "json")
-        return json.loads(data) if data else None
+        parsed = json.loads(data) if data else None
+        cache[1][key] = parsed
+        return parsed
 
     def load_texture(self, texture_name):
         data = self.read_file(texture_name, "textures", "png")
@@ -758,7 +777,7 @@ class TextureLoader:
 
 def save_file(path, data):
     # temp name first, then swapped in: the head builder and the app never read half a file
-    temp = f"{path}.{os.getpid()}.tmp"
+    temp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(temp, "wb") as file:
         file.write(data)
     try:

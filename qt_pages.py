@@ -45,6 +45,18 @@ apply_theme(resolve_theme(get_setting(load_settings(), "theme")))
 smooth = True
 TILE_PICTURES = {}
 DONUT_PICTURES = {}
+DONUT_STEP = 8                  # donut sizes rounded to this many px, so a resize reuses pictures
+DONUT_LIMIT = 8                 # donut pictures kept before the cache starts over
+BANNER_MASKS = {}               # (width, height) -> (left fade, rounded corners)
+BANNER_MASK_LIMIT = 4
+DATA_FILES = {}                 # data files read once a run
+
+
+def load_data_once(name, load):
+    # newer files from update_data only apply from the next start anyway
+    if not DATA_FILES.get(name):
+        DATA_FILES[name] = load()
+    return DATA_FILES[name]
 
 TOOLTIP_BACKGROUND = "#100010"   # Minecraft's tooltip colours
 TOOLTIP_BORDER = "#3a1584"
@@ -254,8 +266,11 @@ def format_run_time(milliseconds):
 
 def make_donut(values, colors, size, thickness):
     # ring split into coloured parts, drawn 4x bigger then shrunk: smooth edges
+    size = max(DONUT_STEP, round(size / DONUT_STEP) * DONUT_STEP)
     key = (tuple(values), tuple(colors), size, thickness)
     if key not in DONUT_PICTURES:
+        if len(DONUT_PICTURES) >= DONUT_LIMIT:
+            DONUT_PICTURES.clear()
         big = size * 4
         picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
         draw = ImageDraw.Draw(picture)
@@ -317,6 +332,23 @@ COLLECTION_MATERIALS = {
 }
 
 
+def get_banner_masks(width, height):
+    # same for every theme, so made once per banner size
+    key = (width, height)
+    if key not in BANNER_MASKS:
+        if len(BANNER_MASKS) >= BANNER_MASK_LIMIT:
+            BANNER_MASKS.clear()
+        # fade on the left so the text is easy to read
+        fade = Image.new("L", (width, 1))
+        for x in range(width):
+            fade.putpixel((x, 0), round(225 * max(0.0, 1 - x / (width * 0.55)) ** 1.4))
+        # rounded corners
+        mask = Image.new("L", (width * 4, height * 4), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), round(16) * 4, fill=255)
+        BANNER_MASKS[key] = (fade.resize((width, height)), mask.resize((width, height), Image.LANCZOS))
+    return BANNER_MASKS[key]
+
+
 class Pages:
     def make_background(self, width, height):
         # scene blown up with NEAREST (crisp pixels)
@@ -333,18 +365,11 @@ class Pages:
         picture = part.resize((base_width * factor, base_height * factor), Image.NEAREST)
         picture = picture.crop((picture.width - width, picture.height - height, picture.width, picture.height))
 
-        # fade on the left so the text is easy to read
-        fade = Image.new("L", (width, 1))
-        for x in range(width):
-            fade.putpixel((x, 0), round(225 * max(0.0, 1 - x / (width * 0.55)) ** 1.4))
-        picture.paste(BANNER_FADE, (0, 0, width, height), fade.resize((width, height)))
-
-        # rounded corners
-        mask = Image.new("L", (width * 4, height * 4), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), round(16) * 4, fill=255)
+        fade, corners = get_banner_masks(width, height)
+        picture.paste(BANNER_FADE, (0, 0, width, height), fade)
         rgb = BACKGROUND
         framed = Image.new("RGB", (width, height), rgb)
-        framed.paste(picture, (0, 0), mask.resize((width, height), Image.LANCZOS))
+        framed.paste(picture, (0, 0), corners)
         return framed
     def build_result(self, skyblock_data, profile_id=None):
         # raw API data -> ("ok", (profile_data, icons, skyblock_data, profile id)) or ("error", text)
@@ -415,7 +440,8 @@ class Pages:
                 member = selected_profile["members"][skyblock_data["uuid"]]
                 wardrobe(member, storage, gear["armor"])
                 profile_data["loadouts"] = get_loadouts(member, skyblock_data["pet_numbers"],
-                                                        skyblock_data["items_info"], load_trees(), gear)
+                                                        skyblock_data["items_info"],
+                                                        load_data_once("skill_trees", load_trees), gear)
                 stored = []
                 small = [slot for page in storage["ender_chest"] for slot in page]
                 for loadout in profile_data["loadouts"]:
@@ -444,6 +470,11 @@ class Pages:
                     for part in ("active", "inactive", "missing", "missing_upgrades"):
                         for entry in accessories[part]:
                             icons["accessories"][id(entry)] = self.textures.get_item_icon(entry, size=HEAD_ICON_SIZE)
+                    # Cheapest MP rows: the top tier's picture (storage rows reuse the owned one)
+                    for entry in accessories.get("cheapest") or []:
+                        display = entry.get("display")
+                        if display and id(display) not in icons["accessories"]:
+                            icons["accessories"][id(display)] = self.textures.get_item_icon(display, size=HEAD_ICON_SIZE)
 
                 # sack items and the Inventory page's list come from Hypixel's item list
                 items_info = skyblock_data["items_info"] or {}
@@ -1781,6 +1812,11 @@ class Pages:
         hint = entry.get("craft_hint")
         if hint:
             lore.append(f"§7Craft from yours: §e{format_money(hint['cost'])} §8(needs " + ", ".join(hint["needs"]) + ")")
+        note = entry.get("recomb_note")
+        if note:
+            lore.append(f"§7Yours is recombobulated: §e{note['now']:+d} MP §7swapping it as is")
+            if note["recombed"] is not None:
+                lore.append(f"§7Recomb the new one too: §a{note['recombed']:+d} MP")
         if entry.get("per_power"):
             lore.append(f"§7Per MP: §6{format_money(entry['per_power'])}")
         elif not entry.get("price"):

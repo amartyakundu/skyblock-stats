@@ -21,15 +21,19 @@ has_requirements = False        # older data files kept no "Requires:" text: no 
 def load_recipes():
     global recipes, has_requirements
     if recipes is None:
+        # built in locals first: another thread never sees recipes without has_requirements
         try:
             with open(CRAFT_FILE, encoding="utf-8") as file:
-                recipes = json.load(file)
+                loaded = json.load(file)
         except (OSError, ValueError):
-            recipes = {}
-        for recipe in recipes.values():
+            loaded = {}
+        found = False
+        for recipe in loaded.values():
             if "requires" in recipe:
-                has_requirements = True
+                found = True
                 break
+        has_requirements = found
+        recipes = loaded
     return recipes
 
 

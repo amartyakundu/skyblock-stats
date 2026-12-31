@@ -1,10 +1,12 @@
 from sizes import FONT_BODY
 import html
-from PySide6.QtCore import Qt, QCoreApplication, QEvent, QRectF, QPointF, QVariantAnimation, QEasingCurve, QPoint, QSize
+from PySide6.QtCore import Qt, QCoreApplication, QEvent, QRectF, QPointF, QVariantAnimation, QEasingCurve, QPoint, QSize, QTimer
 from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF, QPainter, QPicture, QPen, QColor, QPixmap, QImage
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget, QLabel, QPushButton, QSizePolicy, QGraphicsOpacityEffect
 import qt_pages as ui
 from gear import MASTER_STAR_SYMBOLS
+
+PANEL_SETTLE_MS = 40            # panels redraw once a resize pauses this long
 
 # master star count -> its symbol (1 -> ➊)
 MASTER_SYMBOLS = {number: symbol for symbol, number in MASTER_STAR_SYMBOLS.items()}
@@ -70,20 +72,42 @@ class Panel(QWidget):
         self.links = []
         self.tips = []
         self.words = []
+        self.drawn = False              # nothing drawn yet: the first size draws straight away
+        self.settle = QTimer(self)
+        self.settle.setSingleShot(True)
+        self.settle.timeout.connect(self.settle_redraw)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         parent.addWidget(self)
 
     def resizeEvent(self, event):
         if event.oldSize().width() != self.width():
-            self.redraw()
+            if self.drawn:
+                self.settle.start(PANEL_SETTLE_MS)
+            else:
+                self.redraw()
 
     def showEvent(self, event):
         self.redraw()
 
+    def settle_redraw(self):
+        before = self.height()
+        self.redraw()
+        if self.height() == before:
+            return
+        # drawers size themselves by hand: fit any holding this panel to its new height
+        parent = self.parentWidget()
+        while parent:
+            if isinstance(parent, Reveal) and parent.content and parent.motion.state() != QVariantAnimation.Running:
+                parent.fit()
+                parent.set_height(parent.content.height() if parent.open else 0)
+            parent = parent.parentWidget()
+
     def redraw(self):
+        self.settle.stop()
         if self.width() < 200:
             return
+        self.drawn = True
         self.links.clear()
         self.tips.clear()
         self.words.clear()
@@ -335,7 +359,11 @@ class Reveal(QWidget):
         if self.least is not None:
             self.least.ensurePolished()
             least = self.least.layout().totalSizeHint().height() if self.least.layout() else self.least.sizeHint().height()
-        child.resize(self.width(), max(least, child.sizeHint().height()))
+        # wrapped text: the height at this width, not at Qt's guessed width
+        height = child.sizeHint().height()
+        if child.layout() and child.layout().hasHeightForWidth():
+            height = child.layout().totalHeightForWidth(self.width())
+        child.resize(self.width(), max(least, height))
 
     def resizeEvent(self, event):
         if self.content and event.oldSize().width() != self.width():

@@ -5,6 +5,7 @@
 
 import base64
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -61,12 +62,15 @@ ZIP_TIMEOUT = 120       # zips: NEU repo (~25 MB), Hypixel's texture pack
 MINECRAFT_TIMEOUT = 180  # the whole Minecraft game file, first run only
 # downloads at once: 8 was fastest (16 made Mojang's server drop connections: 60 skins 7.5 s vs 2.3 s)
 DOWNLOAD_WORKERS = 8
-# SkyCofl sales asks at once: 4 keeps well under its limit of 100 a minute
+# SkyCofl sales asks at once; caps asks in flight, not the 100 a minute limit
 SKYCOFL_WORKERS = 4
+# profile load: 7 downloads + coop names + the name lookups it hands back to the same pool
+PROFILE_WORKERS = 16
 resource_cache = {}     # name -> (time fetched, data)
 uuid_cache = {}         # lowercase username -> uuid, names hardly ever change
 name_cache = {}         # uuid -> username, for coop members
 museum_cache = {}       # profile id -> (time fetched, museum)
+museum_lock = threading.Lock()      # main + compare loads can save a museum at once
 # museums kept at once: low RAM, so only the profile on screen + the one before
 MUSEUMS_KEPT = 2
 
@@ -242,15 +246,16 @@ def get_museum(client, profile_id, use_saved=True):
     if use_saved and saved and time.time() - saved[0] < FRESH_FOR["museum"]:
         return saved[1]
     museum = {"profile_id": profile_id, "members": get_museum_data(client, profile_id)}
-    museum_cache[profile_id] = (time.time(), museum)
+    with museum_lock:
+        museum_cache[profile_id] = (time.time(), museum)
 
-    # too many kept: drop the oldest
-    while len(museum_cache) > MUSEUMS_KEPT:
-        oldest = None
-        for key, value in museum_cache.items():
-            if oldest is None or value[0] < museum_cache[oldest][0]:
-                oldest = key
-        del museum_cache[oldest]
+        # too many kept: drop the oldest
+        while len(museum_cache) > MUSEUMS_KEPT:
+            oldest = None
+            for key, value in museum_cache.items():
+                if oldest is None or value[0] < museum_cache[oldest][0]:
+                    oldest = key
+            del museum_cache[oldest]
     return museum
 
 
@@ -398,14 +403,19 @@ def get_week_sales(client, item_id):
     path = f"item/price/{item_id}/history/week"
     if ";" in item_id:
         pet_type, _, number = item_id.partition(";")
+        if not number.isdigit() or int(number) >= len(PET_RARITIES):
+            return item_id, None       # odd pet id: no number rather than a wrong rarity
         path = f"item/price/PET_{pet_type}/history/week?Rarity={PET_RARITIES[int(number)]}"
     try:
         history = get_json(client, COFLNET + path, "AH sales")
     except (RuntimeError, httpx.RequestError, ValueError):
         return item_id, None           # no number: the page shows "?"
+    if not isinstance(history, list):
+        return item_id, None
     total = 0
     for point in history:
-        total += point.get("volume", 0)
+        if isinstance(point, dict):
+            total += point.get("volume", 0) or 0
     return item_id, total
 
 
@@ -419,6 +429,25 @@ def get_ah_sales(client, item_ids):
     for item_id, total in results:
         if total is not None:
             sales[item_id] = total
+    return sales
+
+
+def get_forge_sales(client, item_ids):
+    # sales from this session if fresh; a gap (failed ask) is asked again next load, not kept for an hour
+    saved = resource_cache.get("ah_sales")
+    sales = {}
+    fetched = time.time()
+    if saved and time.time() - saved[0] < FRESH_FOR["ah_sales"]:
+        sales = dict(saved[1])
+        fetched = saved[0]
+    wanted = set()
+    for item_id in item_ids:
+        if item_id not in sales:
+            wanted.add(item_id)
+    if not wanted:
+        return sales
+    sales.update(get_ah_sales(client, wanted))
+    resource_cache["ah_sales"] = (fetched, sales)
     return sales
 
 
@@ -465,10 +494,7 @@ def load_forge_prices():
             if recipe["id"] not in bazaar:
                 on_ah.add(recipe["id"])
 
-        def fetch_sales(c):
-            return get_ah_sales(c, on_ah)
-
-        sales = get_cached("ah_sales", fetch_sales, client)
+        sales = get_forge_sales(client, on_ah)
 
     return {"bazaar": bazaar, "ah": ah_prices, "sales": sales, "collections": collections,
             "fetched": time.time()}
@@ -488,7 +514,7 @@ def load_skyblock_data(username, profile_id=None):
     with httpx.Client(
         http2=False,
         timeout=SLOW_TIMEOUT
-    ) as client, ThreadPoolExecutor(max_workers=6) as pool:    # one thread per job below
+    ) as client, ThreadPoolExecutor(max_workers=PROFILE_WORKERS) as pool:
         uuid = get_minecraft_uuid(client, username)
 
         # everything below only needs the uuid, so it all runs at once

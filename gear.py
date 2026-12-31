@@ -4,7 +4,7 @@ import base64
 import json
 import re
 
-from formatting import remove_minecraft_color_codes
+from formatting import remove_font_symbols, remove_minecraft_color_codes
 from rarity import get_code_rarity, get_lore_rarity, get_rarity_name
 from inventory import get_inventory_items
 
@@ -233,7 +233,7 @@ def get_item_display_data(item, slot):
         return empty_slot
 
     item_name, stars, master_stars = split_stars(
-        remove_minecraft_color_codes(raw_item_name)
+        remove_font_symbols(remove_minecraft_color_codes(raw_item_name))
     )
 
     # lore first (always right), name colour if the lore has no rarity line

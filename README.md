@@ -28,7 +28,7 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **Right-click to copy** names, stats and tooltip text.
 - **Dark, light or follow-Windows theme.**
 - **Current mayor** in the top bar, with their perks, the minister and when the term ends (hover it).
-- **Settings:** theme, smooth animations, what opens on start-up, UI size (90-150%) and how much space the pictures take.
+- **Settings:** theme, smooth animations, what opens on start-up, UI size (Auto picks one for your screen, or 90-150%) and how much space the pictures take.
 - **Updates itself:** when a new version is out, a bar at the top offers to update and restart. You can also check in Settings → About.
 - **Mouse back / forward buttons** move between pages.
 
@@ -36,7 +36,7 @@ It started as a command-line tool for checking the backend logic. It now has a G
 - **Overview:** networth (with a breakdown), purse, bank, magical power, every skill, active pet, fairy souls, Catacombs and slayer XP, plus armour and equipment with the set name and total stat bonuses.
 - **Loadouts:** every loadout with its armour, equipment, pet, power stone, HotM / HotF preset and tuning points. Click the arrow on the HotM / HotF box to open that preset's tree, with powder earned, used and left.
 - **Inventory:** inventory and hotbar, backpacks (3 side by side, with paging), ender chest, personal vault, accessory / potion / fishing bags, quiver, sacks, wardrobe and the Rift inventory and ender chest.
-- **Accessories:** magical power, active and inactive accessories, missing accessories and upgrades, and the cheapest magical power you can buy.
+- **Accessories:** magical power, active and inactive accessories, missing accessories and upgrades, and the cheapest magical power you can buy (like SkyHelper's MP calculator). It says when crafting the next tier up from yours is cheaper than buying it, and checks the recipe's requirements. Recombobulated accessories get a note on what a straight swap gives and what you get once you recomb the new one too.
 - **Pets:** every pet with its level, more pets, missing pets and pet score.
 - **Dungeons:** Catacombs level, classes, secrets and every normal and Master Mode floor.
 - **Slayer:** each slayer boss with its level and kills per tier.
@@ -130,16 +130,23 @@ There's also a command-line version: `py Main.py`.
 - **Vanilla item pictures:** on the first launch the app downloads Minecraft 26.2 from Mojang's official servers once, keeps only the item and block pictures (about 3 MB) and throws the rest away. You don't need Minecraft installed. The game itself is never stored or shared, and none of it is in this repository.
 - **Some stats show 0 or "Unavailable"?** That player has turned off their API settings in SkyBlock (Settings → API Settings), so Hypixel doesn't share that data.
 - **Prices** on the money pages and networth come from the Hypixel bazaar and auction data, so they need an internet connection.
-- **Where things are saved:** your settings and last search are in `%APPDATA%\SkyblockStats\`. Downloaded pictures are in `%LOCALAPPDATA%\Skyglass\data\` for the installed app, or in the project folder (`texture_cache/` and `heads/`) when you run it from source. Updates never delete them, and Settings → Pictures shows how much space they take.
+- **Where things are saved:** everything the app saves or downloads (settings, last search, pictures, game data) is in one folder: `%LOCALAPPDATA%\Skyglass\data\` on Windows, `~/.local/share/Skyglass/` on Linux. Running from source uses the same folder, so the code folder stays clean. Updates never delete it, and Settings → Pictures shows how much space the pictures take.
 - The app is still in development, so you might hit the odd bug. Please open an issue if you do!
 
 ## Project Structure
 
 ```text
 skyblock-stats/
-├── skyglass.py        # the desktop app (PySide6): window, banner, search, pages
+├── skyglass.py        # the desktop app (PySide6): window, banner, search, page switching
 ├── qt_pages.py        # PySide6 app: profile sections and money pages
 ├── qt_widgets.py      # PySide6 app: switches, animations, drawn panels
+├── qt_parts.py        # PySide6 app: item tiles, cards, banner, skin and other shared widgets
+├── page_items.py      # PySide6 app: stats, accessories, pets, loadouts and inventory pages
+├── page_progress.py   # PySide6 app: collections and minions pages
+├── page_compare.py    # PySide6 app: Compare page
+├── page_money.py      # PySide6 app: forge, craft and bits price loading
+├── page_settings.py   # PySide6 app: Settings page
+├── window_updates.py  # PySide6 app: update bar, data file updates and mayor bar
 ├── startscreen.py     # loading screen
 ├── skin_render.py     # 3D player skin renderer
 ├── banner.py          # the banner's SkyBlock scene
@@ -210,6 +217,8 @@ skyblock-stats/
 - [x] Craft vs Buy for any item (forge, NPC shops, trades, Kat, Kuudra prestiges).
 - [x] HotM / HotF trees on loadouts.
 - [x] Compare with another player.
+- [x] Fits any screen size and Windows scaling, with an Auto UI size.
+- [x] Split the GUI into smaller files (one per group of pages).
 
 ### Phase 3: Testing and Release (In Progress)
 

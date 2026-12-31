@@ -1,6 +1,8 @@
 import base64
 import gzip
 import io
+import threading
+
 import nbtlib
 
 
@@ -10,17 +12,34 @@ HOTBAR_SLOTS = 9
 # ender chest page: 5 rows of 9
 ENDER_CHEST_PAGE = 45
 
+# per thread: encoded data -> decoded items, only while one profile loads (Main.get_profile_data)
+decode_cache = threading.local()
+
 
 def decode_inventory_data(encoded_data):
     raw_data = base64.b64decode(encoded_data)
+    # whole gzip at once: faster than reading through GzipFile
+    return nbtlib.File.parse(io.BytesIO(gzip.decompress(raw_data)))
 
-    with gzip.GzipFile(fileobj=io.BytesIO(raw_data)) as nbt_file:
-        return nbtlib.File.parse(nbt_file)
+
+def start_decode_cache():
+    # the same bag is decoded by gear, accessories, inventory and networth: once is enough
+    decode_cache.items = {}
+
+
+def stop_decode_cache():
+    decode_cache.items = None
 
 
 def get_inventory_items(encoded_data):
     if not encoded_data:
         return []
+
+    cache = getattr(decode_cache, "items", None)
+    if cache is not None and not isinstance(encoded_data, (str, bytes)):
+        cache = None
+    if cache is not None and encoded_data in cache:
+        return list(cache[encoded_data])       # a new list: callers add to it
 
     try:
         nbt_data = decode_inventory_data(encoded_data)
@@ -30,7 +49,10 @@ def get_inventory_items(encoded_data):
 
     # Some nbtlib versions keep the outer "" key, others don't
     root = nbt_data.get("", nbt_data)
-    return root.get("i") or []
+    items = root.get("i") or []
+    if cache is not None:
+        cache[encoded_data] = items
+    return list(items)
 
 
 # ---------- inventory page ----------

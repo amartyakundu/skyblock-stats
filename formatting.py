@@ -1,4 +1,10 @@
+import re
+
 from units import BILLION, MILLION, THOUSAND
+
+# Minecraft font's own stat and badge symbols: Unicode private use area
+FONT_SYMBOLS_START = "\ue000"
+FONT_SYMBOLS_END = "\uf8ff"
 
 
 def round_to_hundredths(amount, unit):
@@ -9,6 +15,8 @@ def round_to_hundredths(amount, unit):
 
 def format_money(amount):
     amount = int(amount)
+    if amount < 0:
+        return "-" + format_money(-amount)
 
     if amount >= BILLION:
         unit, suffix = BILLION, "B"
@@ -80,3 +88,12 @@ def remove_minecraft_color_codes(text):
             clean_text += character
 
     return clean_text
+
+
+def remove_font_symbols(text):
+    # drop symbols only Minecraft's font has, then the spaces they leave
+    letters = []
+    for letter in str(text):
+        if not FONT_SYMBOLS_START <= letter <= FONT_SYMBOLS_END:
+            letters.append(letter)
+    return re.sub(" +", " ", "".join(letters)).strip()

@@ -1,0 +1,158 @@
+# App updates, data files and mayor bar
+import time
+from PySide6.QtCore import QTimer
+from html import escape
+import textwrap
+from api import FRESH_FOR, load_mayor, update_data_files
+from mayor import time_left
+import updater
+from units import MINUTE_MS
+
+
+class UpdateBar:
+    def check_for_update(self):
+        if not updater.can_update():
+            self.update_status.setText("Updates work in the installed app")
+            return
+        if self.updating:
+            return
+        self.update_status.setText("Checking...")
+        def checked(result, error):
+            if self.updating:
+                self.update_status.setText("Update in progress")
+                return
+            if error or not result:
+                self.update_status.setText("You're up to date" if not error else "Couldn't check for updates")
+            else:
+                self.update_status.setText(f"{result['version']} is out")
+                self.show_update(result)
+        self.background(updater.check_for_update, checked)
+
+    def show_update(self, update):
+        if self.updating:
+            return
+        self.pending_update = update
+        self.update_text.setText(f"Skyglass {update['version']} is out")
+        notes = escape(update.get("notes") or "No notes for this one").replace("\n", "<br>")
+        self.update_text.hover_item = {"html": f"<b>What's new in {escape(update['version'])}</b><br>{notes}"}
+        self.update_now.show()
+        self.update_later.show()
+        self.update_close.hide()
+        self.update_progress.hide()
+        self.update_bar.show()
+
+    def hide_update_bar(self):
+        self.update_bar.hide()
+
+    def poll_update_progress(self):
+        self.update_progress.setValue(self.download_value)
+        self.update_text.setText(f"Downloading update... {self.download_value}%")
+
+    def download_update(self):
+        update = self.pending_update
+        if not update or self.updating:
+            return
+        self.updating = True
+        self.update_now.hide()
+        self.update_later.hide()
+        self.update_text.setText("Downloading update... 0%")
+        self.update_progress.setValue(0)
+        self.update_progress.show()
+        self.download_poll.start(100)
+        def work():
+            return updater.download_update(update, lambda value: setattr(self, "download_value", value))
+        def finished(result, error):
+            self.download_poll.stop()
+            if error:
+                self.update_failed()
+                return
+            self.update_progress.setValue(100)
+            self.update_text.setText("Restarting...")
+            # head builder runs from the install folder: stop it so the swap isn't blocked
+            if self.head_builder and self.head_builder.poll() is None:
+                self.head_builder.kill()
+            QTimer.singleShot(300, lambda: self.install_update(update))   # let "Restarting..." paint first
+        self.background(work, finished)
+
+    def install_update(self, update):
+        try:
+            updater.install_and_restart(update)
+        except Exception:
+            self.update_failed()
+
+    def update_failed(self):
+        self.updating = False
+        self.update_text.setText("Update failed. Try again later.")
+        self.update_progress.hide()
+        self.update_close.show()
+
+    def update_data(self):
+        # newer recipe files, once a day in the background; used from the next start
+        def done(result, error):
+            pass
+        self.background(update_data_files, done)
+
+    def load_mayor(self):
+        if self.mayor_loading:
+            return
+        self.mayor_loading = True
+
+        def loaded(result, error):
+            self.mayor_loading = False
+            if result:
+                self.mayor = result
+                self.mayor_loaded = time.time()
+                self.mayor_retry.stop()
+                self.show_mayor()
+                self.mayor_timer.start(MINUTE_MS)
+            else:
+                self.mayor_retry.start(10 * MINUTE_MS)     # try again later
+        self.background(load_mayor, loaded)
+
+    def show_mayor(self):
+        # "Mayor Cole · 4d 14h" with the perks in a hover box
+        def perk(name, text):
+            # "Name: text" over a few lines so the box stays narrow, name in bold
+            parts = [escape(part) for part in textwrap.wrap(f"{name}: {text}", 60)]
+            parts[0] = parts[0].replace(escape(name) + ":", f"<b>{escape(name)}</b>:", 1)
+            return "<br>&nbsp;&nbsp;".join(parts)
+
+        left = self.mayor["ends"] - time.time()
+        if left <= 0:
+            self.mayor_timer.stop()
+            self.mayor_label.setText("New mayor...")
+            self.election_label.hide()
+            self.mayor_retry.start(MINUTE_MS)
+            return
+        self.mayor_label.setText(f"Mayor {self.mayor['name']}  ·  {time_left(left)}")
+        lines = [f"<b>Mayor {escape(self.mayor['name'])}</b>"]
+        lines += [perk(name, text) for name, text in self.mayor["perks"]]
+        minister = self.mayor["minister"]
+        if minister:
+            name, text = minister["perk"]
+            lines += ["", f"<b>Minister {escape(minister['name'])}</b>", perk(name, text)]
+        lines += ["", "Leaves " + time.strftime("%a %d %b, %H:%M", time.localtime(self.mayor["ends"]))]
+        self.mayor_label.hover_item = {"html": "<br>".join(lines)}
+        self.mayor_label.show()
+        self.show_election()
+
+    def show_election(self):
+        # "Election: Aatrox 62%" with every candidate's votes and perks in a hover box
+        election = self.mayor.get("election")
+        if not election or not election["candidates"]:
+            self.election_label.hide()
+            return
+        stale = time.time() - self.mayor_loaded > FRESH_FOR["election"]
+        if stale and not self.mayor_loading and not self.mayor_retry.isActive():
+            self.load_mayor()                # fresh vote counts
+        leader = election["candidates"][0]
+        self.election_label.setText(f"Election: {leader['name']} {leader['share']:.0%}")
+        lines = [f"<b>Election, year {election['year']}</b>"]
+        for place, candidate in enumerate(election["candidates"], 1):
+            lines.append(f"{place}. <b>{escape(candidate['name'])}</b>  {candidate['votes']:,} votes  ({candidate['share']:.1%})")
+            for name, minister in candidate["perks"]:
+                lines.append("&nbsp;&nbsp;&nbsp;" + escape(name) + ("  (if minister)" if minister else ""))
+        lines += ["", "Winner takes over " + time.strftime("%a %d %b, %H:%M", time.localtime(self.mayor["ends"])),
+                  "Second place becomes minister with their \"if minister\" perk"]
+        self.election_label.hover_item = {"html": "<br>".join(lines)}
+        self.election_label.show()

@@ -202,6 +202,18 @@ def get_maxed_rank(entry):
     return (entry["kind"] != "storage", entry["per_power"] is None, entry["per_power"] or 0)
 
 
+def get_recomb_note(current, new_key, new_id):
+    # yours is recombobulated: MP from a straight swap, and with the new one recombed too
+    if not current or not current.get("recombobulated"):
+        return None
+    yours = get_magical_power(current["rarity_key"], current["id"])
+    note = {"now": get_magical_power(new_key, new_id) - yours, "recombed": None}
+    recombed_key = next_rarity(new_key)
+    if recombed_key:
+        note["recombed"] = get_magical_power(recombed_key, new_id) - yours
+    return note
+
+
 def get_maxed(counted_families, chains, best, inactive, items_info, prices, unlocks):
     # straight to the top tier of every family that isn't maxed, after selling the one you wear,
     # or crafted up from it when that's cheaper (unlocks: what the player has for the recipes)
@@ -256,7 +268,7 @@ def get_maxed(counted_families, chains, best, inactive, items_info, prices, unlo
                       "cost": cost, "magical_power": gain, "per_power": per_power,
                       "sold": sold if sell and not crafted_from else None, "crafted_from": crafted_from,
                       "craft": craft, "craft_hint": craft_hint, "buy_cost": max(price - sell, 0) if price else None,
-                      "display": entry})
+                      "recomb_note": get_recomb_note(current, rarity_key, top), "display": entry})
     maxed.sort(key=get_maxed_rank)
     return maxed
 
@@ -381,11 +393,15 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None, u
         item = chain[accessory["step"] + 1]
         if item in owned_ids:             # already have the next tier in storage
             continue
-        entry = get_resource_display(items_info[item])
+        # tier against tier like get_maxed: a recomb is its own entry in Cheapest MP
         rarity_key = items_info[item].get("tier") or "COMMON"
-        gain = get_magical_power(rarity_key, item) - accessory["magical_power"]
+        current_key = items_info[accessory["id"]].get("tier") or "COMMON"
+        gain = get_magical_power(rarity_key, item) - get_magical_power(current_key, accessory["id"])
+        if gain <= 0:
+            continue
+        entry = get_resource_display(items_info[item])
         price, sell = prices.get(item), prices.get(accessory["id"]) or 0
-        cost = price - sell if price else None
+        cost = max(price - sell, 0) if price else None
         buy_cost = cost
         craft = None
         if unlocks:
@@ -399,8 +415,9 @@ def get_accessories_data(player, items_info, accessory_constants, prices=None, u
                 crafted = True
                 cost = craft["cost"]
         entry.update({"id": item, "rarity_key": rarity_key, "price": price, "upgrade_from": accessory["name"],
-                      "magical_power": gain, "per_power": cost / gain if cost and gain > 0 else None,
-                      "crafted": crafted, "craft": craft, "craft_hint": craft_hint, "buy_cost": buy_cost})
+                      "magical_power": gain, "per_power": cost / gain if cost is not None else None,
+                      "crafted": crafted, "craft": craft, "craft_hint": craft_hint, "buy_cost": buy_cost,
+                      "recomb_note": get_recomb_note(accessory, rarity_key, item)})
         upgrades.append(entry)
     upgrades.sort(key=get_upgrade_rank)
 

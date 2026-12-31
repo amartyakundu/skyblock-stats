@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 from paths import SAVE_FOLDER, get_save_path
 from bits import DEFAULT_SETTINGS as BITS_DEFAULTS
 from crafting import DEFAULT_SETTINGS as CRAFT_DEFAULTS
@@ -32,8 +33,11 @@ def load_settings():
 
 def save_settings(settings):
     os.makedirs(SAVE_FOLDER, exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as file:
+    # temp file first, then swap: a crash mid-save can't wipe the old settings
+    temp_file = f"{SETTINGS_FILE}.{threading.get_ident()}.tmp"
+    with open(temp_file, "w", encoding="utf-8") as file:
         json.dump(settings, file)
+    os.replace(temp_file, SETTINGS_FILE)
 
 
 def get_setting(settings, key):

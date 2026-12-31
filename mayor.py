@@ -3,6 +3,7 @@
 import re
 import time
 
+from formatting import remove_font_symbols
 from units import DAY, HOUR, MINUTE
 
 # SkyBlock calendar: year 1 began at this real time, a year is 124 h, a day is 20 min
@@ -14,13 +15,7 @@ TERM_START_DAY = 2 * 31 + 26          # Late Spring 27th, counted in days from t
 
 def clean(text):
     # drop § colour codes and the stat symbols only Minecraft's font has
-    text = re.sub("§.", "", text)
-    letters = []
-    for letter in text:
-        if not "\ue000" <= letter <= "\uf8ff":
-            letters.append(letter)
-    text = "".join(letters)
-    return re.sub(" +", " ", text).strip()
+    return remove_font_symbols(re.sub("§.", "", text))
 
 
 def term_end(now=None):

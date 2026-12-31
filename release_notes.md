@@ -13,7 +13,19 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.5
+## What's new in v1.1.6
+- **Recomb notes:** if your accessory is recombobulated, Cheapest MP and Missing Upgrades now tell you what you'd get swapping it as is and what you get once you recomb the new one too.
+- **Missing Upgrades** no longer lists upgrades that give 0 or less magical power, and free upgrades (selling yours pays for the next tier) sort properly.
+- **Cheapest MP** rows show the item pictures (they were 2-letter placeholders) and the card no longer has an empty block under the list.
+- **Faster:** player heads load in the background and pop in a moment later instead of holding up the search, resizing the window is smoother, the "Show ..." lists are only built when you open them and inventories decode about 3x faster.
+- **Dusk sky** behind the pages, with a few stars in dark mode.
+- Compare no longer shows pictures or picks from the previous player.
+- Closing the app no longer leaves it running in the background, a failed update shows an error instead of hanging on "Restarting...", and you can't start the same update twice.
+- Settings are saved safely, so a crash while saving can't reset them.
+- No more box symbols in some item names (like Campfire badges), and negative coin amounts show as -2.5M.
+- The mayor no longer retries more and more often while you're offline.
+
+## v1.1.5
 - **Cheapest MP crafts too:** when crafting the top tier up from the one you have is cheaper than selling yours and buying it, the list says so, with both prices. It checks the recipe's requirements (slayer level, HotM, collections), and if you're missing one it tells you which.
 - **Missing Upgrades** does the same for the next tier up (hover a tile for both prices).
 - **Fits any screen:** on big monitors the page stays a sensible width in the middle instead of stretching; on small or short windows the menu and banner shrink so everything still fits.
