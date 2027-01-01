@@ -7,6 +7,7 @@ import textwrap
 MAYOR_HEAD = 20    # px, about the height of the top bar's text
 from api import FRESH_FOR, load_mayor, update_data_files
 from mayor import get_head_ids, time_left
+from resets import get_next_daily_reset
 from crafting import get_skin_url
 from textures import HEAD_ICON_SIZE
 from qt_widgets import pix
@@ -213,6 +214,18 @@ class UpdateBar:
             holder.show()
         # wait=True: draws from the real skin, not a blank that fills in later
         self.background(lambda: self.textures.make_head_icon(skin, wait=True, size=HEAD_ICON_SIZE), loaded)
+
+    def show_reset(self):
+        # "Daily reset · 3h 12m": midnight US Eastern, when Hypixel's day rolls over
+        reset = get_next_daily_reset()
+        self.reset_label.setText(f"Daily reset  ·  {time_left(reset - time.time())}")
+        lines = ["<b>Daily reset</b>",
+                 "Hypixel's day rolls over at midnight US Eastern time",
+                 "(the game servers' clock, moves an hour with US summer time).",
+                 "That's " + time.strftime("%H:%M on %a %d %b", time.localtime(reset)) + " your time.",
+                 "",
+                 "Fetchur's wanted item changes then."]
+        self.reset_label.hover_item = {"html": "<br>".join(lines)}
 
     def show_election(self):
         # "Election: Aatrox 62%" with every candidate's votes and perks in a hover box

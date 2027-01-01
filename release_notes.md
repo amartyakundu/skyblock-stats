@@ -13,7 +13,10 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.8
+## What's new in v1.1.9
+- **Daily reset timer** in the top bar next to the mayor: counts down to Hypixel's daily reset (midnight US Eastern time, when things like Fetchur's item change). Hover it to see when that is in your own time. It follows US summer time by itself and works offline.
+
+## v1.1.8
 - **Inventory tidy-up:** every part of the Inventory section (Backpack, Ender Chest, Accessory Bag, Sacks, Wardrobe...) now uses the same slot size as your inventory. Anything bigger than one inventory shows one page at a time with **Previous / Page x of y / Next** (Backpack keeps its numbered bag buttons). The side list's pictures are all one size and Sacks Bag has a picture.
 - **Fishing Bag removed:** Hypixel's API never sends it, so the button could never work.
 - **Sidebar icons** next to every page. Overview shows the player you searched's own head.

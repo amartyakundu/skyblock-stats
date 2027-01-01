@@ -17,6 +17,7 @@ import qt_pages as ui
 from PIL import Image
 
 NAV_ICON = 18    # px, sidebar pictures, same as the Inventory list
+RESET_GAP = 14   # px between the mayor / election text and the daily reset countdown
 import themes
 from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play, square_icon
 from PySide6.QtCore import QTimer
@@ -30,7 +31,7 @@ from paths import FROZEN, get_path
 from settings import load_settings, get_setting, get_page_settings, save_setting
 import build_heads
 import updater
-from units import HOUR_MS
+from units import HOUR_MS, MINUTE_MS
 from sizes import FONT_BODY, FONT_HEADING, FONT_TINY
 from qt_parts import (
     SIZES, AUTO_SIZE, LocalTextures, Tiles, MinionGrid, animation, Backdrop, box, colour, themed, label, card,
@@ -235,6 +236,13 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.election_head = head_holder(top)
         self.election_label = label(top, "", FONT_BODY, "MUTED")
         self.election_label.hide()
+        # Hypixel's daily reset countdown next to them, works offline too
+        top.addSpacing(RESET_GAP)
+        self.reset_label = label(top, "", FONT_BODY, "MUTED")
+        self.reset_timer = QTimer(self)
+        self.reset_timer.timeout.connect(self.show_reset)
+        self.reset_timer.start(MINUTE_MS)
+        self.show_reset()
         self.mayor_loaded = 0
         self.mayor_loading = False
         self.mayor_timer = QTimer(self)
