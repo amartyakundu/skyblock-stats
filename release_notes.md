@@ -13,7 +13,17 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.7
+## What's new in v1.1.8
+- **Inventory tidy-up:** every part of the Inventory section (Backpack, Ender Chest, Accessory Bag, Sacks, Wardrobe...) now uses the same slot size as your inventory. Anything bigger than one inventory shows one page at a time with **Previous / Page x of y / Next** (Backpack keeps its numbered bag buttons). The side list's pictures are all one size and Sacks Bag has a picture.
+- **Fishing Bag removed:** Hypixel's API never sends it, so the button could never work.
+- **Sidebar icons** next to every page. Overview shows the player you searched's own head.
+- **Mayor faces** next to the mayor and the election leader in the top bar, and the light / dark button has a proper gold sun and blue moon.
+- **Smoother drop-downs:** rows no longer jump or squash while a drop-down opens or closes, the Compare arrow sits right next to "N differences", and drop-down box arrows flip up while the list is open.
+- Switches are easier to see, their hover box fits the label, and Previous / Next buttons no longer stretch across the whole row.
+- Minion tiers show in Roman numerals (I to XII), like in-game.
+- The "Enter a username" note next to Refresh is gone (the search box already says it).
+
+## v1.1.7
 - **Farming page** (new SKILLS group in the menu): Jacob's contests with every medal you've won, Anita's perks and medals left to spend, a crop table (milestone tier, crop upgrade, personal best, contests, best medal), your Garden (level, visitors served, composter, upgrades, greenhouse, the 5 x 5 plot grid) and Garden chips. Hover anything to see what it means. The Garden only loads when you open the page.
 - **Auction House viewer** (MONEY > Auction House): search an item and see every BIN and auction for it, cheapest first, ending soon or priciest. Hover a listing for the real item lore, click it to copy the `/viewauction` command for in-game chat. Reads Hypixel's own AH list, no key used.
 - **Sidebar in scroll order:** the sections of the main page come first in the order you scroll through them, then the pages that open on their own (Skills, Money, Compare), so the highlight no longer jumps around.
