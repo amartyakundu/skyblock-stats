@@ -898,51 +898,6 @@
    }
   }
  },
- "FISHING": {
-  "category": "Fishing",
-  "max_tier": 12,
-  "name": "Fishing Minion",
-  "skin_url": "http://textures.minecraft.net/texture/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1",
-  "upgrades": {
-   "1": {
-    "RAW_FISH": 64,
-    "FISHING_ROD": 1
-   },
-   "2": {
-    "RAW_FISH": 128
-   },
-   "3": {
-    "RAW_FISH": 256
-   },
-   "4": {
-    "RAW_FISH": 512
-   },
-   "5": {
-    "ENCHANTED_RAW_FISH": 8
-   },
-   "6": {
-    "ENCHANTED_RAW_FISH": 24
-   },
-   "7": {
-    "ENCHANTED_RAW_FISH": 64
-   },
-   "8": {
-    "ENCHANTED_RAW_FISH": 128
-   },
-   "9": {
-    "ENCHANTED_RAW_FISH": 256
-   },
-   "10": {
-    "ENCHANTED_RAW_FISH": 512
-   },
-   "11": {
-    "ENCHANTED_COOKED_FISH": 8
-   },
-   "12": {
-    "GENERATOR_UPGRADE_STONE_FISHING_12": 1
-   }
-  }
- },
  "FLOWER": {
   "category": "Farming",
   "max_tier": 12,
