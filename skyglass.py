@@ -14,13 +14,18 @@ from PySide6.QtWidgets import (
 import time
 import startscreen
 import qt_pages as ui
+from PIL import Image
+
+NAV_ICON = 18    # px, sidebar pictures, same as the Inventory list
 import themes
-from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play
+from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play, square_icon
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QStackedWidget, QComboBox, QLineEdit, QMenu
 from build_heads import start_in_background
-from textures import TextureLoader, render_head
+from textures import TextureLoader, render_head, HEAD_ICON_SIZE
+from crafting import get_skin_url
 from paths import FROZEN, get_path
 from settings import load_settings, get_setting, get_page_settings, save_setting
 import build_heads
@@ -29,7 +34,7 @@ from units import HOUR_MS
 from sizes import FONT_BODY, FONT_HEADING, FONT_TINY
 from qt_parts import (
     SIZES, AUTO_SIZE, LocalTextures, Tiles, MinionGrid, animation, Backdrop, box, colour, themed, label, card,
-    progress, Task, Skin, Banner, action, Splash
+    progress, Task, Skin, Banner, action, Splash, ThemeButton, head_holder
 )
 from page_settings import SettingsPage, picture_usage  # picture_usage: read by old test scripts
 from page_items import ItemPages
@@ -182,6 +187,8 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
             heading.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)     # don't soak up spare height
             for name, enabled in entries:
                 button = action(side, name, lambda n=name: self.show_page(n))
+                button.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)     # menu rows stay full width
+                button.setIconSize(QSize(NAV_ICON, NAV_ICON))
                 button.setCheckable(True)
                 button.setEnabled(enabled)
                 self.nav[name] = button
@@ -198,7 +205,11 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         side.addWidget(self.skin, 1)
         footer = box(column, name="side", margin=8)
         self.nav["Settings"] = action(footer, "⚙  Settings", lambda: self.show_page("Settings"))
+        self.nav["Settings"].setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
         self.nav["Settings"].setCheckable(True)
+        self.nav_icons = False
+        self.player_icon = None
+        QTimer.singleShot(0, self.load_nav_icons)
         body = box(root)
         self.body = body
         top = box(body, True)
@@ -210,16 +221,18 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         top.addWidget(self.input)
         action(top, "Search", self.search)
         action(top, "Refresh", lambda: self.search(self.username))
-        self.note = label(top, "Enter a username", FONT_BODY, "MUTED")
+        self.note = label(top, "", FONT_BODY, "MUTED")      # status line only, the box already says what to type
         self.note.setWordWrap(True)
         self.note.setMaximumHeight(42)
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         top.addWidget(self.note, 1)
         # current mayor, top right: perks on hover
         self.mayor = None
+        self.mayor_head = head_holder(top)
         self.mayor_label = label(top, "", FONT_BODY, "MUTED")
         self.mayor_label.hide()
         # open election next to it: who's winning on hover
+        self.election_head = head_holder(top)
         self.election_label = label(top, "", FONT_BODY, "MUTED")
         self.election_label.hide()
         self.mayor_loaded = 0
@@ -229,7 +242,9 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.mayor_retry = QTimer(self)        # one pending reload at most: start() moves it
         self.mayor_retry.setSingleShot(True)
         self.mayor_retry.timeout.connect(self.load_mayor)
-        action(top, "☀ / ☾", self.toggle_theme)
+        theme_button = ThemeButton()
+        theme_button.clicked.connect(self.toggle_theme)
+        top.addWidget(theme_button)
         self.status.connect(self.note.setText)
         self.update_bar = QWidget()
         self.update_bar.setObjectName("card")       # same look as the cards, and themes swap it for free
@@ -516,7 +531,36 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         if choice != self.profile_id:
             self.search(self.username, {"data": self.skyblock_data}, choice)
 
+    def load_nav_icons(self):
+        # sidebar pictures once the game pictures are there (first run: after the pack download)
+        if self.nav_icons:
+            return
+
+        def make():
+            icons = {}
+            for name, item in ui.NAV_ITEMS.items():
+                try:
+                    if item.isupper():
+                        icons[name] = self.textures.make_head_icon(get_skin_url(item), wait=True, size=HEAD_ICON_SIZE)
+                    else:
+                        icons[name] = self.textures.make_model_icon("minecraft:" + item, {"item_id": 0})
+                except Exception:
+                    icons[name] = None       # pack missing: text only for now
+            return icons
+
+        def loaded(icons, error):
+            if not icons:
+                return
+            for name, image in icons.items():
+                if name == "Overview" and self.player_icon is not None:
+                    continue                 # player's head already there
+                if image is not None and name in self.nav:
+                    self.nav[name].setIcon(QIcon(pix(square_icon(image))))
+            self.nav_icons = None not in icons.values()
+        self.background(make, loaded)
+
     def show_result(self, result):
+        self.load_nav_icons()
         self.pinned = False
         self.tip(None)
         same = self.profile_id == result[3] and self.skyblock_data and self.skyblock_data["uuid"] == result[2]["uuid"]
@@ -633,6 +677,9 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
                 self.skin.model, head = result
                 self.skin.reset()
                 self.head.setPixmap(pix(head))
+                # Overview's sidebar picture becomes the searched player's own head
+                self.player_icon = head.resize((NAV_ICON * 2, NAV_ICON * 2), Image.LANCZOS)
+                self.nav["Overview"].setIcon(QIcon(pix(self.player_icon)))
 
         self.background(fetch, loaded)
 
@@ -648,7 +695,7 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
                 for button in self.findChildren(QPushButton):
                     image = getattr(button, "icon_image", None)
                     if image is not None and id(image) in changed:
-                        button.setIcon(QIcon(pix(image)))
+                        button.setIcon(QIcon(pix(square_icon(image) if getattr(button, "icon_fit", False) else image)))
                 for grid in self.findChildren(Tiles) + self.findChildren(MinionGrid):
                     grid.update()
                 for panel in self.findChildren(Panel):
@@ -691,18 +738,22 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
     def apply_style(self):
         self.setAttribute(Qt.WA_StyledBackground)
         colours = ui.THEMES[ui.THEME]
-        self.setStyleSheet(themes.app_style(colours, self.make_arrow(colours["MUTED"])))
+        self.setStyleSheet(themes.app_style(colours, self.make_arrow(colours["MUTED"]),
+                                            self.make_arrow(colours["MUTED"], True)))
 
-    def make_arrow(self, colour):
-        # drop-down arrow in the theme colour, saved once per colour
-        path = get_path("arrows", f"arrow_{colour.strip('#')}.png")
+    def make_arrow(self, colour, up=False):
+        # drop-down arrow in the theme colour, saved once per colour; up = list open
+        path = get_path("arrows", f"arrow_{'up_' if up else ''}{colour.strip('#')}.png")
         if not os.path.exists(path):
             picture = QPixmap(20, 12)
             picture.fill(Qt.transparent)
             painter = QPainter(picture)
             painter.setRenderHint(QPainter.Antialiasing)
             painter.setPen(QPen(QColor(colour), 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            painter.drawPolyline([QPoint(3, 3), QPoint(10, 9), QPoint(17, 3)])
+            if up:
+                painter.drawPolyline([QPoint(3, 9), QPoint(10, 3), QPoint(17, 9)])
+            else:
+                painter.drawPolyline([QPoint(3, 3), QPoint(10, 9), QPoint(17, 3)])
             painter.end()
             os.makedirs(os.path.dirname(path), exist_ok=True)
             picture.save(path)

@@ -974,7 +974,6 @@ def get_all_items(player, museum):
         "ender_chest": decode(inventory.get("ender_chest_contents")),
         "accessories": decode(bags.get("talisman_bag")),
         "personal_vault": decode(inventory.get("personal_vault_contents")),
-        "fishing_bag": decode(bags.get("fishing_bag")),
         "potion_bag": decode(bags.get("potion_bag")),
         "sacks_bag": decode(bags.get("sacks_bag")),
         "candy_inventory": decode(shared.get("candy_inventory_contents")),

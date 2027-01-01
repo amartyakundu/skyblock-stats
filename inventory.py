@@ -164,7 +164,7 @@ def get_storage_data(player):
     bag_contents = inventory.get("bag_contents") or {}
     bags = []
     for name, key in (("Accessory Bag", "talisman_bag"), ("Potion Bag", "potion_bag"),
-                      ("Quiver", "quiver"), ("Fishing Bag", "fishing_bag"), ("Sacks Bag", "sacks_bag")):
+                      ("Quiver", "quiver"), ("Sacks Bag", "sacks_bag")):
         data = get_contents(bag_contents.get(key))
         if data:
             slots = get_slots(data)

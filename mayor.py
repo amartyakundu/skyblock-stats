@@ -72,6 +72,12 @@ def read_election(election):
             "election": read_candidates(election.get("current"))}
 
 
+def get_head_ids(name):
+    # NEU item ids with a mayor's head: normal mayors, then the special ones (Jerry, Scorpius, Derpy)
+    key = name.upper().replace(" ", "_")
+    return [key + "_MAYOR_MONSTER", key + "_SPECIAL_MAYOR_MONSTER"]
+
+
 def time_left(seconds):
     # 4d 14h / 3h 20m / 12m
     seconds = max(0, int(seconds))

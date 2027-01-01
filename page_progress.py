@@ -12,9 +12,11 @@ class ProgressPages:
         controls = box(content, True)
         pages = PageStack()
         content.addWidget(pages)
+        controls.addStretch()
         previous = action(controls, "‹ Previous", lambda: turn(-1))
         number = label(controls, "")
         following = action(controls, "Next ›", lambda: turn(1))
+        controls.addStretch()
 
         def turn(step):
             pages.setCurrentIndex(pages.currentIndex()+step)

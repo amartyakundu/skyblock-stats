@@ -1,9 +1,10 @@
 # Widgets and layout helpers shared by the window and its pages
+import math
 import random
 from pathlib import Path
 from PIL import Image
 from PySide6.QtCore import Qt, QRect, QPoint, QPropertyAnimation, QEasingCurve, QThread, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontMetrics, QLinearGradient
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont, QFontMetrics, QLinearGradient
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout, QProgressBar, QSizePolicy,
     QLayout
@@ -11,8 +12,9 @@ from PySide6.QtWidgets import (
 import time
 import startscreen
 import qt_pages as ui
+from minions import ROMAN
 from qt_widgets import Reveal, pix, fade_out
-from PySide6.QtCore import QTimer, QRectF, QSize
+from PySide6.QtCore import QTimer, QRectF, QSize, QPointF
 from formatting import format_money
 from textures import TextureLoader, CACHE_FOLDER, get_head_file, render_head, LARGE_HEAD_SIZE
 from sizes import FONT_BODY, FONT_MEDIUM, FONT_TITLE
@@ -284,7 +286,7 @@ class MinionGrid(QWidget):
             self.host.tip(None)
             return
         item = self.entries[index]
-        tiers = ", ".join(map(str, sorted(item["crafted"]))) or "None"
+        tiers = ", ".join(ROMAN[tier] for tier in sorted(item["crafted"])) or "None"
         self.host.tip({"name": item["name"], "lore": ["Crafted tiers  §a" + tiers]}, event)
 
     def leaveEvent(self, event):
@@ -305,6 +307,10 @@ class MinionGrid(QWidget):
         pitch = round(step * scale)
         pip_width = pitch - round(3 * scale)
         pip_height = round(20 * scale)
+        # roman tier numbers: font shrunk until the widest one fits a pip
+        pip_font = QFont(painter.font())
+        while pip_font.pointSizeF() > 6 and QFontMetrics(pip_font).horizontalAdvance("VIII") > step - 5:
+            pip_font.setPointSizeF(pip_font.pointSizeF() - 0.5)
         for index, item in enumerate(self.entries):
             col, row = divmod(index, self.rows)
             x, y = col * width, row * 40
@@ -331,8 +337,11 @@ class MinionGrid(QWidget):
                 painter.setBrush(color)
                 painter.drawRoundedRect(rect, 4, 4)
                 if step >= 22:
+                    painter.save()
+                    painter.setFont(pip_font)
                     painter.setPen(QColor(ui.ACCENT_TEXT if filled else ui.MUTED))
-                    painter.drawText(rect, Qt.AlignCenter, str(tier))
+                    painter.drawText(rect, Qt.AlignCenter, ROMAN[tier])
+                    painter.restore()
 
 
 def animation(widget, prop):
@@ -546,8 +555,90 @@ class ChipButton(QPushButton):
 def action(layout, title, callback):
     button = QPushButton(title)
     button.clicked.connect(lambda: callback())
+    # only as wide as its text, so the hover highlight never stretches across the row
+    button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+    button.setFocusPolicy(Qt.NoFocus)
     layout.addWidget(button)
     return button
+
+
+THEME_ICON = 16    # px, sun and moon on the theme button
+
+
+def head_holder(layout):
+    # small picture next to a top bar label (mayor faces), hidden until it loads
+    holder = QLabel()
+    holder.head_name = None
+    holder.hide()
+    layout.addWidget(holder)
+    return holder
+
+
+class ThemeButton(QPushButton):
+    # light / dark switch: a painted gold sun, a slash and a blue moon (font glyphs turn into emoji)
+    def __init__(self):
+        super().__init__("")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def sizeHint(self):
+        return QSize(THEME_ICON * 2 + 46, max(super().sizeHint().height(), THEME_ICON + 14))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)         # background + hover from the stylesheet
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        size = THEME_ICON
+        middle = self.height() / 2
+        sun = QPointF(12 + size / 2, middle)
+        # sun: a disc with 8 short rays
+        p.setPen(QPen(QColor(ui.GOLD), 1.6, Qt.SolidLine, Qt.RoundCap))
+        for ray in range(8):
+            angle = math.radians(ray * 45)
+            inner, outer = size * 0.36, size * 0.5
+            p.drawLine(QPointF(sun.x() + math.cos(angle) * inner, sun.y() + math.sin(angle) * inner),
+                       QPointF(sun.x() + math.cos(angle) * outer, sun.y() + math.sin(angle) * outer))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ui.GOLD))
+        p.drawEllipse(sun, size * 0.24, size * 0.24)
+        # slash between them
+        p.setPen(QPen(QColor(ui.MUTED), 1.4, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(self.width() / 2 + 3, middle - size * 0.4), QPointF(self.width() / 2 - 3, middle + size * 0.4))
+        # moon: a disc with a smaller one cut out of its top right
+        moon = QPointF(self.width() - 12 - size / 2, middle)
+        disc = QPainterPath()
+        disc.addEllipse(moon, size * 0.42, size * 0.42)
+        bite = QPainterPath()
+        bite.addEllipse(QPointF(moon.x() + size * 0.22, moon.y() - size * 0.16), size * 0.34, size * 0.34)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ui.BLUE))
+        p.drawPath(disc.subtracted(bite))
+
+
+class Arrow(QWidget):
+    # small painted triangle: right when closed, down when open, always centred on the text line
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.open = False
+        self.setFixedSize(12, 13)
+
+    def set_open(self, opened):
+        self.open = opened
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ui.MUTED))
+        # drawn in the top 12 px: text caps sit above the label's middle
+        w, h = self.width(), 12
+        if self.open:
+            points = [QPoint(1, 3), QPoint(w - 1, 3), QPoint(w // 2, h - 2)]
+        else:
+            points = [QPoint(3, 1), QPoint(w - 2, h // 2), QPoint(3, h - 1)]
+        p.drawPolygon(points)
 
 
 class PageStack(QWidget):

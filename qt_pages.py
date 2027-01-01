@@ -153,8 +153,8 @@ STAT_ORDER = ["Defense", "Health", "Heat Resistance", "Cold Resistance", "True D
 INVENTORY_SECTIONS = [
     ("Inventory", "CHEST"), ("Backpack", "JUMBO_BACKPACK"), ("Ender Chest", "ENDER_CHEST"),
     ("Personal Vault", "IRON_CHEST"), ("Accessory Bag", "BAG_OF_GOLD"),
-    ("Potion Bag", "GOD_POTION_2"), ("Fishing Bag", "LARGE_BAIT_SACK"), ("Quiver", "ARROW"),
-    ("Sacks", "LARGE_ENCHANTED_MINING_SACK"), ("Wardrobe", "ARMOR_STAND"),
+    ("Potion Bag", "GOD_POTION_2"), ("Quiver", "ARROW"),
+    ("Sacks Bag", "LARGE_ENCHANTED_COMBAT_SACK"), ("Sacks", "LARGE_ENCHANTED_MINING_SACK"), ("Wardrobe", "ARMOR_STAND"),
     ("Rift Inventory", "RIFT_PRISM"), ("Rift Ender Chest", "ENDER_CHEST"),
 ]
 
@@ -295,6 +295,13 @@ SKILL_ITEMS = {      # vanilla item drawn next to each skill
     "Foraging": "oak_sapling", "Fishing": "fishing_rod", "Enchanting": "enchanting_table",
     "Alchemy": "brewing_stand", "Carpentry": "crafting_table", "Runecrafting": "magma_cream",
     "Social": "emerald", "Taming": "bone", "Hunting": "bow",
+}
+NAV_ITEMS = {        # picture next to each sidebar page: vanilla item name, or a SkyBlock id (UPPER CASE) for a head
+    "Overview": "player_head", "Loadouts": "diamond_chestplate", "Inventory": "chest",
+    "Accessories": "totem_of_undying", "Pets": "bone", "Dungeons": "skeleton_skull",
+    "Slayer": "golden_sword", "Collections": "item_frame", "Minions": "COBBLESTONE_GENERATOR_1", "Farming": "golden_hoe",
+    "Forge": "lava_bucket", "Craft": "crafting_table", "Bits": "cookie", "Auction House": "gold_ingot",
+    "Compare": "comparator",
 }
 STAT_ITEMS = {"networth": "gold_ingot", "purse": "gold_nugget", "bank": "chest",
               "magical_power": "amethyst_shard"}

@@ -3,8 +3,13 @@ import time
 from PySide6.QtCore import QTimer
 from html import escape
 import textwrap
+
+MAYOR_HEAD = 20    # px, about the height of the top bar's text
 from api import FRESH_FOR, load_mayor, update_data_files
-from mayor import time_left
+from mayor import get_head_ids, time_left
+from crafting import get_skin_url
+from textures import HEAD_ICON_SIZE
+from qt_widgets import pix
 import updater
 from units import MINUTE_MS
 from version import VERSION
@@ -175,6 +180,7 @@ class UpdateBar:
             self.mayor_retry.start(MINUTE_MS)
             return
         self.mayor_label.setText(f"Mayor {self.mayor['name']}  ·  {time_left(left)}")
+        self.show_head(self.mayor_head, self.mayor["name"])
         lines = [f"<b>Mayor {escape(self.mayor['name'])}</b>"]
         lines += [perk(name, text) for name, text in self.mayor["perks"]]
         minister = self.mayor["minister"]
@@ -185,6 +191,28 @@ class UpdateBar:
         self.mayor_label.hover_item = {"html": "<br>".join(lines)}
         self.mayor_label.show()
         self.show_election()
+
+    def show_head(self, holder, name):
+        # mayor's face next to their name; skin from item_skins.json, hidden when NEU has none
+        if holder.head_name == name:
+            return
+        holder.head_name = name
+        skin = None
+        for item_id in get_head_ids(name):
+            skin = skin or get_skin_url(item_id)
+        if not skin:
+            holder.hide()
+            return
+        def loaded(image, error):
+            if image is None or holder.head_name != name:
+                return
+            ratio = holder.devicePixelRatioF()
+            picture = pix(image).scaled(round(MAYOR_HEAD * ratio), round(MAYOR_HEAD * ratio))
+            picture.setDevicePixelRatio(ratio)
+            holder.setPixmap(picture)
+            holder.show()
+        # wait=True: draws from the real skin, not a blank that fills in later
+        self.background(lambda: self.textures.make_head_icon(skin, wait=True, size=HEAD_ICON_SIZE), loaded)
 
     def show_election(self):
         # "Election: Aatrox 62%" with every candidate's votes and perks in a hover box
@@ -197,6 +225,7 @@ class UpdateBar:
             self.load_mayor()                # fresh vote counts
         leader = election["candidates"][0]
         self.election_label.setText(f"Election: {leader['name']} {leader['share']:.0%}")
+        self.show_head(self.election_head, leader["name"])
         lines = [f"<b>Election, year {election['year']}</b>"]
         for place, candidate in enumerate(election["candidates"], 1):
             lines.append(f"{place}. <b>{escape(candidate['name'])}</b>  {candidate['votes']:,} votes  ({candidate['share']:.1%})")

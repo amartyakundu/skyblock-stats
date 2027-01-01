@@ -2,7 +2,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget, QFrame, QPushButton, QHBoxLayout
 import qt_pages as ui
-from qt_widgets import Panel, Switch, Reveal, pix
+from qt_widgets import Panel, Switch, Reveal, pix, square_icon
+from PySide6.QtCore import QSize
 from PySide6.QtGui import QIcon
 from formatting import format_money
 from sizes import FONT_BODY, FONT_LARGE, FONT_MEDIUM, FONT_SMALL, FONT_STAT, FONT_TITLE
@@ -10,6 +11,13 @@ from qt_parts import (
     tint, Grid, LoadoutPills, Tiles, box, themed, label, POWDER_COLOURS, card, action, PageStack, fit_pages,
     get_recomb_text
 )
+
+from inventory import ENDER_CHEST_PAGE
+
+# one screen of a big section holds one inventory's worth (same as an ender chest page)
+PAGE_SLOTS = ENDER_CHEST_PAGE
+# wardrobe sets on one screen, same as one wardrobe page in-game
+WARDROBE_PER_PAGE = 9
 
 
 class ItemPages:
@@ -33,9 +41,11 @@ class ItemPages:
         controls = box(content, True)
         pages = PageStack()
         content.addWidget(pages)
+        controls.addStretch()
         previous = action(controls, "‹ Previous", lambda: turn(-1))
         number = label(controls, "")
         following = action(controls, "Next ›", lambda: turn(1))
+        controls.addStretch()
 
         def turn(step):
             pages.setCurrentIndex(pages.currentIndex()+step)
@@ -316,7 +326,7 @@ class ItemPages:
         right.addStretch()
         self.choices = {}
         names = ["Inventory", "Backpack", "Ender Chest", "Personal Vault", "Accessory Bag",
-                 "Potion Bag", "Fishing Bag", "Quiver", "Sacks Bag", "Sacks", "Wardrobe",
+                 "Potion Bag", "Quiver", "Sacks Bag", "Sacks", "Wardrobe",
                  "Rift Inventory", "Rift Ender Chest"]
         for name in dict.fromkeys(names + list(self.pages)):
             button = QPushButton(name)
@@ -325,7 +335,9 @@ class ItemPages:
             icon = self.item_icons["inventory_menu"].get(dict(ui.INVENTORY_SECTIONS).get(name))
             if icon:
                 button.icon_image = icon
-                button.setIcon(QIcon(pix(icon)))
+                button.icon_fit = True
+                button.setIcon(QIcon(pix(square_icon(icon))))
+            button.setIconSize(QSize(18, 18))
             button.setEnabled(any(slots for title, slots in self.pages.get(name, [])))
             button.clicked.connect(lambda checked, n=name: self.select(n))
             self.choices[name] = button
@@ -346,25 +358,49 @@ class ItemPages:
         if self.viewer.width() != self.inventory_width:
             self.select(self.inventory_name, False, self.bag_index)
 
-    def bag_controls(self, content, pages, count, width):
-        total = len(pages)
-        start = self.bag_index // count * count
-        end = min(start + count, total)
+    def get_tile_step(self, width):
+        # tile size of the Inventory section, shared by every section so they all match
+        pages = self.pages.get("Inventory", [])
+        rows = sum((len(slots) + 8) // 9 for title, slots in pages if slots) or 4
+        headings = sum(1 for title, slots in pages if title)
+        tall = self.viewer.least.sizeHint().height() if self.viewer.least else 0
+        room = tall - 70 - headings * 28 - len(pages) * 12
+        return max(62, min(100, room // rows if room > 0 else 100, width // 9))
+
+    def get_view_pages(self, name, pages):
+        # sections cut into screens of one inventory each (45 slots, or 9 wardrobe sets)
+        if name == "Backpack" or name.endswith("Ender Chest"):
+            return [[page] for page in pages]
+        if name == "Wardrobe":
+            return [pages[i:i + WARDROBE_PER_PAGE] for i in range(0, len(pages), WARDROBE_PER_PAGE)] or [[]]
+        if sum(len(slots) for title, slots in pages) <= PAGE_SLOTS:
+            return [pages]
+        screens = []
+        for title, slots in pages:
+            parts = [slots[i:i + PAGE_SLOTS] for i in range(0, len(slots), PAGE_SLOTS)] or [[]]
+            for number, part in enumerate(parts):
+                heading = f"{title}   ({number + 1} / {len(parts)})" if len(parts) > 1 and title else title
+                screens.append([(heading, part)])
+        return screens
+
+    def page_controls(self, content, name, total):
+        # Previous / Page x of y / Next, plus the numbered bag buttons on Backpack
         row = box(content, True)
         row.addStretch()
-        previous = action(row, "Previous", lambda: self.select("Backpack", True, start - count))
-        previous.setEnabled(start > 0)
-        label(row, f"{start + 1}-{end} of {total}")
-        forward = action(row, "Next", lambda: self.select("Backpack", True, end))
-        forward.setEnabled(end < total)
+        previous = action(row, "Previous", lambda: self.select(name, True, self.bag_index - 1))
+        previous.setEnabled(self.bag_index > 0)
+        label(row, f"{'Backpack' if name == 'Backpack' else 'Page'} {self.bag_index + 1} of {total}")
+        forward = action(row, "Next", lambda: self.select(name, True, self.bag_index + 1))
+        forward.setEnabled(self.bag_index < total - 1)
         row.addStretch()
-        bags = self.p["storage"]["backpacks"]
+        if name != "Backpack":
+            return
         numbers = box(content, True)
         numbers.addStretch()
-        for i, bag in enumerate(bags):
+        for i, bag in enumerate(self.p["storage"]["backpacks"]):
             button = action(numbers, str(bag["number"]), lambda n=i: self.select("Backpack", True, n))
             button.setCheckable(True)
-            button.setChecked(start <= i < end)
+            button.setChecked(i == self.bag_index)
             icon = self.icons.get(id(bag["icon"]))
             if icon:
                 button.icon_image = icon
@@ -374,15 +410,13 @@ class ItemPages:
             else:
                 button.setToolTip(bag["name"])
         numbers.addStretch()
-        numbers.frame.setVisible(numbers.minimumSize().width() <= width)
-        return pages[start:end]
+        numbers.frame.setVisible(numbers.minimumSize().width() <= self.inventory_width - 38)
 
     def select(self, name, fade=True, chosen=0):
         self.pinned = False
         self.tip(None)
         self.inventory_name = name
         self.inventory_width = self.viewer.width()
-        self.bag_index = chosen
         width = max(90, self.inventory_width - 38)
         for key, button in self.choices.items():
             button.setChecked(key == name)
@@ -391,54 +425,47 @@ class ItemPages:
         if note:
             label(content, note, FONT_BODY, "MUTED", wrap=True)
         pages = self.pages.get(name, [])
-        count = 1
         columns = 9
         if name == "Wardrobe":
             equipped = self.p["storage"]["equipped"]
             if equipped:
                 label(content, f"Equipped set: {equipped}", FONT_BODY, "ACCENT")
-            count = max(1, (width + 10) // 72)
             columns = 1
-        elif name == "Backpack" or name.endswith("Ender Chest"):
-            count = max(1, (width + 10) // 568)
-            if name == "Backpack" and pages:
-                pages = self.bag_controls(content, pages, count, width)
-        elif name in ("Accessory Bag", "Sacks", "Sacks Bag"):
-            columns = max(1, width // 62)
         if not any(slots for title, slots in pages):
             label(content, "No items available", FONT_MEDIUM, "MUTED")
-        step = 62
-        if count == 1 and columns == 9 and name not in ("Backpack", "Accessory Bag", "Sacks", "Sacks Bag") \
-                and not name.endswith("Ender Chest"):
-            # small sections: grow the tiles to fill the card next to the list
-            rows = sum((len(slots) + 8) // 9 for title, slots in pages if slots)
-            headings = sum(1 for title, slots in pages if title) + (1 if note else 0)
-            tall = self.viewer.least.sizeHint().height() if self.viewer.least else 0
-            room = tall - 70 - headings * 28 - len(pages) * 12
-            if rows:
-                step = max(62, min(100, room // rows, width // 9))
-        for start in range(0, len(pages), count):
-            group = pages[start:start + count]
+        step = self.get_tile_step(width)
+        screens = self.get_view_pages(name, pages)
+        self.bag_index = max(0, min(chosen, len(screens) - 1))
+        if len(screens) > 1:
+            self.page_controls(content, name, len(screens))
+        group = screens[self.bag_index]
+        # wardrobe sets side by side, every other page on its own row
+        lines = [group] if name == "Wardrobe" else [[page] for page in group]
+        for line in lines:
             row = box(content, True)
             row.addStretch()
-            for title, slots in group:
-                block = box(row)
-                size = min(columns * step, (width + 10) // len(group) - 10)
-                if name in ("Accessory Bag", "Sacks", "Sacks Bag") and slots:
-                    size = min(size, len(slots) * 62)
-                block.frame.setFixedWidth(size)
-                color = "MUTED"
-                if name == "Wardrobe" and title == str(self.p["storage"]["equipped"]):
-                    title += " *"
-                    color = "ACCENT"
-                if title:
-                    heading = label(block, title, FONT_BODY, color, True, True)
-                    heading.setAlignment(Qt.AlignCenter)
-                if slots:
-                    tiles = Tiles(self, slots, columns)
-                    tiles.step = step
-                    tiles.measure_tiles(size)
-                    block.addWidget(tiles)
-                block.addStretch()
+            self.draw_section_row(row, name, line, columns, step, width)
             row.addStretch()
         self.viewer.change(content.frame, fade=fade)
+
+    def draw_section_row(self, row, name, group, columns, step, width):
+        for title, slots in group:
+            block = box(row)
+            size = columns * step
+            if name == "Wardrobe":
+                size = min(size, (width + 10) // max(1, len(group)) - 10)
+            block.frame.setFixedWidth(size)
+            color = "MUTED"
+            if name == "Wardrobe" and title == str(self.p["storage"]["equipped"]):
+                title += " *"
+                color = "ACCENT"
+            if title:
+                heading = label(block, title, FONT_BODY, color, True, True)
+                heading.setAlignment(Qt.AlignCenter)
+            if slots:
+                tiles = Tiles(self, slots, columns)
+                tiles.step = step
+                tiles.measure_tiles(size)
+                block.addWidget(tiles)
+            block.addStretch()
+

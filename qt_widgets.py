@@ -1,5 +1,6 @@
 from sizes import FONT_BODY
 import html
+from PIL import Image
 from PySide6.QtCore import Qt, QCoreApplication, QEvent, QRectF, QPointF, QVariantAnimation, QEasingCurve, QPoint, QSize, QTimer
 from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF, QPainter, QPicture, QPen, QColor, QPixmap, QImage
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget, QLabel, QPushButton, QSizePolicy, QGraphicsOpacityEffect
@@ -15,6 +16,19 @@ MASTER_SYMBOLS = {number: symbol for symbol, number in MASTER_STAR_SYMBOLS.items
 def pix(image):
     rgba = image.convert("RGBA")
     return QPixmap.fromImage(QImage(rgba.tobytes(), *rgba.size, QImage.Format_RGBA8888))
+
+
+def square_icon(image):
+    # empty border cut off and the picture grown back to full size, so every menu icon looks the same size
+    rgba = image.convert("RGBA")
+    bounds = rgba.getchannel("A").getbbox()
+    if not bounds:
+        return rgba
+    picture = rgba.crop(bounds)
+    side = max(picture.size)
+    canvas = Image.new("RGBA", (side, side))
+    canvas.paste(picture, ((side - picture.width) // 2, (side - picture.height) // 2))
+    return canvas.resize(rgba.size, Image.NEAREST)
 
 
 def star_text(item):
@@ -253,15 +267,17 @@ class Switch(QPushButton):
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         if self.underMouse():
+            # highlight sized to the switch + its label, not the whole grid cell
+            width = min(self.width(), self.sizeHint().width())
             p.setBrush(QColor(ui.blend(ui.BACKGROUND, ui.FAINT, 0.35)))
-            p.drawRoundedRect(self.rect(), 8, 8)
+            p.drawRoundedRect(QRectF(0, 0, width, self.height()), 8, 8)
         y = self.height() // 2
-        p.setBrush(QColor(ui.blend(ui.FAINT, ui.ACCENT, self.position)))
+        p.setBrush(QColor(ui.blend(ui.MUTED, ui.ACCENT, self.position)))
         p.drawRoundedRect(9, y-9, 34, 18, 9, 9)
         p.setBrush(QColor(ui.CARD))
         p.drawEllipse(QPointF(18+16*self.position, y), 7, 7)
         p.setFont(self.bold_font() if self.position > 0.5 else self.font())
-        p.setPen(QColor(ui.blend(ui.MUTED, ui.ACCENT, self.position)))
+        p.setPen(QColor(ui.blend(ui.TEXT, ui.ACCENT, self.position)))
         p.drawText(self.rect().adjusted(54, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, self.text())
 
     def enterEvent(self, event):
@@ -326,8 +342,14 @@ class Reveal(QWidget):
         # content hangs from the bottom edge, so it slides out from behind the card above
         self.setFixedHeight(int(height))
         # settle every layout up to the page now, so sections below move in the
-        # same frame instead of being painted over for a frame
-        for _ in range(3):
+        # same frame instead of being painted over for a frame; one round per level,
+        # or a parent that hasn't resized yet squashes the rows or pushes them down
+        depth = 1
+        parent = self.parentWidget()
+        while parent and not isinstance(parent, QAbstractScrollArea):
+            depth += 1
+            parent = parent.parentWidget()
+        for _ in range(depth):
             QCoreApplication.sendPostedEvents(None, QEvent.LayoutRequest)
         for child in self.children():
             if isinstance(child, QWidget):

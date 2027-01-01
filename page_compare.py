@@ -9,7 +9,7 @@ from formatting import format_money
 import compare
 from Main import get_museum_member
 from sizes import FONT_BIG, FONT_BODY, FONT_HEADING, FONT_MEDIUM, FONT_SMALL, FONT_STAT, FONT_TITLE
-from qt_parts import Tiles, box, colour, themed, label, ClickRow, clear_layout, card, action
+from qt_parts import Tiles, box, colour, themed, label, ClickRow, clear_layout, card, action, Arrow
 
 
 class ComparePage:
@@ -277,13 +277,15 @@ class ComparePage:
         else:
             count = len(row["differences"])
             label(middle, f"{count} difference{'s' if count != 1 else ''}", FONT_BODY, "TEXT", True)
+        # arrow right after the count, not at the far edge
+        middle.addSpacing(8)
+        arrow = Arrow()
+        middle.addWidget(arrow, 0, Qt.AlignVCenter)
         middle.addStretch()
         self.compare_piece(layout, row["theirs"], pets, True)
-        arrow = label(layout, "" if row["same"] else "▸", FONT_MEDIUM, "MUTED", True)
-        arrow.setFixedWidth(14)
         if row["same"] or opened:
             line.setCursor(Qt.ArrowCursor)
-            arrow.setText("")
+            arrow.hide()
         if row["same"]:
             return
         if opened:
@@ -304,7 +306,7 @@ class ComparePage:
         def toggle():
             opening = not drawer.open
             drawer.change(inner.frame, opening)
-            arrow.setText("▾" if opening else "▸")
+            arrow.set_open(opening)
         line.clicked = toggle
 
     def compare_diff_table(self, parent, differences):
