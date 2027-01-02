@@ -1,9 +1,9 @@
 {
- "updated": 1798811105,
+ "updated": 1798892516,
  "files": {
   "minions.json": "d2aea7ab00817e9591b5411a18f255aad5340a793193832c50edad28ac07d805",
   "forge_recipes.json": "23c129011ca44f8fd498ce1bbe014c08a0896f7808c8219818f23c4d8d161bfa",
-  "craft_recipes.json": "f4ff6f4c5778438d192459e87f1bd53a5136562d9c238fc5043b82b6f65f71b3",
+  "craft_recipes.json": "748ef0aa9a8cad9a45194b74e9efe8e29f0589e4213690df1baef668c866ce89",
   "item_sources.json": "7599c6e259b734b538e8b81d211fc5ce85fee8ac0787d6b5d5f9e41dad05508f",
   "bits_shop.json": "fb63a8bec1aa0113e159e2637c6149fc50839be681ed3cd841a4c40c28c97f77",
   "item_skins.json": "d42e1295f16d5e6475f881ed718f1775123f0d6c70ca72298504a3da3ecdbf92",
