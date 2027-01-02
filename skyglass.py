@@ -18,6 +18,7 @@ from PIL import Image
 
 NAV_ICON = 18    # px, sidebar pictures, same as the Inventory list
 RESET_GAP = 14   # px between the mayor / election text and the daily reset countdown
+MAX_WIDGET_SIZE = 16777215    # Qt's "no limit" for widget sizes
 import themes
 from qt_widgets import Panel, Switch, Reveal, pix, lore, fade_out, play, square_icon
 from PySide6.QtCore import QTimer
@@ -42,6 +43,7 @@ from page_items import ItemPages
 from page_progress import ProgressPages
 from page_compare import ComparePage
 from page_farming import FarmingPage
+from page_mining import MiningPage
 from page_auctions import AuctionPage
 from page_money import MoneyPages
 from window_updates import UpdateBar
@@ -103,7 +105,7 @@ def configure_size(settings):
     return size
 
 
-class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, ComparePage, FarmingPage, AuctionPage,
+class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, ComparePage, FarmingPage, MiningPage, AuctionPage,
              MoneyPages, UpdateBar):
     start_size = 100
     status = Signal(str)
@@ -156,6 +158,7 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.popup.setTextFormat(Qt.RichText)
         self.popup.setStyleSheet(f"background:{ui.TOOLTIP_BACKGROUND};color:white;border:2px solid {ui.TOOLTIP_BORDER};padding:9px")
         self.popup.hide()
+        self.popup_width = 0
         self.pinned = False
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -332,6 +335,7 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.build_settings(settings)
         self.build_farming_page()
         self.build_auction_page()
+        self.build_mining_page()
         self.apply_style()
         QApplication.instance().installEventFilter(self)
         QApplication.instance().aboutToQuit.connect(self.stop)
@@ -591,6 +595,9 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.garden = None              # asked again next visit: the api keeps it 5 min, so a refresh is free
         if self.current == "Farming":
             self.show_farming()
+        self.mining = None
+        if self.current == "Mining":
+            self.show_mining()
         icons = self.item_icons
         for key in ("storage", "accessories", "progress"):
             self.icons.update(icons[key])
@@ -809,7 +816,7 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
         self.tip(None)
         self.current = name
         index = 0 if name in ui.SCROLL_PAGES else ["", "Forge", "Craft", "Bits", "Compare", "Settings", "Farming",
-                                                     "Auction House"].index(name)
+                                                     "Auction House", "Mining"].index(name)
         if index != self.deck.currentIndex():
             self.cover(self.deck)
             self.scroll.stop()
@@ -836,6 +843,8 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
             self.show_farming()
         elif name == "Auction House":
             self.redraw_auctions()
+        elif name == "Mining":
+            self.show_mining()
 
     def go_back(self):
         if len(self.history) > 1:
@@ -864,7 +873,16 @@ class Window(QWidget, ui.Pages, SettingsPage, ItemPages, ProgressPages, CompareP
             self.popup.hide()
             return
         text = lore(item)
-        if text != self.popup.text():
+        width = item.get("width", 0)
+        if text != self.popup.text() or width != self.popup_width:
+            # long notes wrap at a set width, item lore keeps its own line breaks
+            self.popup_width = width
+            self.popup.setWordWrap(width > 0)
+            if width:
+                self.popup.setFixedWidth(width)
+            else:
+                self.popup.setMinimumWidth(0)
+                self.popup.setMaximumWidth(MAX_WIDGET_SIZE)
             self.popup.setText(text)
             self.popup.adjustSize()
         point = self.mapFromGlobal(event.globalPosition().toPoint())

@@ -113,7 +113,7 @@ def get_profile_data(profile, uuid, skills_resource, prices=None, items_info=Non
         return {
             "accessories": get_accessories_data(player, items_info, accessory_constants, prices, unlocks),
             "overview": get_profile_overview(profile, player),
-            "skills": get_player_skills(player, skills_resource),
+            "skills": get_player_skills(player, skills_resource, unlocks["collections"], members),
             "dungeons": get_dungeons_data(player.get("dungeons")),
             "slayer": get_slayer_data(player.get("slayer") or {}),
             "armor_and_equipment": get_armor_and_equipment(player),

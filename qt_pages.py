@@ -4,6 +4,7 @@ from minions import get_minions, load_minions
 from inventory import get_slots
 from loadouts import get_loadouts
 from skill_trees import load_trees
+from mining import get_mining_gear, get_picture_ids
 import io
 import time
 import webbrowser
@@ -168,7 +169,7 @@ MENU = [
     ("COMBAT", [("Dungeons", True), ("Slayer", True)]),
     ("PROGRESS", [("Collections", True), ("Minions", True)]),
     # own pages below, the ones above are sections of the scroll page in scroll order
-    ("SKILLS", [("Farming", True)]),
+    ("SKILLS", [("Farming", True), ("Mining", True)]),
     ("MONEY", [("Forge", True), ("Craft", True), ("Bits", True), ("Auction House", True)]),
     ("COMPARE", [("Compare", True)]),
 ]
@@ -296,10 +297,24 @@ SKILL_ITEMS = {      # vanilla item drawn next to each skill
     "Alchemy": "brewing_stand", "Carpentry": "crafting_table", "Runecrafting": "magma_cream",
     "Social": "emerald", "Taming": "bone", "Hunting": "bow",
 }
+CLASS_ITEMS = {      # vanilla item drawn on each dungeon class tile
+    "Healer": "golden_apple", "Mage": "blaze_rod", "Berserk": "iron_sword", "Archer": "bow", "Tank": "iron_chestplate",
+}
+RING_SIZE = 150      # px, Catacombs level ring
+CLASS_COLOUR_NAMES = {"Healer": "PINK", "Mage": "BLUE", "Berserk": "RED", "Archer": "GOLD", "Tank": "LILAC"}
+
+
+def get_class_colour(name):
+    # theme colour for a dungeon class, read now so a theme switch follows
+    return globals().get(CLASS_COLOUR_NAMES.get(name, "TEXT")) or globals()["TEXT"]
+
+
+RING_THICKNESS = 14
 NAV_ITEMS = {        # picture next to each sidebar page: vanilla item name, or a SkyBlock id (UPPER CASE) for a head
     "Overview": "player_head", "Loadouts": "diamond_chestplate", "Inventory": "chest",
     "Accessories": "totem_of_undying", "Pets": "bone", "Dungeons": "skeleton_skull",
     "Slayer": "golden_sword", "Collections": "item_frame", "Minions": "COBBLESTONE_GENERATOR_1", "Farming": "golden_hoe",
+    "Mining": "diamond_pickaxe",
     "Forge": "lava_bucket", "Craft": "crafting_table", "Bits": "cookie", "Auction House": "gold_ingot",
     "Compare": "comparator",
 }
@@ -524,6 +539,18 @@ class Pages:
                     for _, item_id in INVENTORY_SECTIONS
                 }
 
+                # Mining page: best mining gear + pictures for crystals, fossils, corpses, forge items
+                profile_data["mining_gear"] = get_mining_gear(profile_data, items_info)
+                icons["mining"] = {}
+                for group in profile_data["mining_gear"].values():
+                    for item in group:
+                        if item is not None and id(item) not in icons["mining"]:
+                            icons["mining"][id(item)] = self.get_id_icon(item, LARGE_HEAD_SIZE)
+                for item_id in get_picture_ids(member):
+                    if item_id not in icons["mining"]:
+                        icons["mining"][item_id] = self.get_id_icon(self.get_id_display(item_id, items_info),
+                                                                    HEAD_ICON_SIZE)
+
             icons["slayer"] = {boss: head(texture) for boss, texture in SLAYER_HEADS.items()}
             bosses = [boss_head(*entry) for entry in DUNGEON_BOSS_HEADS]
             icons["dungeons"] = {"normal_floors": bosses, "master_floors": bosses[1:]}  # boss heads
@@ -535,6 +562,7 @@ class Pages:
                 except Exception:
                     return None             # pack missing: the card just has no picture
             icons["skills"] = {skill: model(name) for skill, name in SKILL_ITEMS.items()}
+            icons["classes"] = {name: model(item) for name, item in CLASS_ITEMS.items()}
             icons["stats"] = {stat: model(name) for stat, name in STAT_ITEMS.items()}
 
             result = ("ok", (profile_data, icons, skyblock_data, selected_profile.get("profile_id")))
@@ -1509,6 +1537,12 @@ class Pages:
 
     def get_skill_tooltip(self, skill):
         lore = [f"§7Level: §a{skill['level']}§7/§a{skill['max_level']}", ""]
+        if skill.get("capped"):
+            lore += [f"§cStuck at the level cap ({skill['cap']})", "§7You have the XP for more levels, but the",
+                     "§7cap has to be raised first. " + skill["cap_hint"] + ".",
+                     f"§7XP past the cap: §e{format_money(skill['overflow_xp'])}", ""]
+        elif skill.get("cap", skill["max_level"]) < skill["max_level"]:
+            lore += [f"§7Level cap: §a{skill['cap']}§7. " + skill["cap_hint"] + ".", ""]
         if skill["level"] >= skill["max_level"]:
             lore += ["§b§lMAX LEVEL", f"§7Overflow XP: §e{format_money(skill['overflow_xp'])}"]
         else:
@@ -1518,13 +1552,14 @@ class Pages:
                 lore.append(f"§7To Level {skill['level'] + 1}: §e{skill['current_xp'] / needed * 100:.1f}%")
         return {"name": skill["name"], "rarity": None, "lore": lore}
 
-    def draw_skill_tree(self, panel, width, tree, changed=()):
+    def draw_skill_tree(self, panel, width, tree, changed=(), origin=(0, 0)):
         # HotM / HotF grid like in-game: one square per perk, lines join neighbours
+        # origin: top-left corner on the panel (the Mining page draws it inside a card)
         px = panel.px
         cell, gap = px(40), px(10)
         step = cell + gap
-        left = (width - (tree["width"] * step - gap)) / 2
-        top = px(6)
+        left = origin[0] + (width - (tree["width"] * step - gap)) / 2
+        top = origin[1] + px(6)
         spots = {}
         for perk in tree["perks"]:
             spots[perk["x"], perk["y"]] = perk
@@ -1677,20 +1712,10 @@ class Pages:
             self.show_message("No dungeon data available.")
             return
 
-        selected_class = dungeons.get("selected_class")
-        secrets = dungeons.get("secrets")
-
-        def draw_catacombs(panel, width):
-            px = panel.px
-            y = self.draw_stat_row(panel, px(16), 0, width - px(32), [
-                ("Selected Class", selected_class.title() if selected_class else "None"),
-                ("Secrets Found", f"{secrets:,}" if secrets is not None else "Unavailable"),
-            ])
-            return self.draw_level_bar(panel, px(16), y + px(4), width - px(32), dungeons["catacombs"]) + px(8)
-
-        self.add_panel(self.add_card("Catacombs", outline=True), draw_catacombs)
+        self.add_panel(self.add_card("Catacombs", outline=True),
+                       lambda panel, width: self.draw_catacombs_card(panel, width, dungeons))
         self.add_panel(self.add_card("Classes", outline=True),
-                       lambda panel, width: self.draw_level_grid(panel, width, dungeons["class_levels"]))
+                       lambda panel, width: self.draw_class_tiles(panel, width, dungeons))
 
         for title, key in (("Floor Completions", "normal_floors"),
                            ("Master Mode Completions", "master_floors")):
@@ -1703,6 +1728,129 @@ class Pages:
                            lambda panel, width, stats=stats, tooltips=tooltips, heads=heads, key=key:
                            self.draw_stat_row(panel, panel.px(16), 0, width - panel.px(32), stats,
                                               tooltips, heads, boxes=FLOOR_OUTLINES[key]) + panel.px(8))
+
+    def get_fraction_level(self, level_data):
+        # 39 + 7.86M / 12M -> 39.66
+        if level_data["level"] >= level_data["max_level"] or not level_data["xp_needed"]:
+            return float(level_data["level"])
+        return level_data["level"] + level_data["current_xp"] / level_data["xp_needed"]
+
+    def draw_level_ring(self, panel, x, y, size, level_data, colour, caption):
+        # progress ring with the level in the middle, XP to go under it
+        px = panel.px
+        maxed = level_data["level"] >= level_data["max_level"]
+        fill = 1 if maxed else self.get_fraction_level(level_data) - level_data["level"]
+        scale = panel.devicePixelRatioF()
+        ring = make_donut([fill, 1 - fill], [ACCENT if maxed else colour, BAR_BACKGROUND],
+                          round(size * scale), round(px(RING_THICKNESS) * scale))
+        panel.picture(x, y, ring, size)
+        middle_x, middle_y = x + size / 2, y + size / 2
+        panel.text(middle_x, middle_y - px(8), str(level_data["level"]), ACCENT if maxed else TEXT, size=FONT_HERO,
+                   bold=True, anchor="center")
+        panel.text(middle_x, middle_y + px(22), caption, MUTED, size=FONT_SMALL, anchor="center")
+        if maxed:
+            xp_text = f"MAX  ·  {format_money(level_data['overflow_xp'])} overflow"
+        else:
+            xp_text = f"{format_money(level_data['current_xp'])} / {format_money(level_data['xp_needed'])} XP"
+        panel.text(middle_x, y + size + px(16), xp_text, MUTED, size=FONT_SMALL, anchor="center")
+        panel.hover_box(x, y, x + size, y + size + px(26), self.get_skill_tooltip(level_data))
+        return y + size + px(30)
+
+    def draw_catacombs_card(self, panel, width, dungeons):
+        # ring for the Catacombs level, coloured stat tiles beside it (under it when narrow)
+        px = panel.px
+        left, right = px(16), width - px(16)
+        size = px(RING_SIZE)
+        selected = dungeons.get("selected_class")
+        secrets = dungeons.get("secrets")
+        runs = 0
+        for key in ("normal_floors", "master_floors"):
+            for floor in dungeons[key]:
+                runs += int(floor["completions"])
+        classes = dungeons["class_levels"]
+        average = sum(self.get_fraction_level(level) for level in classes) / len(classes) if classes else 0
+        best = []
+        for prefix, key in (("F", "highest_floor_normal"), ("M", "highest_floor_master")):
+            if dungeons.get(key) is not None:
+                best.append("Entrance" if prefix == "F" and dungeons[key] == 0 else f"{prefix}{dungeons[key]}")
+        class_colour = get_class_colour((selected or "").title())
+        tiles = [
+            ("Selected Class", selected.title() if selected else "None", class_colour,
+             ["§7The class you play dungeons as right now."]),
+            ("Secrets Found", f"{secrets:,}" if secrets is not None else "?", GOLD,
+             ["§7Hidden chests, items, bats and levers found", "§7in dungeon rooms, all floors."]),
+            ("Secrets / Run", f"{secrets / runs:.1f}" if secrets and runs else "-", GOLD,
+             ["§7Secrets found for each run completed.", "§8Counts every floor and Master Mode."]),
+            ("Runs Completed", f"{runs:,}", BLUE, ["§7Every floor completion, normal and Master Mode."]),
+            ("Best Floors", "  ·  ".join(best) or "None", RED,
+             ["§7Highest floor beaten in normal and Master Mode."]),
+            ("Class Average", f"{average:.2f}", GREEN,
+             ["§7All five class levels averaged,", "§7progress to the next level counted."]),
+        ]
+        stacked = right - left - size - px(28) < px(420)
+        tiles_left = left if stacked else left + size + px(28)
+        tiles_top = size + px(40) if stacked else px(4)
+        room = right - tiles_left
+        columns = 3 if room >= px(480) else 2
+        gap = px(12)
+        tile_width = (room - gap * (columns - 1)) / columns
+        tile_height = px(68)
+        ring_x = (left + right - size) / 2 if stacked else left
+        ring_bottom = self.draw_level_ring(panel, ring_x, px(4), size, dungeons["catacombs"], BLUE, "Catacombs")
+        for index, (title, value, colour, lore) in enumerate(tiles):
+            x = tiles_left + (index % columns) * (tile_width + gap)
+            y = tiles_top + (index // columns) * (tile_height + gap)
+            panel.outlined_box(x, y, x + tile_width, y + tile_height, blend(colour, CARD, 0.9),
+                               blend(colour, CARD, 0.45), radius=12, thickness=1.5)
+            panel.text(x + px(14), y + px(20), title, MUTED, size=FONT_SMALL)
+            panel.text(x + px(14), y + px(46), value, colour, size=FONT_STAT, bold=True)
+            panel.hover_box(x, y, x + tile_width, y + tile_height, {"name": title, "rarity": None, "lore": lore})
+        rows = (len(tiles) + columns - 1) // columns
+        tiles_bottom = tiles_top + rows * (tile_height + gap) - gap
+        return max(ring_bottom, tiles_bottom) + px(8)
+
+    def draw_class_tiles(self, panel, width, dungeons):
+        # one tile per class in its own colour; the selected class is lit up
+        px = panel.px
+        left, inner = px(16), width - px(32)
+        classes = dungeons["class_levels"]
+        selected = (dungeons.get("selected_class") or "").title()
+        columns = 5 if inner >= px(900) else 3 if inner >= px(540) else 2
+        gap = px(12)
+        tile_width = (inner - gap * (columns - 1)) / columns
+        tile_height = px(124)
+        icons = self.item_icons.get("classes", {})
+        for index, level_data in enumerate(classes):
+            name = level_data["name"]
+            colour = get_class_colour(name)
+            chosen = name == selected
+            maxed = level_data["level"] >= level_data["max_level"]
+            x = left + (index % columns) * (tile_width + gap)
+            y = (index // columns) * (tile_height + gap)
+            panel.outlined_box(x, y, x + tile_width, y + tile_height, blend(colour, CARD, 0.82 if chosen else 0.92),
+                               colour if chosen else blend(colour, CARD, 0.55), radius=14,
+                               thickness=px(2.5) if chosen else 1.5)
+            name_x = x + px(14)
+            icon = icons.get(name)
+            if icon is not None:
+                panel.picture(x + px(14), y + px(24), icon, px(26), anchor="w")
+                name_x += px(34)
+            panel.text(name_x, y + px(24), name, TEXT, size=FONT_MEDIUM, bold=True)
+            if chosen:
+                panel.text(x + tile_width - px(12), y + px(24), "SELECTED", colour, size=FONT_TINY, bold=True,
+                           anchor="e")
+            panel.text(x + px(14), y + px(64), str(level_data["level"]), ACCENT if maxed else colour,
+                       size=FONT_HERO, bold=True)
+            fill = 1 if maxed else self.get_fraction_level(level_data) - level_data["level"]
+            panel.bar(x + px(14), y + px(90), tile_width - px(28), px(8), fill, ACCENT if maxed else colour)
+            if maxed:
+                xp_text = "MAX"
+            else:
+                xp_text = f"{format_money(level_data['current_xp'])} / {format_money(level_data['xp_needed'])} XP"
+            panel.text(x + px(14), y + px(110), xp_text, MUTED, size=FONT_TINY)
+            panel.hover_box(x, y, x + tile_width, y + tile_height, self.get_skill_tooltip(level_data))
+        rows = (len(classes) + columns - 1) // columns
+        return rows * (tile_height + gap) - gap + px(8)
 
     def show_slayer_page(self):  # all boss cards on one drawn panel
         bosses = [boss for boss in self.profile_data["slayer"] if boss["xp"] > 0]

@@ -5,6 +5,7 @@ from html import escape
 import textwrap
 
 MAYOR_HEAD = 20    # px, about the height of the top bar's text
+NOTES_WIDTH = 520    # px, update notes wrap here instead of running across the screen
 from api import FRESH_FOR, load_mayor, update_data_files
 from mayor import get_head_ids, time_left
 from resets import get_next_daily_reset
@@ -90,7 +91,7 @@ class UpdateBar:
         self.pending_update = update
         self.update_text.setText(f"Skyglass {update['version']} is out")
         notes = get_new_notes(update.get("notes") or "") or "No notes for this one"
-        self.update_text.hover_item = {"html": f"<b>What's new</b><br><br>{notes}"}
+        self.update_text.hover_item = {"html": f"<b>What's new</b><br><br>{notes}", "width": NOTES_WIDTH}
         self.update_now.show()
         self.update_later.show()
         self.update_close.hide()

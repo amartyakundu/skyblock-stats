@@ -13,7 +13,15 @@ Desktop app for checking Hypixel SkyBlock stats: profiles, networth, loadouts, H
 - All the code is public in this repo. Every download here is built from that code by GitHub Actions, not on someone's PC.
 - No Minecraft login, no session ID, no API key needed. It only reads public Hypixel data, the same as SkyCrypt.
 
-## What's new in v1.1.9
+## What's new in v1.2.0
+- **Mining page** (SKILLS > Mining): your Heart of the Mountain tier, tokens, Peak of the Mountain, pickaxe ability, all three powders and the full HotM tree, every preset, your best mining armour / equipment / drills, Crystal Hollows (pass, Nucleus runs, all 12 crystals, Goblin King quests, statues, precursor parts), Glacite Tunnels (mineshafts, fossils, corpses), the forge with a progress bar and finish time for every slot, and today's Sky Mall buff. Hover anything to see what it means.
+- **Skill level caps fixed:** Farming, Taming and Foraging no longer show levels you haven't unlocked yet. Farming past 50 needs Anita's cap upgrades, Taming needs pets given to George. If you have the XP but not the cap, the hover tells you how to raise it.
+- **Social fixed:** Social XP is shared by the whole coop, so it's added up for everyone now (it showed too low for coop players).
+- **Dungeons look better:** a Catacombs level ring with secrets per run, total runs, best floors and your class average, and a coloured tile for each class with your selected one lit up.
+- The Blaze pet picture was a white cube, it's a proper blaze head now.
+- The update bar's "what's new" box wraps its text instead of running across the whole screen.
+
+## v1.1.9
 - **Daily reset timer** in the top bar next to the mayor: counts down to Hypixel's daily reset (midnight US Eastern time, when things like Fetchur's item change). Hover it to see when that is in your own time. It follows US summer time by itself and works offline.
 
 ## v1.1.8

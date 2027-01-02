@@ -37,6 +37,11 @@ MINECRAFT_VERSION = "26.2"
 # Pet heads: NEU's item files hold each pet's head skin (MIT licence)
 HEAD_ICON_SIZE = 50
 LARGE_HEAD_SIZE = 64  # inventory, loadouts, collections and pets
+LEGACY_SKIN_HEIGHT = 32         # old 64 x 32 skin format
+HAT_AREA = (32, 0, 64, 16)      # hat layer's spot on a skin
+OPAQUE = 255
+# heads drawn wrong before the solid hat fix: a new file name draws them again
+REDRAWN_HEADS = ("b78ef2e4cf2c41a2d14bfde9caff10219f5b1bf5b35a49eb51c6467882cb5f0",)   # Blaze pet
 NOT_MADE = object()   # icons dict marker: no picture made yet (None is a broken one)
 
 CACHE_FOLDER = get_path("texture_cache")   # downloaded skins + Hypixel's pack
@@ -790,7 +795,10 @@ def save_file(path, data):
 
 def get_head_file(skin_url):
     # skin url -> heads/<texture hash>.png
-    return os.path.join(HEADS_FOLDER, skin_url.rsplit("/", 1)[-1] + ".png")
+    texture = skin_url.rsplit("/", 1)[-1]
+    if texture in REDRAWN_HEADS:
+        texture += "_2"
+    return os.path.join(HEADS_FOLDER, texture + ".png")
 
 
 def split_namespace(name):
@@ -964,6 +972,10 @@ def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
     # Each face is one affine stretch of its 8x8 square, not 64 little polygons.
     skin = skin.convert("RGBA")
     big = size * supersample
+    # old 64 x 32 skins with a hat layer solid all over: Minecraft leaves that hat off (Blaze pet)
+    layers = [(1.0, 0), (1.125, 32)]                      # head, then the hat over it
+    if skin.height == LEGACY_SKIN_HEIGHT and skin.crop(HAT_AREA).getextrema()[3][0] == OPAQUE:
+        layers = [(1.0, 0)]
     # the hat layer sits a little outside the head (9/8 as big), so it sets the picture's size
     corners = []
     for cube_x in (-1, 1):
@@ -986,7 +998,7 @@ def render_head(skin, size=HEAD_ICON_SIZE, supersample=4):
         return ((x - middle_x) * scale + big / 2, (y - middle_y) * scale + big / 2)
 
     picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    for grow, skin_offset in ((1.0, 0), (1.125, 32)):     # head, then the hat over it
+    for grow, skin_offset in layers:
         for name, (u0, v0), corner, u_edge, v_edge in HEAD_FACES:
             face = skin.crop((u0 + skin_offset, v0, u0 + skin_offset + 8, v0 + 8))
             if not face.getbbox():
